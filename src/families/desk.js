@@ -517,14 +517,15 @@ export const desk = {
         if (rs > 0) xs[xs.length - 1] = xc; else xs[0] = xc;
         retBox(xo, xin, z0r, z1r, rs, rl);
         /* rider: short frame of the chosen profile sitting on the return's top */
-        if (type !== 'aframe' && type !== 'spider' && type !== 'wood' && type !== 'cast') {
+        if (type !== 'aframe' && type !== 'spider' && type !== 'wood' && type !== 'cast' && type !== 'electric') {
           const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - retH(), zm = (zA + zB) / 2;
           [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, retH() + hr / 2, z)));
           G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
           G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, retH() + .006, zm));
         }
       }
-      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe' || type === 'spider' || type === 'wood' || type === 'cast') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
+      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'electric') { leg(type, x, D, yt, 0, 0); G.frame.add(box(.1, .004, .08, dark, x, retH() + .003, -.05)); return; }   /* one lifting column, like the free end, passing through an opening in the return's top */
+        if (type === 'aframe' || type === 'spider' || type === 'wood' || type === 'cast') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
@@ -532,9 +533,13 @@ export const desk = {
         for (let i = 0; i < desks; i++) { const dcx = lay === 'row' ? -total / 2 + L * (i + .5) : 0, px = dcx + sd * (L / 2 - .2), pz = (lay === 'pair' || lay === 'bench' ? D / 2 : D / 2) - .035;
           const pg = new THREE.Group(); pg.add(box(.2, .024, .07, dark, 0, 0, 0));
           const face = new THREE.Mesh(new THREE.PlaneGeometry(.19, .03), panelMat); face.position.set(0, -.002, .0356); pg.add(face);
-          pg.position.set(px, yt - .016, pz); pg.rotation.x = .5; G.frame.add(pg); }
+          pg.position.set(px, yt - .022, D / 2 + .012); pg.rotation.x = -.95;   /* bevelled forward under the edge, keys facing up at the user */ G.frame.add(pg); }
       }
-      if (S.tray || elec) { const lt = mono ? Math.min(.8, total - .4) : total - .4; G.frame.add(box(lt, .004, .16, metal, 0, yt - .12, lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14)); [-1, 1].forEach(s => G.frame.add(box(lt, .07, .004, metal, 0, yt - .085, (lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14) + s * .08))); }
+      if (S.tray || elec) {   /* cable tray: on the electric desk always there and centred under the top; it stops short of a return */
+        const rr2 = ret && !att, lt = (mono ? Math.min(.8, total - .4) : total - .4) - (rr2 ? .3 : 0), tx = rr2 ? -rs * .15 : 0, tz = elec || lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14, ty = elec ? yt - .16 : yt - .12;
+        G.frame.add(box(lt, .004, .16, metal, tx, ty, tz)); [-1, 1].forEach(s => G.frame.add(box(lt, .07, .004, metal, tx, ty + .035, tz + s * .08)));
+        if (elec) [-1, 1].forEach(e => G.frame.add(box(.02, .09, .004, metal, tx + e * (lt / 2 - .15), ty + .08, tz)));
+      }
       /* tops */
       if (topDef) {
         const tm = decMat(S.decor), bev = topDef.edge === 'bevel' ? .006 : .0015;
