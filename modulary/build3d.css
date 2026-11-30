@@ -18,5 +18,6 @@
 .mb3d-note{font-size:13px;color:#5f5b54;margin:14px 0 0}
 /* MODULARY: no list prices here – every configuration goes to a quote */
 #mb3d:not([data-prices="on"]) #mrcfg .mrc-price{display:none!important}
+#mb3d:not([data-prices="on"]) #mrcfg .mrc-ptxt{display:none!important}
 @media (max-width:700px){.mb3d-tabs button{flex:0 0 auto;min-width:84px;padding:8px 10px 10px;font-size:12px}.mb3d-tabs button svg{width:30px;height:30px}.mb3d-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px 12px}.mb3d-g::-webkit-scrollbar{display:none}.mb3d-nav a{min-height:44px}}
 @media (prefers-reduced-motion:reduce){.mb3d-tabs button,.mb3d-nav a{transition:none}}
