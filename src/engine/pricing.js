@@ -54,6 +54,8 @@ export function price(product, S, metrics) {
   const P = product.pricing; if (!P || !Array.isArray(P.rules)) return { total: 0, lines: [] };
   const ctrls = controlsOf(product);
   if (P.customQuote && ctrls.some(c => c.custom && isCustom(c, S))) return { total: 0, list: 0, lines: [], quote: true };
+  /* quoteWhen: choices that have no list price yet – the whole product then shows "by quote" instead of a partial sum */
+  if ((P.quoteWhen || []).some(w => matches(w, S))) return { total: 0, list: 0, lines: [], quote: true, note: P.quoteNote || 'הדגם הזה מתומחר אישית. לחצו על "בקשת הצעת מחיר" ונחזור אליכם.' };
   let sub = 0, fin = 0; const lines = [];
   const m = k => (k in metrics ? num(metrics[k]) : num(S[k]));
   for (const r of P.rules) {

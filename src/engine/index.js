@@ -187,14 +187,14 @@ function start(mount, product, cat, family) {
     $('[data-out="code"]').textContent = code();
     const p = priceNow(), pe = $('[data-out="price"]');
     pe.hidden = !p.total && !p.quote;
-    if (p.quote) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר')}</span><b class="mrc-quote">לפי הצעת מחיר</b><small>מידה מיוחדת מתומחרת אישית. לחצו על "בקשת הצעת מחיר" ונחזור אליכם.</small>`;
+    if (p.quote) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר')}</span><b class="mrc-quote">לפי הצעת מחיר</b><small>${esc(p.note || 'מידה מיוחדת מתומחרת אישית. לחצו על "בקשת הצעת מחיר" ונחזור אליכם.')}</small>`;
     else if (p.total) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר משוער')}</span><b>${fmtPrice(p.total, product.pricing.currency)}</b>${product.pricing.note ? `<small>${esc(product.pricing.note)}</small>` : ''}`;
   }
   const code = () => F.code();
   const priceNow = () => price(product, S, metrics());
   function summaryText() {
     const p = priceNow();
-    return [NAME, ...F.summary(), p.quote ? 'מידה מיוחדת – לתמחור' : p.total ? `${product.pricing.label || 'מחיר משוער'}: ${fmtPrice(p.total, product.pricing.currency)}` : '', `קוד: ${code()}`].filter(Boolean).join(' | ');
+    return [NAME, ...F.summary(), p.quote ? (p.note ? 'לתמחור אישי' : 'מידה מיוחדת – לתמחור') : p.total ? `${product.pricing.label || 'מחיר משוער'}: ${fmtPrice(p.total, product.pricing.currency)}` : '', `קוד: ${code()}`].filter(Boolean).join(' | ');
   }
 
   let toastT;
