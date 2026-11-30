@@ -44,7 +44,7 @@ export const desk = {
       const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null;
       return [M.ret === 'attached' ? `שלוחה רתומה ${S.rw}×45 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, מתחברת בשני פלחים` : `שלוחה ${S.rw}×40×${F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, השלד רוכב עליה`,
         M.ret === 'attached' ? `מתחת: ${S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות'} 40×45` : `סידור: ${ARR[S.rarr] || ARR.dd}`,
-        `גוף: ${b.he}${f ? `, חזיתות: ${f.he}` : ''}`, `חזיתות ${S.rinset === 'inset' ? 'שקועות' : 'על הגוף'}, ${S.rhandle === 'touch' ? 'פתיחה בלחיצה' : 'ידיות ח רוכבות'}`].join(' · ');
+        `גוף: ${b.he}${f ? `, חזיתות: ${f.he}` : ''}`, `חזיתות ${S.rinset === 'inset' ? 'שקועות' : 'על הגוף'}, ${{ touch: 'פתיחה בלחיצה', wide: 'ידיות רחבות בצבע השלד', own: 'ללא ידיות – קידוח לפי מידת הידיות של הלקוח' }[S.rhandle] || 'ידיות ח רוכבות בצבע השלד'}`].join(' · ');
     };
     const retTxt = () => hasRet() ? ` + שלוחה ${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}` : '';
     const total = () => S.layout === 'row' ? S.w * (S.n || 2) : S.w;
@@ -83,7 +83,7 @@ export const desk = {
         if (c && c.type === 'toggle') return [`${S[k] ? 'נוסף' : 'הוסר'}: ${c.title}`];
         return [c ? `${c.label}: ${label(product, k, S[k])}` : ''];
       },
-      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', S.rhandle === 'touch' ? 'TCH' : 'HH'].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
+      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', ({ touch: 'TCH', wide: 'HW', own: 'HOWN' }[S.rhandle] || 'HH')].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
       summary: () => {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor);
         return [`שלד ${F().he}, ${label(product, 'layout', S.layout)}`, `מידות ${total()}×${S.d}×75 ס״מ, ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`,
@@ -436,7 +436,7 @@ export const desk = {
     function retBox(xo, xin, z0, z1, rs, rl, o = {}) {
       const g = G.frame, bm = decMat(S.rbody || 'm8205'), fm = S.rfaceOn ? decMat(S.rface || 'm5172') : bm;
       const xc = (xo + xin) / 2, zc = (z0 + z1) / 2, t = .018, tt = o.tt || .025, H = o.H || retH(), pl = .05, D = Math.abs(xo - xin);
-      const yIn0 = pl + t, yIn1 = H - tt, inset = S.rinset === 'inset', touch = S.rhandle === 'touch';
+      const yIn0 = pl + t, yIn1 = H - tt, inset = S.rinset === 'inset', touch = S.rhandle === 'touch', wide = S.rhandle === 'wide', own = S.rhandle === 'own';
       /* carcass */
       g.add(board(D, tt, rl, bm, xc, H - tt / 2, zc));                                                     /* top */
       [z0 + t / 2, z1 - t / 2].forEach(z => g.add(board(D, H - tt, t, bm, xc, (H - tt) / 2, z)));          /* ends, to the floor */
@@ -444,14 +444,16 @@ export const desk = {
       g.add(board(D - t, t, rl - 2 * t, bm, xc - rs * t / 2, pl + t / 2, zc));                              /* bottom */
       g.add(board(t, pl, rl - 2 * t, dark, xin + rs * .04, pl / 2, zc));                                     /* recessed plinth */
       /* columns */
-      const mods = o.mods || retModules(rl - 2 * t), gap = .003, fT = .018;
+      const mods = o.mods || retModules(rl - 2 * t), gap = .005, fT = .018;   /* a clear 5 mm shadow line between neighbouring fronts */
       const fx = inset ? xin + rs * (fT / 2 + .001) : xin - rs * (fT / 2 + .001);   /* front plane */
       const hx = fx - rs * (fT / 2 + .022);                                          /* handle bar plane */
       const frontPanel = (za, zb, ya, yb) => g.add(board(fT, yb - ya - gap, zb - za - gap, fm, fx, (ya + yb) / 2, (za + zb) / 2));
       const hBar = (zA, zB, yA, yB) => {   /* ח handle: bar on two posts, standing off the front */
         const vert = Math.abs(yB - yA) > Math.abs(zB - zA), len = vert ? yB - yA : zB - zA, cy = (yA + yB) / 2, cz = (zA + zB) / 2;
-        g.add(board(.012, vert ? len : .012, vert ? .012 : len, hmetal, hx, cy, cz));
-        [-1, 1].forEach(k => g.add(board(.022, .01, .01, hmetal, (hx + fx) / 2 - rs * .002, vert ? cy + k * len * .42 : cy, vert ? cz : cz + k * len * .42)));
+        if (own) { [-1, 1].forEach(k => g.add(board(.002, .007, .007, dark, fx - rs * (fT / 2 + .0012), vert ? cy + k * len * .42 : cy, vert ? cz : cz + k * len * .42))); return; }   /* the customer's own handles: we only drill, to their spacing */
+        /* handles are never silver: they take the frame colour */
+        g.add(board(.012, vert ? len : .012, vert ? .012 : len, metal, hx, cy, cz));
+        [-1, 1].forEach(k => g.add(board(.022, .01, .01, metal, (hx + fx) / 2 - rs * .002, vert ? cy + k * len * .42 : cy, vert ? cz : cz + k * len * .42)));
       };
       let z = z0 + t;
       mods.forEach(([kind, w], ci) => {
@@ -465,9 +467,10 @@ export const desk = {
           const s2 = board(.002, yIn1 - yIn0 - .004, w - .02, shade, xo - rs * (t + .002), (yIn0 + yIn1) / 2, (za + zb) / 2); s2.castShadow = false; g.add(s2);
           return;
         }
+        { const bk = board(.002, fy1 - fy0 - .004, fz1 - fz0 - .004, dark, fx + rs * (fT / 2 + .0015), (fy0 + fy1) / 2, (fz0 + fz1) / 2); bk.castShadow = false; g.add(bk); }   /* dark behind the fronts, so the gaps read as lines */
         if (kind === 'drawers') {
           const n = 3, h = (fy1 - fy0) / n;
-          for (let i = 0; i < n; i++) { const ya = fy0 + i * h; frontPanel(fz0, fz1, ya, ya + h); if (!touch) { const L = Math.min(.16, (fz1 - fz0) * .5); hBar((fz0 + fz1) / 2 - L / 2, (fz0 + fz1) / 2 + L / 2, ya + h * .72, ya + h * .72); } }
+          for (let i = 0; i < n; i++) { const ya = fy0 + i * h; frontPanel(fz0, fz1, ya, ya + h); if (!touch) { const L = wide ? (fz1 - fz0) * .82 : Math.min(.16, (fz1 - fz0) * .5); hBar((fz0 + fz1) / 2 - L / 2, (fz0 + fz1) / 2 + L / 2, ya + h * .72, ya + h * .72); } }
           if (inset) for (let i = 1; i < n; i++) g.add(board(.003, .003, fz1 - fz0, dark, fx - rs * .0085, fy0 + i * h, (fz0 + fz1) / 2));
           return;
         }
@@ -475,7 +478,7 @@ export const desk = {
         const nd = Math.max(1, Math.ceil((fz1 - fz0) / .6)), dw = (fz1 - fz0) / nd;
         for (let i = 0; i < nd; i++) {
           const a = fz0 + i * dw, b = a + dw; frontPanel(a, b, fy0, fy1);
-          if (!touch) { const edge = nd === 1 ? b - .05 : (i % 2 === 0 ? b - .05 : a + .05), hy = fy1 - .12; hBar(edge, edge, hy - .16, hy); }
+          if (!touch) { const edge = nd === 1 ? b - .05 : (i % 2 === 0 ? b - .05 : a + .05), hy = fy1 - .12; hBar(edge, edge, hy - (wide ? .36 : .16), hy); }
         }
       });
       if (touch) /* push-to-open: a thin shadow gap under the top instead of handles */
