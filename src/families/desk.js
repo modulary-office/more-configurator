@@ -178,9 +178,10 @@ export const desk = {
         }
         case 'trapez': {
           /* Lotus: an open A of 60/30 profile at each end: a bar under the top, and two legs that splay towards the floor both across the depth and, at the outer ends, along the length */
-          const pt = .03, pd = .06, sp = Math.min(.12, zi * .35), zt = zi - sp, lean = side * .07;
+          const pt = .06, pd = .03,   /* 60 mm seen from the front of the desk, 30 mm seen from its end */
+             sp = Math.min(.12, zi * .35), zt = zi - sp, lean = side * .07;
           [-1, 1].forEach(s => { g.add(bar(V(x + lean, .012, z0 + s * zi), V(x, yt - pd / 2, z0 + s * zt), pt, pd));
-            g.add(box(.04, .012, .07, dark, x + lean, .006, z0 + s * zi)); });
+            g.add(box(.07, .012, .04, dark, x + lean, .006, z0 + s * zi)); });
           g.add(box(pt, pd, 2 * zt + pd, metal, x, yt - pd / 2, z0));
           break;
         }
