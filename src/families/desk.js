@@ -293,8 +293,8 @@ export const desk = {
             if (fy) {   /* riding on a return: the head of the same casting, cut short where it lands */
               const F0 = V(x, fy + .01, z0 + s * (zi - .04)); castBlade(T, T.clone().lerp(F0, .5), F0, s, .075, .05, false).forEach(m => g.add(m));
               g.add(box(.09, .008, .05, metal, x, yt - .004, T.z)); g.add(box(.03, .01, .03, dark, F0.x, fy + .005, F0.z)); return; }
-            const Fp = V(x + side * .15, .016, z0 + s * (zi + .04)), mid = T.clone().lerp(Fp, .5), C = V(mid.x + side * .035, mid.y - .02, mid.z + s * .012);
-            castBlade(T, C, Fp, s, .078, .03, true).forEach(m => g.add(m));
+            const Fp = V(x + side * .15, .016, z0 + s * (zi + .04)), mid = T.clone().lerp(Fp, .5), C = V(mid.x + side * .01, mid.y - .006, mid.z + s * .004);   /* only a slight bow: on the desk the leg reads as almost straight */
+            castBlade(T, C, Fp, s, .068, .028, true).forEach(m => g.add(m));
             g.add(box(.09, .008, .05, metal, x, yt - .004, T.z));                                                        /* fixing plate under the top */
             const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.013, .015, .016, 16), dark)); ft.position.set(Fp.x, .008, Fp.z); g.add(ft);
           });
