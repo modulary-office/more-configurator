@@ -152,7 +152,7 @@ export const desk = {
     function clear(g) { for (let i = g.children.length - 1; i >= 0; i--) { const o = g.children[i]; g.remove(o); o.traverse(c => c.geometry && c.geometry.dispose()); } }
 
     /* one leg assembly at x, spanning depth Ds (centre z0); yt = underside of the top */
-    function leg(type, x, Ds, yt, z0 = 0, side = 1) {
+    function leg(type, x, Ds, yt, z0 = 0, side = 1, fy = 0) {   /* fy: height the legs land on (the top of a return, when the frame rides on one) */
       const g = G.frame, p = .06, q = .03, zi = Ds / 2 - .05;
       switch (type) {
         case 'loop':
@@ -187,11 +187,16 @@ export const desk = {
              seen from the end the two legs splay towards the floor. A cross bar of the same profile hangs under the top, and a short neck climbs from each corner to a bracket. */
           const drop = .095, yb = yt - drop, zb = Math.max(.16, zi - .13), W = .05, T = .026, Zax = new THREE.Vector3(0, 0, 1);
           const flat = (p, q, w = W, t = T) => { const d = new THREE.Vector3().subVectors(q, p), L = d.length(), m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(rr(w, t, t / 2), { depth: L, bevelEnabled: false, curveSegments: 8 }), metal)); m.position.copy(p); m.quaternion.setFromUnitVectors(Zax, d.normalize()); return m; };
+          if (fy && yb - .03 < fy) {   /* riding on a return with too little room for the full end: the same profile, squeezed into the gap between the return and the top */
+            const ym = (fy + yt) / 2; g.add(flat(V(x, ym, z0 - zb), V(x, ym, z0 + zb), W, .026));
+            [-1, 1].forEach(s => { g.add(flat(V(x, fy + .008, z0 + s * zb), V(x, yt - .004, z0 + s * zb), W, .028)); g.add(box(W - .012, .008, .02, dark, x, fy + .004, z0 + s * zb)); g.add(box(W + .01, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03))); });
+            break;
+          }
           g.add(flat(V(x, yb, z0 - zb), V(x, yb, z0 + zb), W, .03));
-          [-1, 1].forEach(s => { const C = V(x, yb, z0 + s * zb), Fp = V(x, .008, z0 + s * (zi + .03));
+          [-1, 1].forEach(s => { const C = V(x, yb, z0 + s * zb), Fp = V(x, fy + .008, z0 + s * (zb + (zi + .03 - zb) * (yb - fy) / yb));   /* same slope as a full leg, cut off where it lands */
             const j = sh(new THREE.Mesh(new THREE.CylinderGeometry(.0175, .0175, W, 20), metal)); j.rotation.z = Math.PI / 2; j.position.copy(C); g.add(j);   /* rounded corner */
             g.add(flat(C, Fp));
-            g.add(box(W - .012, .008, T - .006, dark, Fp.x, .004, Fp.z));                                   /* glide */
+            g.add(box(W - .012, .008, T - .006, dark, Fp.x, fy + .004, Fp.z));                                   /* glide */
             g.add(flat(C, V(x, yt - .004, z0 + s * zb), W, .028));                                          /* neck */
             g.add(box(W + .01, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03)));                       /* bracket under the top */
             g.add(bar(V(x, yt - .05, z0 + s * (zb + .012)), V(x, yt - .006, z0 + s * (zb + .055)), .008, .03)); });
@@ -319,9 +324,11 @@ export const desk = {
       if (type === 'aframe') {   /* Barcelona: two tie beams of one rounded section (flat on top, round underneath) for their whole length, with a cap at each end */
         const zb = Math.max(.16, zi - .13), zt = zb - .075;
         const U = (w, h) => { const rb = Math.min(w / 2 - .004, .034), rt = .006, p = new THREE.Shape(); p.moveTo(-w / 2 + rt, h / 2); p.lineTo(w / 2 - rt, h / 2); p.quadraticCurveTo(w / 2, h / 2, w / 2, h / 2 - rt); p.lineTo(w / 2, -h / 2 + rb); p.quadraticCurveTo(w / 2, -h / 2, w / 2 - rb, -h / 2); p.lineTo(-w / 2 + rb, -h / 2); p.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h / 2 + rb); p.lineTo(-w / 2, h / 2 - rt); p.quadraticCurveTo(-w / 2, h / 2, -w / 2 + rt, h / 2); return p; };
-        const xa = Math.min(x0, x1), bw = .08, bh = .092;
-        [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw, bh), { depth: len + .06, bevelEnabled: false, curveSegments: 10 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(xa - .03, yt - bh / 2 - .001, z0 + sg * zt); G.frame.add(m);
-          [x0, x1].forEach(xe => { const c = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw + .006, bh + .004), { depth: .09, bevelEnabled: true, bevelThickness: .003, bevelSize: .002, bevelSegments: 2, curveSegments: 10 }), metal)); c.rotation.y = Math.PI / 2; c.position.set(xe - .045, yt - (bh + .004) / 2 - .001, z0 + sg * zt); G.frame.add(c); }); });
+        let xa = Math.min(x0, x1), xb = Math.max(x0, x1); const bw = .08, bh = .092, rsd = retOn() && M.ret !== 'attached' ? retSide() : 0, room = yt - bh - .004 >= RET_H;
+        if (rsd && !room) { if (rsd > 0) xb -= RET_D / 2 + .05; else xa += RET_D / 2 + .05; }   /* never into the return: stop at its face */
+        const bl = xb - xa;
+        [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw, bh), { depth: bl + .06, bevelEnabled: false, curveSegments: 10 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(xa - .03, yt - bh / 2 - .001, z0 + sg * zt); G.frame.add(m);
+          [xa, xb].forEach(xe => { const c = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw + .006, bh + .004), { depth: .09, bevelEnabled: true, bevelThickness: .003, bevelSize: .002, bevelSegments: 2, curveSegments: 10 }), metal)); c.rotation.y = Math.PI / 2; c.position.set(xe - .045, yt - (bh + .004) / 2 - .001, z0 + sg * zt); G.frame.add(c); }); });
         return;
       }
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
@@ -433,12 +440,14 @@ export const desk = {
         if (rs > 0) xs[xs.length - 1] = xc; else xs[0] = xc;
         retBox(xo, xin, z0r, z1r, rs, rl);
         /* rider: short frame of the chosen profile sitting on the return's top */
-        const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - RET_H, zm = (zA + zB) / 2;
-        [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, RET_H + hr / 2, z)));
-        G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
-        G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, RET_H + .006, zm));
+        if (type !== 'aframe') {
+          const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - RET_H, zm = (zA + zB) / 2;
+          [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, RET_H + hr / 2, z)));
+          G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
+          G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, RET_H + .006, zm));
+        }
       }
-      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) return; leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
+      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe') leg(type, x, D, yt, 0, 0, RET_H); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (S.tray) { const lt = total - .4; G.frame.add(box(lt, .004, .16, metal, 0, yt - .12, lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14)); [-1, 1].forEach(s => G.frame.add(box(lt, .07, .004, metal, 0, yt - .085, (lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14) + s * .08))); }
