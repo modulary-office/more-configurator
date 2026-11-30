@@ -123,6 +123,7 @@ export const desk = {
       for (let i = 0; i < 90; i++) { const px = rnd() * 64, w = .5 + rnd() * 1.6, v = rnd() < .5 ? '120,74,30' : '236,196,140'; x.fillStyle = `rgba(${v},${.06 + rnd() * .12})`; x.fillRect(px, 0, w, n); }
       for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(110,66,28,${.1 + rnd() * .12})`; x.fillRect(rnd() * 64, rnd() * n, .8, 3 + rnd() * 7); }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+    const groove = new THREE.MeshStandardMaterial({ color: 0xb07a3e, roughness: .7 });
     const wood = new THREE.MeshPhysicalMaterial({ map: woodTex, roughness: .42, clearcoat: .55, clearcoatRoughness: .25, envMapIntensity: .7 });
     /* a straight-sided block from a to b whose section shrinks from (w0 × d0) at a to (w1 × d1) at b */
     const taperBar = (a, b, w0, d0, w1, d1, mat) => { const dv = new THREE.Vector3().subVectors(b, a), len = dv.length(), g = new THREE.BoxGeometry(1, len, 1, 1, 1, 1), p = g.attributes.position;
@@ -202,17 +203,25 @@ export const desk = {
             g.add(bar(V(x, yt - .05, z0 + s * (zb + .012)), V(x, yt - .006, z0 + s * (zb + .055)), .008, .03)); });
           break;
         }
-        case 'wood':
-          /* four solid wood legs running out towards the corners, each seated in a painted steel socket; a steel profile ties the sockets under the top */
+        case 'wood': {
+          /* four solid beech legs, machine-shaped: a square head held in a painted steel collar, a scooped shoulder below it, then a long taper leaning out to the corner,
+             with a routed groove down the middle of each broad face. Collars and tie profile are one height and sit flush, so the corner reads as one clean joint. */
+          const ch = .05, cs = .08, zs = zi - .04;
           [-1, 1].forEach(s => {
-            const T = V(x, yt - .055, z0 + s * (zi - .04)), Fp = V(x + side * .13, .006, z0 + s * (zi + .05)), sk = new THREE.Vector3().subVectors(Fp, T).normalize();
-            g.add(taperBar(T, T.clone().addScaledVector(sk, .1), .074, .05, .066, .046, wood));                               /* shoulder under the socket */
-            g.add(taperBar(T.clone().addScaledVector(sk, .1), Fp, .066, .046, .038, .032, wood));                             /* the long taper */
-            g.add(box(.085, .055, .06, metal, x, yt - .0275, z0 + s * (zi - .04)));                                           /* socket */
-            g.add(box(.03, .006, .03, dark, Fp.x, .003, Fp.z));
+            const cz = z0 + s * zs, H = V(x, yt - ch - .04, cz), Fp = V(x + side * .12, .014, z0 + s * (zi + .03));
+            g.add(box(cs, ch, cs, metal, x, yt - ch / 2, cz));                                                      /* collar */
+            g.add(box(.07, .05, .07, wood, x, yt - ch - .0235, cz));                                                /* square head, plumb */
+            const sk = new THREE.Vector3().subVectors(Fp, H).normalize(), S1 = H.clone().addScaledVector(sk, .1);
+            g.add(taperBar(V(H.x, H.y + .012, H.z), S1, .07, .07, .058, .05, wood));                                  /* scooped shoulder */
+            g.add(taperBar(S1, Fp, .058, .05, .034, .03, wood));                                                    /* the long taper */
+            [-1, 1].forEach(fc => { const L = Fp.clone().sub(S1).length(), gg = new THREE.BoxGeometry(1, L * .9, 1), p = gg.attributes.position;
+              for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0, d = (top ? .03 : .05) / 2; p.setX(i, p.getX(i) * .008); p.setZ(i, fc * (p.getZ(i) * fc > 0 ? d + .0007 : d - .001)); }
+              gg.computeVertexNormals(); const gm = new THREE.Mesh(gg, groove); gm.position.copy(S1).add(Fp).multiplyScalar(.5); gm.quaternion.setFromUnitVectors(UP, sk); g.add(gm); });
+            g.add(box(.02, .014, .02, dark, Fp.x, .007, Fp.z));                                                     /* glide */
           });
-          g.add(box(.025, .05, 2 * (zi - .04) - .06, metal, x, yt - .025, z0));
+          g.add(box(.02, ch, 2 * zs - cs, metal, x + (side || 0) * (cs / 2 - .01), yt - ch / 2, z0));                 /* end tie, flush with the collars' outer face */
           break;
+        }
         case 'spider': {
           /* Spider: cast aluminium. Under the top runs a beam, 12 cm down; at each end two cast nodes, and from every node a leg
              runs out and down on the diagonal (breaking to near-upright just above its round foot) while a short arm climbs to a
@@ -331,7 +340,7 @@ export const desk = {
           [xa, xb].forEach(xe => { const c = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw + .006, bh + .004), { depth: .09, bevelEnabled: true, bevelThickness: .003, bevelSize: .002, bevelSegments: 2, curveSegments: 10 }), metal)); c.rotation.y = Math.PI / 2; c.position.set(xe - .045, yt - (bh + .004) / 2 - .001, z0 + sg * zt); G.frame.add(c); }); });
         return;
       }
-      if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
+      if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .08, .05, .02, metal, cx, yt - .025, z0 + sg * (zi - .04 + .03)))); return; }   /* steel tie profile between the sockets */
       if (type === 'spider') {   /* one beam in the frame's own colour; its underside is 12 cm below the top. It never runs into a return: it stops at the return's face */
         let xa = Math.min(x0, x1), xb = Math.max(x0, x1);
         if (retOn() && M.ret !== 'attached') { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
