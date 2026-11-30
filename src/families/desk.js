@@ -118,10 +118,10 @@ export const desk = {
     /* perforated aluminium sheet (modesty panel) */
     const perfTex = (() => { const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.fillStyle = '#000'; x.beginPath(); x.arc(n / 2, n / 2, n * .17, 0, 7); x.fill();
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
-    const panelMat = (() => { const c = document.createElement('canvas'); c.width = 760; c.height = 120; const x = c.getContext('2d'); x.fillStyle = '#0c0c0d'; x.fillRect(0, 0, 760, 120);
-      x.fillStyle = '#e9e6dc'; x.font = '600 62px system-ui, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      ['\u2227', '\u2228', '1', '2', '3', '4', 'M'].forEach((ch, i) => { const cx = 250 + i * 72; x.strokeStyle = '#2a2a2c'; x.lineWidth = 3; x.strokeRect(cx - 31, 22, 62, 76); x.fillText(ch, cx, 62); });
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshStandardMaterial({ map: t, roughness: .35 }); })();
+    const panelMat = (() => { const c = document.createElement('canvas'); c.width = 768; c.height = 216; const x = c.getContext('2d'); x.fillStyle = '#060607'; x.fillRect(0, 0, 768, 216);
+      x.font = '700 104px system-ui, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      ['\u2227', '\u2228', '1', '2', '3', '4', 'M'].forEach((ch, i) => { const cx = 60 + i * 108; x.strokeStyle = '#3a3a3d'; x.lineWidth = 4; x.strokeRect(cx - 48, 34, 96, 148); x.fillStyle = '#fbf7ea'; x.fillText(ch, cx, 110); });
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .85, roughness: .4 }); })();
     const alu = new THREE.MeshStandardMaterial({ color: 0xc9cbcd, roughness: .38, metalness: .8 });
     /* solid wood legs: worked and sanded block, clear lacquer */
     const woodTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = 64; c.height = n; const x = c.getContext('2d'); x.fillStyle = '#d8a56a'; x.fillRect(0, 0, 64, n); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -534,9 +534,12 @@ export const desk = {
       if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
         const sd = ret ? -rs : (S.panel === 'left' ? -1 : 1), desks = lay === 'row' ? n : 1;
         for (let i = 0; i < desks; i++) { const dcx = lay === 'row' ? -total / 2 + L * (i + .5) : 0, px = dcx + sd * (L / 2 - .2), pz = (lay === 'pair' || lay === 'bench' ? D / 2 : D / 2) - .035;
-          const pg = new THREE.Group(); pg.add(box(.2, .024, .07, dark, 0, 0, 0));
-          const face = new THREE.Mesh(new THREE.PlaneGeometry(.19, .03), panelMat); face.position.set(0, -.002, .0356); pg.add(face);
-          pg.position.set(px, yt - .022, D / 2 + .012); pg.rotation.x = -.95;   /* bevelled forward under the edge, keys facing up at the user */ G.frame.add(pg); }
+          /* a plate screwed flat under the top, and from the front edge a keypad sloping down and out at 45° so the keys face up at the user */
+          G.frame.add(box(.2, .006, .07, dark, px, yt - .003, D / 2 - .05));
+          [-1, 1].forEach(e => { const sc = new THREE.Mesh(new THREE.CylinderGeometry(.005, .005, .003, 12), chrome); sc.position.set(px + e * .07, yt - .0075, D / 2 - .06); G.frame.add(sc); });
+          const pg = new THREE.Group(); pg.add(box(.2, .016, .066, dark, 0, 0, 0));
+          const face = new THREE.Mesh(new THREE.PlaneGeometry(.192, .054), panelMat); face.rotation.x = -Math.PI / 2; face.position.set(0, .0085, 0); pg.add(face);
+          pg.position.set(px, yt - .006 - .0233, D / 2 + .008); pg.rotation.x = Math.PI / 4; G.frame.add(pg); }
       }
       if (S.tray || elec) {   /* cable tray: on the electric desk always there and centred under the top; it stops short of a return */
         const rr2 = ret && !att, lt = (mono ? Math.min(.8, total - .4) : total - .4) - (rr2 ? .3 : 0), tx = rr2 ? -rs * .15 : 0, tz = elec || lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14, ty = elec ? yt - .16 : yt - .12;
