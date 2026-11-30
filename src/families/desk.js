@@ -112,6 +112,7 @@ export const desk = {
     const applyColor = instant => { const c = byId(COL, S.fcolor); if (instant) metal.color.set(c.hex); else tweenColor(metal, c.hex); metal.metalness = c.metal ? .8 : .35; metal.roughness = c.metal ? .3 : .4; };
     applyColor(true);
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: .6 });
+    let castMats = [];
     /* natural nickel: a finish offered on the Spider frame only */
     const nickel = new THREE.MeshStandardMaterial({ color: 0xc4c2ba, roughness: .26, metalness: .92, envMapIntensity: 1.1 });
     /* perforated aluminium sheet (modesty panel) */
@@ -160,6 +161,22 @@ export const desk = {
     function clear(g) { for (let i = g.children.length - 1; i >= 0; i--) { const o = g.children[i]; g.remove(o); o.traverse(c => c.geometry && c.geometry.dispose()); } }
 
     /* one leg assembly at x, spanning depth Ds (centre z0); yt = underside of the top */
+    /* a lofted bar along a bowed line a → c → b: sections w(t) wide (in the upright plane of the line) and th(t) thick, offset sideways by off(t), corners eased */
+    function loft(a, c, b, w, th, off, uo) {
+      const n = 22, pos = [], idx = [], P = t => a.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(c, 2 * t * (1 - t)).addScaledVector(b, t * t);
+      for (let i = 0; i <= n; i++) { const t = i / n, p = P(t), tg = P(Math.min(1, t + .01)).sub(P(Math.max(0, t - .01))).normalize();
+        const u = UP.clone().addScaledVector(tg, -UP.dot(tg)).normalize(), v = new THREE.Vector3().crossVectors(tg, u).normalize(), W = w(t) / 2, H = th(t) / 2, o = off(t), q = uo(t), r = Math.min(W, H) * .45;
+        [[-W + r, -H], [W - r, -H], [W, -H + r], [W, H - r], [W - r, H], [-W + r, H], [-W, H - r], [-W, -H + r]].forEach(([cu, cv]) => { const k = p.clone().addScaledVector(u, cu + q).addScaledVector(v, cv + o); pos.push(k.x, k.y, k.z); }); }
+      for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const A = i * 8 + j, B = i * 8 + (j + 1) % 8, Cc = A + 8, D = B + 8; idx.push(A, B, Cc, B, D, Cc); }
+      const base = pos.length / 3; [0, n].forEach(e => { const p = P(e ? 1 : 0); pos.push(p.x, p.y, p.z); });
+      for (let j = 0; j < 8; j++) { idx.push(base, (j + 1) % 8, j); idx.push(base + 1, n * 8 + j, n * 8 + (j + 1) % 8); }
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); const flat = gg.toNonIndexed(); flat.computeVertexNormals();
+      const mm = metal.clone(); mm.side = THREE.DoubleSide; castMats.push(mm); return sh(new THREE.Mesh(flat, mm)); }
+    function castBlade(a, c, b, s, w0, w1, pocket) {
+      const w = t => w1 + (w0 - w1) * Math.pow(1 - t, 1.5), full = t => .03 - .006 * t, k = t => pocket && t > .1 && t < .58 ? Math.sin((t - .1) / .48 * Math.PI) : 0;
+      const out = [loft(a, c, b, w, t => full(t) * (1 - .55 * Math.min(1, k(t) * 3)), t => -s * full(t) * .275 * Math.min(1, k(t) * 3), () => 0)];
+      if (pocket) [-1, 1].forEach(e => out.push(loft(a, c, b, t => Math.min(.011, w(t) * .3), full, () => 0, t => e * (w(t) / 2 - Math.min(.011, w(t) * .3) / 2))));
+      return out; }
     function leg(type, x, Ds, yt, z0 = 0, side = 1, fy = 0) {   /* fy: height the legs land on (the top of a return, when the frame rides on one) */
       const g = G.frame, p = .06, q = .03, zi = Ds / 2 - .05, monoLeg = type === 'electric' && S.motor === 'mono' && (S.layout || 'single') === 'single' && !retOn();
       switch (type) {
@@ -268,6 +285,22 @@ export const desk = {
           });
           g.add(box(.04, .03, 2 * zi - .1, metal, x, yt - .015, z0));
           break;
+        case 'cast': {
+          /* Bari: solid cast aluminium. Each leg is a gently bowed blade, broad under the top and slim at the floor, leaning out to the corner like Latte;
+             its inner face carries a long recessed pocket framed by two ribs, and nothing on it is quite straight. */
+          [-1, 1].forEach(s => {
+            const T = V(x, yt - .012, z0 + s * (zi - .06));
+            if (fy) {   /* riding on a return: the head of the same casting, cut short where it lands */
+              const F0 = V(x, fy + .01, z0 + s * (zi - .04)); castBlade(T, T.clone().lerp(F0, .5), F0, s, .075, .05, false).forEach(m => g.add(m));
+              g.add(box(.09, .008, .05, metal, x, yt - .004, T.z)); g.add(box(.03, .01, .03, dark, F0.x, fy + .005, F0.z)); return; }
+            const Fp = V(x + side * .15, .016, z0 + s * (zi + .04)), mid = T.clone().lerp(Fp, .5), C = V(mid.x + side * .035, mid.y - .02, mid.z + s * .012);
+            castBlade(T, C, Fp, s, .078, .03, true).forEach(m => g.add(m));
+            g.add(box(.09, .008, .05, metal, x, yt - .004, T.z));                                                        /* fixing plate under the top */
+            const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.013, .015, .016, 16), dark)); ft.position.set(Fp.x, .008, Fp.z); g.add(ft);
+          });
+          g.add(box(.04, .03, 2 * zi - .12, metal, x, yt - .015, z0));
+          break;
+        }
         case 'splay':
           [-1, 1].forEach(s => g.add(tube(V(x + side * .07, 0, z0 + s * (zi + .03)), V(x, yt, z0 + s * (zi - .04)), .011, .02)));
           g.add(box(.03, .03, 2 * zi - .1, metal, x, yt - .015, z0));
@@ -375,7 +408,7 @@ export const desk = {
         if (retOn() && M.ret !== 'attached' && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
         [-1, 1].forEach(sg => G.frame.add(box(xb - xa, .055, .04, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0 + sg * Ds / 6))); return; }
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
-      if (type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
+      if (type === 'bow' || type === 'splay' || type === 'kink' || type === 'cast') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
     }
 
@@ -449,6 +482,7 @@ export const desk = {
     let lift = 0, liftT = null;   /* electric desk: how far the top is raised above sitting height, and its running animation */
     const STAND = .43;
     function build() {
+      castMats.forEach(m => m.dispose()); castMats = [];
       clear(G.top); clear(G.frame); clear(G.dims);
       const { L, D } = dims, n = Math.max(1, Math.round(dims.n)), type = F().type || 'posts';
       const topDef = TOPS[S.top], tt = topDef ? (topDef.t || 25) / 1000 : 0, elec = type === 'electric', mono = elec && S.motor === 'mono' && (S.layout || 'single') === 'single' && !retOn();
@@ -457,7 +491,7 @@ export const desk = {
       const lay = S.layout || 'single';
       const total = lay === 'row' ? L * n : L;
       /* leg stations */
-      const inset = ['splay', 'kink', 'wood', 'spider', 'bow', 'tripod', 'angled', 'trapez'].includes(type) ? .14 : .06;
+      const inset = ['splay', 'kink', 'cast', 'wood', 'spider', 'bow', 'tripod', 'angled', 'trapez'].includes(type) ? .14 : .06;
       let xs;
       if (lay === 'row') xs = Array.from({ length: n + 1 }, (_, i) => -total / 2 + i * L).map((x, i, a) => i === 0 ? x + inset : i === a.length - 1 ? x - inset : x);
       else if (lay === 'bench') xs = [-total / 2 + inset, 0, total / 2 - inset];
@@ -483,14 +517,14 @@ export const desk = {
         if (rs > 0) xs[xs.length - 1] = xc; else xs[0] = xc;
         retBox(xo, xin, z0r, z1r, rs, rl);
         /* rider: short frame of the chosen profile sitting on the return's top */
-        if (type !== 'aframe' && type !== 'spider' && type !== 'wood') {
+        if (type !== 'aframe' && type !== 'spider' && type !== 'wood' && type !== 'cast') {
           const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - retH(), zm = (zA + zB) / 2;
           [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, retH() + hr / 2, z)));
           G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
           G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, retH() + .006, zm));
         }
       }
-      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe' || type === 'spider' || type === 'wood') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
+      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe' || type === 'spider' || type === 'wood' || type === 'cast') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
@@ -548,7 +582,7 @@ export const desk = {
     }
 
     function update(k) {
-      if (k === 'fcolor') { applyColor(false); return; }
+      if (k === 'fcolor') { applyColor(false); if (castMats.length) { applyColor(true); build(); } return; }
       if (k === 'pos') { liftT = { a: lift, b: S.pos === 'stand' && F().type === 'electric' ? STAND : 0, t: 0 }; return; }
       if (k === 'frame') { lift = S.pos === 'stand' && F().type === 'electric' ? STAND : 0; liftT = null; }
       if (k === 'rfaceOn' && S.rfaceOn && (!S.rface || S.rface === S.rbody)) S.rface = S.rbody === 'm5172' ? 'm8200' : 'm5172';
