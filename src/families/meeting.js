@@ -5,7 +5,7 @@ import { easeBox } from '../engine/geo.js';
    Legs: cone legs, or frames like the stock desk frames (posts, closed loop, X, A, trapeze). Their number and position
    follow the length and the outline of the top. Optional integral power / data boxes in the top.
    State: shape · w (length, cm) · d (depth, cm) · decor · edge · edgec · ecol · legs · ral · box */
-import { topTexture, thumbTop } from '../engine/textures.js';
+import { topTexture, slabTexture, thumbTop } from '../engine/textures.js';
 import { makeChair, chairTone } from '../engine/chair.js';
 
 
@@ -98,8 +98,7 @@ export const meeting = {
     const decMats = {};
     function decMat(id) {
       if (decMats[id]) return decMats[id];
-      const def = byId(DEC, id), tex = topTexture(THREE, def, 512);
-      tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = maxAniso;
+      const def = byId(DEC, id), tex = slabTexture(THREE, def, false, maxAniso);   /* board-sized: grain and veins along the table's length */
       return decMats[id] = new THREE.MeshStandardMaterial({ map: tex, roughness: .55, metalness: 0, envMapIntensity: .7 });
     }
     const mk = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
@@ -116,7 +115,7 @@ export const meeting = {
       const sh = new THREE.Shape(outline(shape, L, D, inset).map(([x, y]) => new THREE.Vector2(x, y)));
       const g = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false, curveSegments: 4 });
       g.rotateX(-Math.PI / 2); g.translate(0, y0, 0);
-      const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 1.2, p.getZ(i) / 1.2); uv.needsUpdate = true;
+      const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), -p.getZ(i)); uv.needsUpdate = true;
       return mk(g, mats);
     }
 

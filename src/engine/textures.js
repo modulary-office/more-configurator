@@ -25,6 +25,67 @@ function photoTop(def, N) {
 export function topTexture(THREE, def, N) {
   const cv = genTop(def, N), tex = new THREE.CanvasTexture(cv); cv.__tex = tex; return tex;
 }
+/* The texture of a table top. Unlike the small repeating swatch used on carcasses, a top is one big board:
+   – the grain of a wood decor runs along the top's length and is stretched along the grain, as on a real board;
+   – a veined stone (marble) is redrawn as one slab about 2.6 m long, veins flowing along the length, in the colours measured from the supplier's photo.
+     Mirroring a small marble swatch would turn its veins into V and diamond shapes.
+   alongV: the top's length lies on the geometry's second UV axis (a return, which runs front to back). UVs are expected in metres, centred on the top. */
+export function slabTexture(THREE, def, alongV, aniso) {
+  const W = 1536, H = 768, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.fillStyle = def.base || '#ccc'; x.fillRect(0, 0, W, H);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.anisotropy = aniso || 1; tex.center.set(.5, .5); tex.offset.set(.5, .5);
+  /* lenOnX: the board's length runs along the canvas's x. along / across: metres one canvas covers along and across the grain */
+  const lay = (lenOnX, along, across) => { tex.rotation = lenOnX === !alongV ? 0 : Math.PI / 2; if (alongV) tex.repeat.set(1 / across, 1 / along); else tex.repeat.set(1 / along, 1 / across); tex.needsUpdate = true; };
+  if (!def.img) { x.drawImage(genTop(def, 1024), 0, 0, W, H); lay(true, def.kind === 'wood' ? 1.8 : 2.4, def.kind === 'wood' ? .9 : 1.2); return tex; }
+  lay(false, 1.2, 1.2);
+  loadImg(def.img, img => {
+    const st = def.kind === 'stone' ? veinStats(img) : null;
+    if (st) { paintMarble(x, W, H, st, def.id); lay(true, 2.6, 1.3); return; }
+    /* the photo's grain is upright: draw it mirrored 2 × 2 (no seams) and let the layout turn it along the length */
+    const hw = W / 2, hh = H / 2;
+    for (const [sx, sy, tx, ty] of [[1, 1, 0, 0], [-1, 1, W, 0], [1, -1, 0, H], [-1, -1, W, H]]) { x.save(); x.translate(tx, ty); x.scale(sx, sy); x.drawImage(img, 0, 0, hw, hh); x.restore(); }
+    if (def.kind === 'wood') lay(false, 1.7, .8); else lay(false, 1.2, 1.2);
+  });
+  return tex;
+}
+/* is this stone photo a veined marble? Returns its ground colour, vein colour and how much of it is vein, or null for an even stone */
+function veinStats(img) {
+  const n = 72, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(img, 0, 0, n, n);
+  let d; try { d = x.getImageData(0, 0, n, n).data; } catch (e) { return null; }
+  const px = []; for (let i = 0; i < d.length; i += 4) px.push([d[i], d[i + 1], d[i + 2], .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]]);
+  const ls = px.map(p => p[3]).sort((a, b) => a - b), med = ls[ls.length >> 1], mad = ls.map(l => Math.abs(l - med)).sort((a, b) => a - b)[ls.length >> 1];
+  const thr = Math.max(26, mad * 3.2), avg = a => a.length ? [0, 1, 2].map(k => a.reduce((s, p) => s + p[k], 0) / a.length) : null;
+  const dark = px.filter(p => p[3] < med - thr), light = px.filter(p => p[3] > med + thr), vein = dark.length >= light.length ? dark : light, frac = vein.length / px.length;
+  if (frac < .006 || frac > .34) return null;
+  const base = avg(px.filter(p => Math.abs(p[3] - med) <= Math.max(8, mad * 1.5))), srt = vein.slice().sort((p, q) => Math.abs(q[3] - med) - Math.abs(p[3] - med)), vc = avg(srt.slice(0, Math.max(3, Math.round(srt.length * .35))));   /* the vein's own colour: its strongest third, not its soft edges */
+  /* a second, softer tone between ground and vein, for clouding */
+  return { base, vein: vc, frac, cloud: mad };
+}
+function paintMarble(x, W, H, st, id) {
+  const img = x.createImageData(W, H), d = img.data, A = st.base, B = st.vein;
+  let seed = 0; for (const ch of String(id || 'm')) seed = (seed * 31 + ch.charCodeAt(0)) % 997;
+  const P = 4096, so = seed * 1.37, bold = Math.min(1, st.frac / .14), sharp = 26 - 16 * bold, cloud = Math.min(.5, st.cloud / 40 + .1);
+  /* a ridge: 1 on the line where the warped coordinate crosses a whole number */
+  const ridge = (t, k) => Math.pow(1 - Math.abs(2 * (t - Math.floor(t)) - 1), k);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const X = i / W * 2.6 + so, Y = j / H * 1.3 + so * .5;
+    const w1 = fbm(X * .7, Y * 1.6, P, P, 4), w2 = fbm(X * 1.9 + 31, Y * 3.1 + 7, P, P, 3);
+    /* main veins: long lines along X that wander up and down – a crisp core with a little softness beside it; bold marbles get broad ones too */
+    const mt = Y * 1.15 + w1 * 2.4 + w2 * .35, m = Math.max(ridge(mt, sharp) * .7, ridge(mt, sharp * 5), bold > .5 ? ridge(mt, 7) * (bold - .5) * 1.6 : 0);
+    /* thin branches leaving them at a shallow angle, and hairlines */
+    const b1 = ridge((Y + X * .32) * 2.3 + fbm(X * 1.1 + 9, Y * 2.2 + 3, P, P, 4) * 2.2, sharp * 4) * .8;
+    const b2 = ridge((Y - X * .21) * 3.4 + fbm(X * 1.5 + 77, Y * 2.7 + 41, P, P, 3) * 1.8, sharp * 7) * .55;
+    /* veins come and go along their run */
+    const fade = Math.min(1, Math.max(0, (fbm(X * .9 + 5, Y * 1.3 + 11, P, P, 3) - .3) * 4.5)), fade2 = Math.min(1, Math.max(0, (fbm(X * 1.4 + 55, Y * 1.8 + 23, P, P, 3) - .38) * 5));
+    let t = Math.min(1, m * 1.15 * fade + b1 * fade2 + b2 * fade);
+    t = Math.min(1, t + ridge(mt, sharp * .3) * .07 * fade);
+    const cl = (fbm(X * 1.2 + 3, Y * 1.7 + 19, P, P, 5) - .5) * cloud, gr = (hash(i, j) - .5) * .02;
+    const k = (j * W + i) * 4;
+    for (let c2 = 0; c2 < 3; c2++) { const g = A[c2] + (B[c2] - A[c2]) * (t + Math.max(0, cl) * .35); d[k + c2] = Math.max(0, Math.min(255, g * (1 + Math.min(0, cl) * .25 + gr))); }
+    d[k + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+}
 export function hash(x, y) { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
 export function vn(x, y, px, py) {
   const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
