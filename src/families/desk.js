@@ -170,7 +170,7 @@ export const desk = {
           break;
         case 'vtrap': {
           /* Trapez: a closed loop of 60/30 profile at each end, full depth under the top and narrowing towards the floor */
-          const pt = .03, pd = .06, cut = Math.min(.14, zi * .4);
+          const pt = .07, pd = .03, cut = Math.min(.14, zi * .4);   /* 7 cm seen from the front of the desk, 3 cm seen from its end */
           [-1, 1].forEach(s => g.add(bar(V(x, pd / 2, z0 + s * (zi - cut)), V(x, yt - pd / 2, z0 + s * zi), pt, pd)));
           g.add(box(pt, pd, 2 * zi + pd, metal, x, yt - pd / 2, z0));
           g.add(box(pt, pd, 2 * (zi - cut) + pd, metal, x, pd / 2, z0));
