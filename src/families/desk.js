@@ -147,9 +147,10 @@ export const desk = {
           g.add(box(q, .03, 2 * (zi - .12) + p, metal, x, yt - .015, z0));
           break;
         case 'posts':
-          [-1, 1].forEach(s => g.add(box(.05, yt, .05, metal, x, yt / 2, z0 + s * zi)));
-          [-1, 1].forEach(s => g.add(box(.012, .01, .05, dark, x, .005, z0 + s * zi)));
-          g.add(box(.04, .04, 2 * zi, metal, x, yt - .02, z0));
+          { const pw = (F().post || 5) / 100, rail = Math.min(.04, pw);   /* post: square leg profile in cm (Intel is slimmer than the rest) */
+            [-1, 1].forEach(s => g.add(box(pw, yt, pw, metal, x, yt / 2, z0 + s * zi)));
+            [-1, 1].forEach(s => g.add(box(.012, .01, pw, dark, x, .005, z0 + s * zi)));
+            g.add(box(rail, rail, 2 * zi, metal, x, yt - rail / 2, z0)); }
           break;
         case 'aframe': {
           const top = V(x, yt, z0);

@@ -9,7 +9,8 @@
     "frames": {
       "intel": {
         "he": "אינטל",
-        "type": "posts"
+        "type": "posts",
+        "post": 4
       },
       "rose": {
         "he": "רוז",
