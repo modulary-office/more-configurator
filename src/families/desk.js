@@ -216,11 +216,12 @@ export const desk = {
              with a routed groove down the middle of each broad face. Collars and tie profile are one height and sit flush, so the corner reads as one clean joint. */
           const ch = .05, cs = .08, zs = zi - .04;
           [-1, 1].forEach(s => {
-            const cz = z0 + s * zs, H = V(x, yt - ch - .04, cz), Fp = V(x + side * .12, .014, z0 + s * (zi + .03));
-            g.add(box(cs, ch, cs, metal, x, yt - ch / 2, cz));                                                      /* collar */
-            g.add(box(.07, .05, .07, wood, x, yt - ch - .0235, cz));                                                /* square head, plumb */
-            const sk = new THREE.Vector3().subVectors(Fp, H).normalize(), S1 = H.clone().addScaledVector(sk, .1);
-            g.add(taperBar(V(H.x, H.y + .012, H.z), S1, .07, .07, .058, .05, wood));                                  /* scooped shoulder */
+            const cz = z0 + s * zs, T = V(x, yt - ch + .004, cz);
+            g.add(box(cs, ch, cs, metal, x, yt - ch / 2, cz));                                                      /* collar: the leg runs straight up into it */
+            if (fy) {   /* riding on a return: a short leg of the same wood, as tall as the gap between the return and the top */
+              g.add(taperBar(V(x, fy + .012, cz), T, .058, .058, .07, .07, wood)); g.add(box(.02, .012, .02, dark, x, fy + .006, cz)); return; }
+            const Fp = V(x + side * .12, .014, z0 + s * (zi + .03)), sk = new THREE.Vector3().subVectors(Fp, T).normalize(), S1 = T.clone().addScaledVector(sk, .13);
+            g.add(taperBar(T, S1, .07, .07, .058, .05, wood));                                                      /* scooped shoulder, straight out of the collar */
             g.add(taperBar(S1, Fp, .058, .05, .034, .03, wood));                                                    /* the long taper */
             [-1, 1].forEach(fc => { const L = Fp.clone().sub(S1).length(), gg = new THREE.BoxGeometry(1, L * .9, 1), p = gg.attributes.position;
               for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0, d = (top ? .03 : .05) / 2; p.setX(i, p.getX(i) * .008); p.setZ(i, fc * (p.getZ(i) * fc > 0 ? d + .0007 : d - .001)); }
@@ -482,14 +483,14 @@ export const desk = {
         if (rs > 0) xs[xs.length - 1] = xc; else xs[0] = xc;
         retBox(xo, xin, z0r, z1r, rs, rl);
         /* rider: short frame of the chosen profile sitting on the return's top */
-        if (type !== 'aframe' && type !== 'spider') {
+        if (type !== 'aframe' && type !== 'spider' && type !== 'wood') {
           const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - retH(), zm = (zA + zB) / 2;
           [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, retH() + hr / 2, z)));
           G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
           G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, retH() + .006, zm));
         }
       }
-      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe' || type === 'spider') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
+      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe' || type === 'spider' || type === 'wood') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
