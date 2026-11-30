@@ -140,7 +140,9 @@
     "rhandle": "h",
     "chairs": false,
     "modesty": true,
-    "nickel": false
+    "nickel": false,
+    "panel": "right",
+    "pos": "sit"
   },
   "sections": [
     {
@@ -246,6 +248,47 @@
             {
               "v": "dual",
               "label": "שני מנועים"
+            },
+            {
+              "v": "mono",
+              "label": "רגל אחת (עמוד מרכזי)"
+            }
+          ],
+          "layout": "list"
+        },
+        {
+          "type": "seg",
+          "key": "panel",
+          "label": "לוח בקרה",
+          "showWhen": {
+            "frame": "electric"
+          },
+          "options": [
+            {
+              "v": "right",
+              "label": "מימין"
+            },
+            {
+              "v": "left",
+              "label": "משמאל"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "pos",
+          "label": "הדגמת גובה",
+          "showWhen": {
+            "frame": "electric"
+          },
+          "options": [
+            {
+              "v": "sit",
+              "label": "ישיבה"
+            },
+            {
+              "v": "stand",
+              "label": "עמידה"
             }
           ]
         }
@@ -1449,7 +1492,29 @@
           "type": "toggle",
           "key": "tray",
           "title": "תעלת תקשורת",
-          "sub": "תעלה לכבלים מתחת לפלטה"
+          "sub": "תעלה לכבלים מתחת לפלטה",
+          "showWhen": {
+            "frame": [
+              "intel",
+              "rose",
+              "lotus",
+              "x",
+              "verona",
+              "latte",
+              "wood",
+              "arco",
+              "quadro",
+              "joy-open",
+              "joy-closed",
+              "bari",
+              "venice",
+              "play",
+              "barcelona",
+              "gesher",
+              "spider",
+              "trapez"
+            ]
+          }
         },
         {
           "type": "toggle",
@@ -2497,7 +2562,27 @@
         "per": "units",
         "amount": 195,
         "when": {
-          "tray": true
+          "tray": true,
+          "frame": [
+            "intel",
+            "rose",
+            "lotus",
+            "x",
+            "verona",
+            "latte",
+            "wood",
+            "arco",
+            "quadro",
+            "joy-open",
+            "joy-closed",
+            "bari",
+            "venice",
+            "play",
+            "barcelona",
+            "gesher",
+            "spider",
+            "trapez"
+          ]
         }
       }
     ],
@@ -2507,6 +2592,10 @@
       },
       {
         "frame": "trapez"
+      },
+      {
+        "frame": "electric",
+        "motor": "mono"
       }
     ],
     "quoteNote": "השלד הזה מתומחר אישית. לחצו על \"בקשת הצעת מחיר\" ונחזור אליכם."

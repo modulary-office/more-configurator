@@ -67,7 +67,7 @@ export const desk = {
         if (k === 'size') return `${total()}×${S.d}`;
         if (k === 'top') { if (!hasTop()) return 'ללא פלטה'; const t = byId(DEC, S.decor); return `<i style="background-image:url(${thumbTop(t)})"></i>${t.he}`; }
         if (k === 'color') { const c = byId(COL, S.fcolor); return `<i style="background:${c.hex}"></i>${c.he}`; }
-        if (k === 'extra') return [S.holes && 'פתחי כבלים', S.tray && 'תעלת חשמל', mod() && 'סינר צניעות'].filter(Boolean).join(' · ') || 'ללא';
+        if (k === 'extra') return [S.holes && 'פתחי כבלים', (S.tray || S.frame === 'electric') && 'תעלת חשמל', mod() && 'סינר צניעות'].filter(Boolean).join(' · ') || 'ללא';
       },
       toast: k => {
         if (k === 'decor') { const t = byId(DEC, S.decor); return [`פלטה: ${t.he}`, `background-image:url(${thumbTop(t)})`]; }
@@ -88,7 +88,7 @@ export const desk = {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor);
         return [`שלד ${F().he}, ${label(product, 'layout', S.layout)}`, `מידות ${total()}×${S.d}×75 ס״מ, ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`,
           hasTop() ? `פלטה: ${label(product, 'top', S.top)}, ${t.he}` : 'שלד בלבד, ללא פלטה', nk() ? 'גוון שלד: ניקל טבעי' : `צבע שלד: RAL ${c.id} ${c.he}`,
-          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? 'פתחי כבלים CNC' : '', S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : ''];
+          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? 'פתחי כבלים CNC' : '', S.frame === 'electric' ? 'תעלת כבלים ולוח בקרה עם 4 זיכרונות (כלולים)' : S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : ''];
       }
     };
   },
@@ -117,6 +117,10 @@ export const desk = {
     /* perforated aluminium sheet (modesty panel) */
     const perfTex = (() => { const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.fillStyle = '#000'; x.beginPath(); x.arc(n / 2, n / 2, n * .17, 0, 7); x.fill();
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+    const panelMat = (() => { const c = document.createElement('canvas'); c.width = 760; c.height = 120; const x = c.getContext('2d'); x.fillStyle = '#0c0c0d'; x.fillRect(0, 0, 760, 120);
+      x.fillStyle = '#e9e6dc'; x.font = '600 62px system-ui, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      ['\u2227', '\u2228', '1', '2', '3', '4', 'M'].forEach((ch, i) => { const cx = 250 + i * 72; x.strokeStyle = '#2a2a2c'; x.lineWidth = 3; x.strokeRect(cx - 31, 22, 62, 76); x.fillText(ch, cx, 62); });
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshStandardMaterial({ map: t, roughness: .35 }); })();
     const alu = new THREE.MeshStandardMaterial({ color: 0xc9cbcd, roughness: .38, metalness: .8 });
     /* solid wood legs: worked and sanded block, clear lacquer */
     const woodTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = 64; c.height = n; const x = c.getContext('2d'); x.fillStyle = '#d8a56a'; x.fillRect(0, 0, 64, n); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -157,7 +161,7 @@ export const desk = {
 
     /* one leg assembly at x, spanning depth Ds (centre z0); yt = underside of the top */
     function leg(type, x, Ds, yt, z0 = 0, side = 1, fy = 0) {   /* fy: height the legs land on (the top of a return, when the frame rides on one) */
-      const g = G.frame, p = .06, q = .03, zi = Ds / 2 - .05;
+      const g = G.frame, p = .06, q = .03, zi = Ds / 2 - .05, monoLeg = type === 'electric' && S.motor === 'mono' && (S.layout || 'single') === 'single' && !retOn();
       switch (type) {
         case 'loop':
           [-1, 1].forEach(s => g.add(bar(V(x, 0, z0 + s * zi), V(x, yt, z0 + s * zi), q, p)));
@@ -229,7 +233,16 @@ export const desk = {
           /* Spider: cast aluminium. Under the top runs a beam, 12 cm down; at each end two cast nodes, and from every node a leg
              runs out and down on the diagonal (breaking to near-upright just above its round foot) while a short arm climbs to a
              round rosette that carries the top. */
-          const sm = nk() ? nickel : metal, bh = .055, yb = yt - .12 + bh, zn = Math.min(.19, zi * .5);
+          const sm = nk() ? nickel : metal, bh = .055, yb = yt - .12 + bh, zn = Ds / 6;   /* the two tie beams split the depth into thirds */
+          if (fy) {   /* riding on a return: the same cast nodes and rosettes, on short legs that land on the return's top */
+            [-1, 1].forEach(s => { const N = V(x, yb - bh / 2, z0 + s * zn), Fp = V(x, fy + .012, z0 + s * (zn + .05)), R = V(x, yt - .008, z0 + s * (zn + .13));
+              g.add(tube(Fp, N, .013, .021, sm)); g.add(tube(R, N, .012, .02, sm));
+              const nd = sh(new THREE.Mesh(new THREE.SphereGeometry(.027, 16, 12), sm)); nd.position.copy(N); nd.scale.set(1, 1.15, 1); g.add(nd);
+              const ro = sh(new THREE.Mesh(new THREE.CylinderGeometry(.036, .03, .008, 24), sm)); ro.position.set(R.x, yt - .004, R.z); g.add(ro);
+              const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.028, .032, .008, 24), dark)); ft.position.set(Fp.x, fy + .004, Fp.z); g.add(ft); });
+            g.add(box(.05, bh, 2 * zn, sm, x, yb - bh / 2, z0));
+            break;
+          }
           [-1, 1].forEach(s => {
             const N = V(x, yb - bh / 2, z0 + s * zn), Fp = V(x + side * .17, .014, z0 + s * (zi + .03)), K = V(Fp.x - side * .018, .13, Fp.z - s * .014), R = V(x + side * .075, yt - .008, z0 + s * (zn + .13));
             g.add(tube(K, N, .014, .023, sm)); g.add(tube(Fp, K, .012, .014, sm));
@@ -305,9 +318,20 @@ export const desk = {
           g.add(box(.04, .03, 2 * zi + .04, metal, x, yt - .015, z0));
           break;
         case 'electric': {
+          const yb = .75 - .025;   /* the columns are sized for sitting height; raising the top draws the inner column out */
+          if (monoLeg) {   /* one central column on a wide foot plate, a frame under the top */
+            const zc = z0 - Ds * .12;
+            g.add(box(.56, .014, Math.min(.6, Ds - .1), metal, x, .007, z0));
+            g.add(box(.1, yb * .56, .085, metal, x, .014 + yb * .28, zc));
+            g.add(box(.085, yt - .03 - yb * .32, .07, metal, x, (yt - .03 + yb * .32) / 2, zc));
+            const fw = Math.min(.9, dims.L - .3), fd = Ds - .22;
+            [-1, 1].forEach(s => { g.add(box(fw, .03, .04, metal, x, yt - .015, z0 + s * fd / 2)); g.add(box(.04, .03, fd, metal, x + s * fw / 2, yt - .015, z0)); });
+            g.add(box(.12, .03, fd, metal, x, yt - .015, z0));
+            break;
+          }
           g.add(box(.07, .025, Ds - .08, metal, x, .0125, z0));                                       /* foot */
-          g.add(box(.07, yt * .55, .05, metal, x, .025 + yt * .275, z0 - .05));                        /* outer column */
-          g.add(box(.06, yt * .5, .042, metal, x, yt * .7, z0 - .05));                                /* inner column */
+          g.add(box(.07, yb * .55, .05, metal, x, .025 + yb * .275, z0 - .05));                        /* outer column */
+          g.add(box(.06, yt - .03 - yb * .3, .042, metal, x, (yt - .03 + yb * .3) / 2, z0 - .05));      /* inner column, drawn out as the top rises */
           g.add(box(.05, .03, Ds - .12, metal, x, yt - .015, z0));                                    /* top arm */
           [-1, 1].forEach(s => g.add(box(.05, .012, .05, dark, x, .006, z0 + s * (Ds / 2 - .06))));
           break;
@@ -344,10 +368,10 @@ export const desk = {
         return;
       }
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .08, .05, .02, metal, cx, yt - .025, z0 + sg * (zi - .04 + .03)))); return; }   /* steel tie profile between the sockets */
-      if (type === 'spider') {   /* one beam in the frame's own colour; its underside is 12 cm below the top. It never runs into a return: it stops at the return's face */
+      if (type === 'spider') {   /* two beams in the frame's own colour, a third of the depth in from each edge; their underside is 12 cm below the top */
         let xa = Math.min(x0, x1), xb = Math.max(x0, x1);
         if (retOn() && M.ret !== 'attached' && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
-        G.frame.add(box(xb - xa, .055, .05, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0)); return; }
+        [-1, 1].forEach(sg => G.frame.add(box(xb - xa, .055, .04, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0 + sg * Ds / 6))); return; }
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
       if (type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
@@ -420,10 +444,14 @@ export const desk = {
         g.add(board(.004, .004, rl - 2 * t, dark, fx - rs * .0085, (inset ? yIn1 : H - tt) - .001, zc));
     }
 
+    let lift = 0, liftT = null;   /* electric desk: how far the top is raised above sitting height, and its running animation */
+    const STAND = .43;
     function build() {
       clear(G.top); clear(G.frame); clear(G.dims);
       const { L, D } = dims, n = Math.max(1, Math.round(dims.n)), type = F().type || 'posts';
-      const topDef = TOPS[S.top], tt = topDef ? (topDef.t || 25) / 1000 : 0, yt = .75 - (tt || .025);
+      const topDef = TOPS[S.top], tt = topDef ? (topDef.t || 25) / 1000 : 0, elec = type === 'electric', mono = elec && S.motor === 'mono' && (S.layout || 'single') === 'single' && !retOn();
+      if (!elec) lift = 0;
+      const yt = .75 + lift - (tt || .025);
       const lay = S.layout || 'single';
       const total = lay === 'row' ? L * n : L;
       /* leg stations */
@@ -432,6 +460,7 @@ export const desk = {
       if (lay === 'row') xs = Array.from({ length: n + 1 }, (_, i) => -total / 2 + i * L).map((x, i, a) => i === 0 ? x + inset : i === a.length - 1 ? x - inset : x);
       else if (lay === 'bench') xs = [-total / 2 + inset, 0, total / 2 - inset];
       else xs = [-total / 2 + inset, total / 2 - inset];
+      if (mono) xs = [0];
       const ret = retOn(), rs = retSide(), rl = retLen(), att = M.ret === 'attached';
       const rz0 = att ? D / 2 : -D / 2, rz1 = rz0 + rl;
       if (ret && att) {
@@ -452,17 +481,24 @@ export const desk = {
         if (rs > 0) xs[xs.length - 1] = xc; else xs[0] = xc;
         retBox(xo, xin, z0r, z1r, rs, rl);
         /* rider: short frame of the chosen profile sitting on the return's top */
-        if (type !== 'aframe') {
+        if (type !== 'aframe' && type !== 'spider') {
           const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - retH(), zm = (zA + zB) / 2;
           [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, retH() + hr / 2, z)));
           G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
           G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, retH() + .006, zm));
         }
       }
-      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
+      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe' || type === 'spider') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
-      if (S.tray) { const lt = total - .4; G.frame.add(box(lt, .004, .16, metal, 0, yt - .12, lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14)); [-1, 1].forEach(s => G.frame.add(box(lt, .07, .004, metal, 0, yt - .085, (lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14) + s * .08))); }
+      if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
+        const sd = ret ? -rs : (S.panel === 'left' ? -1 : 1), desks = lay === 'row' ? n : 1;
+        for (let i = 0; i < desks; i++) { const dcx = lay === 'row' ? -total / 2 + L * (i + .5) : 0, px = dcx + sd * (L / 2 - .2), pz = (lay === 'pair' || lay === 'bench' ? D / 2 : D / 2) - .035;
+          const pg = new THREE.Group(); pg.add(box(.2, .024, .07, dark, 0, 0, 0));
+          const face = new THREE.Mesh(new THREE.PlaneGeometry(.19, .03), panelMat); face.position.set(0, -.002, .0356); pg.add(face);
+          pg.position.set(px, yt - .016, pz); pg.rotation.x = .5; G.frame.add(pg); }
+      }
+      if (S.tray || elec) { const lt = mono ? Math.min(.8, total - .4) : total - .4; G.frame.add(box(lt, .004, .16, metal, 0, yt - .12, lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14)); [-1, 1].forEach(s => G.frame.add(box(lt, .07, .004, metal, 0, yt - .085, (lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14) + s * .08))); }
       /* tops */
       if (topDef) {
         const tm = decMat(S.decor), bev = topDef.edge === 'bevel' ? .006 : .0015;
@@ -497,7 +533,7 @@ export const desk = {
       seg(V(-total / 2, y, zf), V(total / 2, y, zf)); seg(V(-total / 2, y, zf - tk), V(-total / 2, y, zf + tk)); seg(V(total / 2, y, zf - tk), V(total / 2, y, zf + tk));
       seg(V(xr, y, -D / 2), V(xr, y, D / 2)); seg(V(xr - tk, y, -D / 2), V(xr + tk, y, -D / 2)); seg(V(xr - tk, y, D / 2), V(xr + tk, y, D / 2));
       seg(V(xr, 0, -D / 2), V(xr, .75, -D / 2)); seg(V(xr - tk, .75, -D / 2), V(xr + tk, .75, -D / 2));
-      dimLabels = [[V(0, y, zf), `${Math.round(total * 100)} ס״מ`], [V(xr, y, 0), `${Math.round(D * 100)} ס״מ`], [V(xr, .375, -D / 2), '75 ס״מ']];
+      dimLabels = [[V(0, y, zf), `${Math.round(total * 100)} ס״מ`], [V(xr, y, 0), `${Math.round(D * 100)} ס״מ`], [V(xr, .375, -D / 2), lift > .01 ? 'עמידה' : '75 ס״מ']];
       if (ret) {
         const xq = rs * (total / 2 + .14), z0r = rz0, z1r = rz1;
         seg(V(xq, y, z0r), V(xq, y, z1r)); seg(V(xq - tk, y, z0r), V(xq + tk, y, z0r)); seg(V(xq - tk, y, z1r), V(xq + tk, y, z1r));
@@ -511,12 +547,15 @@ export const desk = {
 
     function update(k) {
       if (k === 'fcolor') { applyColor(false); return; }
+      if (k === 'pos') { liftT = { a: lift, b: S.pos === 'stand' && F().type === 'electric' ? STAND : 0, t: 0 }; return; }
+      if (k === 'frame') { lift = S.pos === 'stand' && F().type === 'electric' ? STAND : 0; liftT = null; }
       if (k === 'rfaceOn' && S.rfaceOn && (!S.rface || S.rface === S.rbody)) S.rface = S.rbody === 'm5172' ? 'm8200' : 'm5172';
       if (['w', 'd', 'n', 'ret', 'rw'].includes(k)) { dimT = { a: { ...dims }, b: target(), t: 0 }; return; }
       if (k === 'layout') dims = target();
       build();
     }
     function tick(dt, ease) {
+      if (liftT) { liftT.t = Math.min(1, liftT.t + dt / 1.6); lift = liftT.a + (liftT.b - liftT.a) * ease(liftT.t); const end = liftT.t >= 1; if (end) liftT = null; if (!dimT) { build(); return end ? 'settled' : undefined; } }
       if (!dimT) return;
       dimT.t = Math.min(1, dimT.t + dt / .6); const e = ease(dimT.t);
       dims = { L: dimT.a.L + (dimT.b.L - dimT.a.L) * e, D: dimT.a.D + (dimT.b.D - dimT.a.D) * e, n: dimT.t < 1 ? dimT.a.n : dimT.b.n };
