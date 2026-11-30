@@ -160,6 +160,14 @@ export const desk = {
           g.add(box(q, .03, 2 * zi + p, metal, x, yt - .015, z0));
           g.add(box(q, .03, 2 * zi + p, metal, x, .015, z0));
           break;
+        case 'vtrap': {
+          /* Trapez: a closed loop of 60/30 profile at each end, full depth under the top and narrowing towards the floor */
+          const pt = .03, pd = .06, cut = Math.min(.14, zi * .4);
+          [-1, 1].forEach(s => g.add(bar(V(x, pd / 2, z0 + s * (zi - cut)), V(x, yt - pd / 2, z0 + s * zi), pt, pd)));
+          g.add(box(pt, pd, 2 * zi + pd, metal, x, yt - pd / 2, z0));
+          g.add(box(pt, pd, 2 * (zi - cut) + pd, metal, x, pd / 2, z0));
+          break;
+        }
         case 'trapez':
           [-1, 1].forEach(s => g.add(bar(V(x, 0, z0 + s * zi), V(x, yt, z0 + s * (zi - .12)), q, p)));
           g.add(box(q, .03, 2 * zi + p, metal, x, .015, z0));
@@ -295,6 +303,7 @@ export const desk = {
         }
         return;
       }
+      if (type === 'vtrap') { [-1, 1].forEach(sg => { G.frame.add(box(len - .03, .03, .04, metal, cx, yt - .015, z0 + sg * (zi - .1))); [x0, x1].forEach(xe => G.frame.add(box(.07, .008, .09, metal, xe + (xe < cx ? .05 : -.05), yt - .034, z0 + sg * (zi - .1)))); }); return; }   /* two tie beams with joining plates */
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
       if (type === 'spider') { G.frame.add(box(len, .06, .05, dark, cx, yt - .12 - .03, z0)); return; }   /* one beam, 12 cm under the top */
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
