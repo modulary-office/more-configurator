@@ -183,18 +183,18 @@ export const desk = {
             g.add(box(rail, rail, 2 * zi, metal, x, yt - rail / 2, z0)); }
           break;
         case 'aframe': {
-          /* Barcelona: rounded aluminium profile. A cross bar hangs under the top at each end and sweeps down, through rounded cast corners, into two legs that
-             splay towards the floor; from each corner a short neck climbs to a bracket screwed under the top. */
-          const drop = .095, yb = yt - drop, zb = Math.max(.16, zi - .13), r = .021;
-          const ov = m => { m.scale.x *= .78; return m; };   /* oval, not round: narrower along the desk */
-          g.add(ov(tube(V(x, yb, z0 - zb), V(x, yb, z0 + zb), r)));
-          [-1, 1].forEach(s => { const C = V(x, yb, z0 + s * zb), Fp = V(x + side * .025, .012, z0 + s * (zi + .03));
-            const j = sh(new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 18, 14), metal)); j.position.copy(C); j.scale.x = .78; g.add(j);
-            g.add(ov(tube(Fp, C, r * .8, r * 1.08)));
-            const cap = sh(new THREE.Mesh(new THREE.SphereGeometry(r * .8, 14, 10), metal)); cap.position.copy(Fp); cap.scale.set(.78, .6, 1); g.add(cap);
-            g.add(ov(tube(C, V(x, yt - .004, z0 + s * zb), r * 1.05, r * .95)));
-            g.add(box(.05, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03)));                                  /* bracket under the top */
-            g.add(bar(V(x, yt - .05, z0 + s * (zb + .012)), V(x, yt - .006, z0 + s * (zb + .055)), .008, .03)); });   /* its gusset */
+          /* Barcelona: one flat rounded aluminium profile, 5 cm wide along the desk and about 2.5 cm thick, used throughout. Seen from the front every leg is plumb;
+             seen from the end the two legs splay towards the floor. A cross bar of the same profile hangs under the top, and a short neck climbs from each corner to a bracket. */
+          const drop = .095, yb = yt - drop, zb = Math.max(.16, zi - .13), W = .05, T = .026, Zax = new THREE.Vector3(0, 0, 1);
+          const flat = (p, q, w = W, t = T) => { const d = new THREE.Vector3().subVectors(q, p), L = d.length(), m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(rr(w, t, t / 2), { depth: L, bevelEnabled: false, curveSegments: 8 }), metal)); m.position.copy(p); m.quaternion.setFromUnitVectors(Zax, d.normalize()); return m; };
+          g.add(flat(V(x, yb, z0 - zb), V(x, yb, z0 + zb), W, .03));
+          [-1, 1].forEach(s => { const C = V(x, yb, z0 + s * zb), Fp = V(x, .008, z0 + s * (zi + .03));
+            const j = sh(new THREE.Mesh(new THREE.CylinderGeometry(.0175, .0175, W, 20), metal)); j.rotation.z = Math.PI / 2; j.position.copy(C); g.add(j);   /* rounded corner */
+            g.add(flat(C, Fp));
+            g.add(box(W - .012, .008, T - .006, dark, Fp.x, .004, Fp.z));                                   /* glide */
+            g.add(flat(C, V(x, yt - .004, z0 + s * zb), W, .028));                                          /* neck */
+            g.add(box(W + .01, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03)));                       /* bracket under the top */
+            g.add(bar(V(x, yt - .05, z0 + s * (zb + .012)), V(x, yt - .006, z0 + s * (zb + .055)), .008, .03)); });
           break;
         }
         case 'wood':
@@ -316,10 +316,12 @@ export const desk = {
       }
       if (type === 'vtrap') { [-1, 1].forEach(sg => { G.frame.add(box(len - .03, .03, .04, metal, cx, yt - .015, z0 + sg * (zi - .1))); [x0, x1].forEach(xe => G.frame.add(box(.07, .008, .09, metal, xe + (xe < cx ? .05 : -.05), yt - .034, z0 + sg * (zi - .1)))); }); return; }   /* two tie beams with joining plates */
       if (type === 'trapez') { const sp = Math.min(.12, zi * .35); [-1, 1].forEach(sg => { G.frame.add(box(len - .03, .03, .04, metal, cx, yt - .015, z0 + sg * (zi - sp - .06))); [x0, x1].forEach(xe => G.frame.add(box(.07, .008, .09, metal, xe + (xe < cx ? .05 : -.05), yt - .034, z0 + sg * (zi - sp - .06)))); }); return; }   /* Lotus: two adjustable tie beams with joining plates */
-      if (type === 'aframe') {   /* Barcelona: two rounded tie beams resting on the cross bars, each ending in a rounded cap */
-        const zb = Math.max(.16, zi - .13), zt = zb - .075, bh = .07, bw = .085;
-        [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(rr(bw, bh, .016), { depth: len - .04, bevelEnabled: false, curveSegments: 6 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(x0 < x1 ? x0 + .02 : x1 + .02, yt - bh / 2 - .002, z0 + sg * zt); G.frame.add(m);
-          [x0, x1].forEach(xe => { const c = sh(new THREE.Mesh(new THREE.ExtrudeGeometry((() => { const w = bw + .01, h = .118, rb = .036, rt = .008, p = new THREE.Shape(); p.moveTo(-w / 2 + rt, h / 2); p.lineTo(w / 2 - rt, h / 2); p.quadraticCurveTo(w / 2, h / 2, w / 2, h / 2 - rt); p.lineTo(w / 2, -h / 2 + rb); p.quadraticCurveTo(w / 2, -h / 2, w / 2 - rb, -h / 2); p.lineTo(-w / 2 + rb, -h / 2); p.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h / 2 + rb); p.lineTo(-w / 2, h / 2 - rt); p.quadraticCurveTo(-w / 2, h / 2, -w / 2 + rt, h / 2); return p; })(), { depth: .095, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 2, curveSegments: 10 }), metal)); c.rotation.y = Math.PI / 2; c.position.set(xe - .0475, yt - .059 - .001, z0 + sg * zt); G.frame.add(c); }); });
+      if (type === 'aframe') {   /* Barcelona: two tie beams of one rounded section (flat on top, round underneath) for their whole length, with a cap at each end */
+        const zb = Math.max(.16, zi - .13), zt = zb - .075;
+        const U = (w, h) => { const rb = Math.min(w / 2 - .004, .034), rt = .006, p = new THREE.Shape(); p.moveTo(-w / 2 + rt, h / 2); p.lineTo(w / 2 - rt, h / 2); p.quadraticCurveTo(w / 2, h / 2, w / 2, h / 2 - rt); p.lineTo(w / 2, -h / 2 + rb); p.quadraticCurveTo(w / 2, -h / 2, w / 2 - rb, -h / 2); p.lineTo(-w / 2 + rb, -h / 2); p.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h / 2 + rb); p.lineTo(-w / 2, h / 2 - rt); p.quadraticCurveTo(-w / 2, h / 2, -w / 2 + rt, h / 2); return p; };
+        const xa = Math.min(x0, x1), bw = .08, bh = .092;
+        [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw, bh), { depth: len + .06, bevelEnabled: false, curveSegments: 10 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(xa - .03, yt - bh / 2 - .001, z0 + sg * zt); G.frame.add(m);
+          [x0, x1].forEach(xe => { const c = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw + .006, bh + .004), { depth: .09, bevelEnabled: true, bevelThickness: .003, bevelSize: .002, bevelSegments: 2, curveSegments: 10 }), metal)); c.rotation.y = Math.PI / 2; c.position.set(xe - .045, yt - (bh + .004) / 2 - .001, z0 + sg * zt); G.frame.add(c); }); });
         return;
       }
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
