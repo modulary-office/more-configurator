@@ -13,7 +13,9 @@
       },
       "rose": {
         "he": "רוז",
-        "type": "loop"
+        "type": "loop",
+        "front": 7,
+        "edge": 3
       },
       "lotus": {
         "he": "לוטוס",

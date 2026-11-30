@@ -18,7 +18,7 @@ import { meeting } from '../families/meeting.js';
 import { metalshelf } from '../families/metalshelf.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf };
-const VERSION = "1.29.6";
+const VERSION = "1.29.7";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 

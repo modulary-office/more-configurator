@@ -180,11 +180,14 @@ export const desk = {
     function leg(type, x, Ds, yt, z0 = 0, side = 1, fy = 0) {   /* fy: height the legs land on (the top of a return, when the frame rides on one) */
       const g = G.frame, p = .06, q = .03, zi = Ds / 2 - .05, monoLeg = type === 'electric' && S.motor === 'mono' && (S.layout || 'single') === 'single' && !retOn();
       switch (type) {
-        case 'loop':
-          [-1, 1].forEach(s => g.add(bar(V(x, 0, z0 + s * zi), V(x, yt, z0 + s * zi), q, p)));
-          g.add(box(q, .03, 2 * zi + p, metal, x, yt - .015, z0));
-          g.add(box(q, .03, 2 * zi + p, metal, x, .015, z0));
+        case 'loop': {
+          /* a closed rectangular loop at each end. "front" (cm) is the profile face seen from the front of the desk, "edge" the one seen from its end: Rose is 7 × 3 */
+          const lw = (F().front || 3) / 100, ld = (F().edge || 6) / 100, zl = Ds / 2 - .02 - ld / 2;
+          [-1, 1].forEach(s => g.add(box(lw, yt, ld, metal, x, yt / 2, z0 + s * zl)));
+          g.add(box(lw, ld > .04 ? .03 : ld, 2 * zl - ld, metal, x, yt - (ld > .04 ? .015 : ld / 2), z0));
+          g.add(box(lw, ld > .04 ? .03 : ld, 2 * zl - ld, metal, x, ld > .04 ? .015 : ld / 2, z0));
           break;
+        }
         case 'vtrap': {
           /* Trapez: a closed loop of 60/30 profile at each end, full depth under the top and narrowing towards the floor */
           const pt = .07, pd = .03, cut = Math.min(.14, zi * .4);   /* 7 cm seen from the front of the desk, 3 cm seen from its end */
