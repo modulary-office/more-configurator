@@ -218,7 +218,7 @@ export const desk = {
           const flat = (p, q, w = W, t = T) => { const d = new THREE.Vector3().subVectors(q, p), L = d.length(), m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(rr(w, t, t / 2), { depth: L, bevelEnabled: false, curveSegments: 8 }), metal)); m.position.copy(p); m.quaternion.setFromUnitVectors(Zax, d.normalize()); return m; };
           if (fy && yb - .03 < fy) {   /* riding on a return with too little room for the full end: the same profile, squeezed into the gap between the return and the top */
             const ym = (fy + yt) / 2; g.add(flat(V(x, ym, z0 - zb), V(x, ym, z0 + zb), W, .026));
-            [-1, 1].forEach(s => { g.add(flat(V(x, fy + .008, z0 + s * zb), V(x, yt - .004, z0 + s * zb), W, .028)); g.add(box(W - .012, .008, .02, dark, x, fy + .004, z0 + s * zb)); g.add(box(W + .01, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03))); });
+            [-1, 1].forEach(s => { g.add(flat(V(x, fy + .008, z0 + s * zb), V(x, yt - .004, z0 + s * zb), W, .028)); g.add(box(W - .012, .008, .02, dark, x, fy + .004, z0 + s * zb)); g.add(box(W + .01, .005, .04, metal, x, yt - .0025, z0 + s * zb)); });
             break;
           }
           g.add(flat(V(x, yb, z0 - zb), V(x, yb, z0 + zb), W, .03));
@@ -227,8 +227,8 @@ export const desk = {
             g.add(flat(C, Fp));
             g.add(box(W - .012, .008, T - .006, dark, Fp.x, fy + .004, Fp.z));                                   /* glide */
             g.add(flat(C, V(x, yt - .004, z0 + s * zb), W, .028));                                          /* neck */
-            g.add(box(W + .01, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03)));                       /* bracket under the top */
-            g.add(bar(V(x, yt - .05, z0 + s * (zb + .012)), V(x, yt - .006, z0 + s * (zb + .055)), .008, .03)); });
+            g.add(box(W + .01, .005, .04, metal, x, yt - .0025, z0 + s * zb));                       /* bracket under the top */
+          });
           break;
         }
         case 'wood': {
