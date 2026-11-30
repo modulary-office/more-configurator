@@ -130,7 +130,7 @@
     "decor": "m5172",
     "fcolor": "9005",
     "motor": "single",
-    "holes": false,
+    "holes": true,
     "tray": false,
     "ret": "none",
     "rw": 90,
@@ -144,7 +144,8 @@
     "modesty": true,
     "nickel": false,
     "panel": "right",
-    "pos": "sit"
+    "pos": "sit",
+    "pbox": false
   },
   "sections": [
     {
@@ -1454,7 +1455,7 @@
           "type": "toggle",
           "key": "holes",
           "title": "פתחי כבלים CNC",
-          "sub": "פתח לכל פלטה",
+          "sub": "פתח לכל פלטה, כלול במחיר. אפשר להסיר",
           "showWhen": {
             "top": [
               "m28",
@@ -1464,6 +1465,23 @@
               "mdf28",
               "v30"
             ]
+          }
+        },
+        {
+          "type": "toggle",
+          "key": "pbox",
+          "title": "תיבת חשמל ו-USB עגולה",
+          "sub": "תיבה אינטגרלית בפתח הכבלים · תוספת 280 ₪",
+          "showWhen": {
+            "top": [
+              "m28",
+              "m17",
+              "b24",
+              "f28",
+              "mdf28",
+              "v30"
+            ],
+            "holes": true
           }
         },
         {
@@ -2531,12 +2549,6 @@
       },
       {
         "type": "unit",
-        "label": "פתחי כבלים CNC",
-        "per": "holes",
-        "amount": 50
-      },
-      {
-        "type": "unit",
         "label": "תעלת תקשורת",
         "per": "units",
         "amount": 195,
@@ -2755,6 +2767,13 @@
             "amount": 780
           }
         ]
+      },
+      {
+        "type": "unit",
+        "label": "תיבת חשמל ו-USB עגולה",
+        "per": "pbox",
+        "amount": 280,
+        "final": true
       }
     ],
     "quoteWhen": [

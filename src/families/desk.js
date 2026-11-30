@@ -53,7 +53,7 @@ export const desk = {
       metrics: () => {
         const t = tops(S);
         return { w: S.w, d: S.d, seats: seats(), riders: S.layout === 'row' ? (S.n || 2) - 1 : 0, units: S.layout === 'row' ? (S.n || 2) : 1,
-          tops: hasTop() ? t.n : 0, perBoard: perBoard(t.L, t.D), holes: hasTop() && S.holes ? t.n : 0, lengthM: total() / 100,
+          tops: hasTop() ? t.n : 0, perBoard: perBoard(t.L, t.D), holes: hasTop() && S.holes ? t.n : 0, pbox: hasTop() && S.holes && S.pbox ? t.n : 0, lengthM: total() / 100,
           retTop: hasRet() && (M.ret === 'attached') ? 1 : 0, retPB: perBoard(S.rw || 90, 45) };
       },
       outputs: () => ({
@@ -67,7 +67,7 @@ export const desk = {
         if (k === 'size') return `${total()}×${S.d}`;
         if (k === 'top') { if (!hasTop()) return 'ללא פלטה'; const t = byId(DEC, S.decor); return `<i style="background-image:url(${thumbTop(t)})"></i>${t.he}`; }
         if (k === 'color') { const c = byId(COL, S.fcolor); return `<i style="background:${c.hex}"></i>${c.he}`; }
-        if (k === 'extra') return [S.holes && 'פתחי כבלים', (S.tray || S.frame === 'electric') && 'תעלת חשמל', mod() && 'סינר צניעות'].filter(Boolean).join(' · ') || 'ללא';
+        if (k === 'extra') return [S.holes && (S.pbox ? 'פתח כבלים + תיבת חשמל' : 'פתחי כבלים'), (S.tray || S.frame === 'electric') && 'תעלת חשמל', mod() && 'סינר צניעות'].filter(Boolean).join(' · ') || 'ללא';
       },
       toast: k => {
         if (k === 'decor') { const t = byId(DEC, S.decor); return [`פלטה: ${t.he}`, `background-image:url(${thumbTop(t)})`]; }
@@ -83,12 +83,12 @@ export const desk = {
         if (c && c.type === 'toggle') return [`${S[k] ? 'נוסף' : 'הוסר'}: ${c.title}`];
         return [c ? `${c.label}: ${label(product, k, S[k])}` : ''];
       },
-      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? 'CNC' : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', S.rhandle === 'touch' ? 'TCH' : 'HH'].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
+      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', S.rhandle === 'touch' ? 'TCH' : 'HH'].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
       summary: () => {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor);
         return [`שלד ${F().he}, ${label(product, 'layout', S.layout)}`, `מידות ${total()}×${S.d}×75 ס״מ, ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`,
           hasTop() ? `פלטה: ${label(product, 'top', S.top)}, ${t.he}` : 'שלד בלבד, ללא פלטה', nk() ? 'גוון שלד: ניקל טבעי' : `צבע שלד: RAL ${c.id} ${c.he}`,
-          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? 'פתחי כבלים CNC' : '', S.frame === 'electric' ? 'תעלת כבלים ולוח בקרה עם 4 זיכרונות (כלולים)' : S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : ''];
+          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? (S.pbox ? 'פתח כבלים CNC עם תיבה עגולה אינטגרלית (חשמל ו-USB)' : 'פתחי כבלים CNC') : '', S.frame === 'electric' ? 'תעלת כבלים ולוח בקרה עם 4 זיכרונות (כלולים)' : S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : ''];
       }
     };
   },
@@ -553,7 +553,13 @@ export const desk = {
           const g = new THREE.ExtrudeGeometry(rr(w - .004, d - .004, .006), { depth: Math.max(.004, tt - 2 * bev), bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: topDef.edge === 'bevel' ? 1 : 2, curveSegments: 4 });
           g.rotateX(-Math.PI / 2);
           const m = sh(new THREE.Mesh(g, [tm, topDef.edge === 'epoxy' ? dark : tm])); m.position.set(x, yt + bev, z); G.top.add(m);
-          if (S.holes) { const h = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .003, 24), dark)); h.position.set(x + w * .32, yt + tt + .0005, z - d / 2 + .09); G.top.add(h); }
+          if (S.holes) { const hx = x + w * .32, hz = z - d / 2 + .09, h = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .003, 24), dark)); h.position.set(hx, yt + tt + .0005, hz); G.top.add(h);
+            if (S.pbox) {   /* round power box set into the hole: a brushed lid with sockets, and its can under the top */
+              const ring = sh(new THREE.Mesh(new THREE.CylinderGeometry(.046, .046, .004, 32), chrome)); ring.position.set(hx, yt + tt + .002, hz); G.top.add(ring);
+              const lid = new THREE.Mesh(new THREE.CylinderGeometry(.039, .039, .0045, 32), dark); lid.position.set(hx, yt + tt + .0022, hz); G.top.add(lid);
+              [[-.016, 0, .009], [.016, 0, .009]].forEach(([dx, dz, r]) => { const so = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .005, 20), chrome); so.position.set(hx + dx, yt + tt + .0023, hz + dz); G.top.add(so); });
+              [-.008, .008].forEach(dx => G.top.add(box(.009, .005, .004, chrome, hx + dx, yt + tt + .0023, hz + .022)));   /* USB */
+              const can = sh(new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, .075, 24), dark)); can.position.set(hx, yt - .0375, hz); G.top.add(can); } }
         };
         if (lay === 'row') for (let i = 0; i < n; i++) place(L, D, -total / 2 + (i + .5) * L, 0);
         else if (lay === 'pair') [-1, 1].forEach(s => place(L, D / 2, 0, s * D / 4));
