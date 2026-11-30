@@ -25,8 +25,8 @@ function save(d) {
   try { localStorage.setItem(KEY, JSON.stringify(d)); return true; }
   catch (e) {
     /* quota: drop the pictures of the oldest items until it fits */
-    const all = Object.values(d.list).flatMap(p => p.items).filter(i => i.img).sort((a, b) => a.added - b.added);
-    for (const it of all) { it.img = ''; try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch (e2) {} }
+    const all = Object.values(d.list).flatMap(p => p.items).filter(i => i.img || i.views).sort((a, b) => a.added - b.added);
+    for (const it of all) { if (it.views) { delete it.views; try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch (e2) {} } it.img = ''; try { localStorage.setItem(KEY, JSON.stringify(d)); return true; } catch (e2) {} }
     return false;
   }
 }
@@ -61,14 +61,57 @@ export function totals(p) {
 }
 const priceCell = (i, cur) => i.quote ? 'לפי הצעת מחיר' : i.price ? fmtPrice(i.price, cur) : '—';
 
-/* ---------------- request text (contact page) ---------------- */
-export function requestText(p) {
-  const t = totals(p);
-  const lines = p.items.map((i, n) => `${n + 1}. ${i.name} × ${i.qty} | ${i.lines.join(' | ')} | קוד ${i.code}${i.note ? ' | הערה: ' + i.note : ''}${i.url ? ' | ' + i.url : ''}`);
-  return [`פרויקט: ${p.name}${p.client ? ' · לקוח: ' + p.client : ''}`, ...lines,
-    t.sum ? `סה״כ משוער לפריטים המתומחרים: ${fmtPrice(t.sum, p.items[0] && p.items[0].currency)}` : '',
-    t.quote ? `${t.quote} פריטים במידה מיוחדת – לתמחור` : ''].filter(Boolean).join('\n');
+/* MODULARY shows no list prices anywhere – not on screen, not in a document, not in a request */
+export const pricesAllowed = () => siteBrand() !== 'MODULARY';
+
+/* ---------------- a request: number, link, text ---------------- */
+const REQ_KEY = 'mrcfg:request';
+const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/')))));
+/* MD-301126-K7P: site, date, three letters. Made in the browser – there is no server counter – so it identifies a request, it does not count them */
+function newReq() { const d = new Date(), z = n => String(n).padStart(2, '0'), A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r = ''; for (let i = 0; i < 3; i++) r += A[Math.floor(Math.random() * A.length)];
+  return (siteBrand() === 'MODULARY' ? 'MD' : 'MR') + '-' + z(d.getDate()) + z(d.getMonth() + 1) + z(d.getFullYear() % 100) + '-' + r; }
+const stOf = i => { if (i.st) return i.st; try { const m = (i.url || '').match(/cfg=([^&]+)/); return m ? unb64(m[1]) : {}; } catch (e) { return {}; } };
+/* one link that carries the whole request (every item's choices, quantities and notes) and opens it again as a spec sheet */
+export function requestLink(p) {
+  const it = p.items.filter(i => !i.pending);
+  return location.origin + '/build-3d/?p=' + (it[0] ? it[0].product : '') + '&req=' + b64({ id: p.req, n: p.name, c: p.client || '', i: it.map(i => ({ p: i.product, s: stOf(i), q: i.qty, n: i.note || '' })) });
 }
+export function requestText(p, link) {
+  const t = totals(p), out = [`בקשה מס׳ ${p.req || ''}`, `פרויקט: ${p.name}${p.client ? ' · לקוח: ' + p.client : ''}`, link ? `דף המפרט המלא: ${link}` : '', '────────'];
+  p.items.filter(i => !i.pending).forEach((i, n) => {
+    out.push(`${n + 1}) ${i.name} × ${i.qty}`);
+    if (i.parts && i.parts.length) i.parts.forEach(pt => out.push(`   ${pt.title}: ${pt.rows.map(r => String(r[1]).startsWith(r[0]) ? r[1] : `${r[0]} ${r[1]}`).join(' · ')}`));
+    else i.lines.forEach(l => out.push('   ' + l));
+    if (i.note) out.push(`   הערה: ${i.note}`);
+    out.push(`   קוד: ${i.code}`);
+    if (i.url) out.push(`   פתיחה בתלת־ממד: ${i.url}`);
+    out.push('');
+  });
+  if (pricesAllowed() && t.sum) out.push(`סה״כ משוער לפריטים המתומחרים: ${fmtPrice(t.sum, p.items[0] && p.items[0].currency)}`);
+  if (t.quote) out.push(`${t.quote} פריטים לתמחור אישי`);
+  return out.filter(x => x !== '' || true).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+/* send: the full text waits in this browser for the contact page (the address bar could not carry it), and the address carries a short line */
+export function sendRequest(p, quoteUrl, stored) {
+  if (!p.req) { p.req = newReq(); if (stored) mutate((d, q) => { q.req = p.req; }); }
+  const link = requestLink(p), text = requestText(p, link), n = p.items.filter(i => !i.pending).length;
+  try { localStorage.setItem(REQ_KEY, JSON.stringify({ id: p.req, text, ts: Date.now() })); } catch (e) {}
+  const head = `בקשה מס׳ ${p.req} · ${p.name} · ${n} ${n === 1 ? 'פריט' : 'פריטים'}`, subj = (head + '\n' + link).length <= 560 ? head + '\n' + link : head;
+  const u = quoteUrl || '/contact/'; location.href = u + (u.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent(subj);
+}
+/* open a request link: the request becomes a project in this browser; its items are filled in one after the other, each on its own product page */
+export function restore() {
+  let m, r; try { m = location.search.match(/[?&]req=([^&]+)/); if (!m) return null; r = unb64(m[1]); } catch (e) { return null; }
+  if (!r || !Array.isArray(r.i)) return null;
+  const d = load(); let p = Object.values(d.list).find(x => x.req && x.req === r.id);
+  if (!p) { const id = uid(); p = d.list[id] = { id, name: r.n || 'בקשה ' + (r.id || ''), client: r.c || '', req: r.id || newReq(), created: Date.now(),
+    items: r.i.slice(0, 40).map(i => ({ id: uid(), qty: Math.max(1, +i.q || 1), note: String(i.n || '').slice(0, 400), added: Date.now(), product: String(i.p || '').replace(/[^a-z0-9-]/gi, ''), st: i.s && typeof i.s === 'object' ? i.s : {}, name: 'בטעינה…', code: '', lines: [], pending: true })) }; }
+  d.active = p.id; save(d); emit();
+  return { project: p, next: p.items.find(i => i.pending) || null, raw: m[1] };
+}
+export const restoreUrl = (prod, raw) => location.origin + location.pathname + '?p=' + prod + '&req=' + raw;
+export function fillItem(id, data) { mutate((d, p) => { const i = p.items.find(x => x.id === id); if (i) { Object.assign(i, data); delete i.pending; } }); }
 
 /* ---------------- printable documents ---------------- */
 const PRINT_CSS = `@page{size:A4;margin:0}*{box-sizing:border-box}html,body{margin:0;background:#fff;color:#1C1C1A;font-family:Heebo,Assistant,Arial,sans-serif;direction:rtl;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -89,6 +132,19 @@ table{width:100%;border-collapse:collapse;font-size:9.8pt}th,td{text-align:right
 .sum td{font-weight:700;border-bottom:0;border-top:1.5px solid #1C1C1A}.small{font-size:8.5pt;color:#5e5a52}.thumb{width:30mm;height:22.5mm;object-fit:contain;background:#F3EEE5;border-radius:1.5mm;display:block}
 .foot{margin-top:auto;flex:none;font-size:8pt;color:#77736b;display:flex;justify-content:space-between;border-top:1px solid #e3dccf;padding-top:2mm}
 .grid2{display:grid;grid-template-columns:1fr 78mm;gap:6mm;align-items:start}.grid2 img{width:100%;background:#F3EEE5;border-radius:2mm}
+.cover .band{background:#F8DC55;border-radius:4mm;padding:9mm 9mm 8mm;display:flex;flex-direction:column;gap:2mm;margin-top:2mm;flex:none}.cover .band span{font-size:11pt;font-weight:700;letter-spacing:.06em}.cover .band h1{font-size:32pt}.cover .band p{margin:0;font-size:13pt}
+.chip{display:inline-block;width:4.6mm;height:4.6mm;border-radius:50%;border:.3mm solid rgba(28,28,26,.25);background-size:cover;background-position:center;vertical-align:-1mm;margin-inline-start:1.6mm}
+.num{display:inline-grid;place-items:center;width:5.4mm;height:5.4mm;border-radius:50%;background:var(--h);color:#fff;font-size:8.5pt;font-weight:700;flex:none}
+.co{position:relative;display:grid;grid-template-columns:112mm 63mm;gap:5mm;height:84mm;flex:none}.co svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.coimg{background:#F3EEE5;border-radius:3mm;overflow:hidden}.coimg img{width:100%;height:100%;display:block}
+.cocards{display:flex;flex-direction:column}.cc{flex:1;min-height:0;display:flex;gap:2.2mm;align-items:center;padding:0 2.5mm;border-inline-start:1.3mm solid var(--h);background:linear-gradient(to left,color-mix(in srgb,var(--h) 9%,#fff),#fff);margin:1mm 0;border-radius:1.5mm;overflow:hidden}
+.cc div{display:flex;flex-direction:column;min-width:0;line-height:1.25}.cc strong{font-size:10.5pt;color:var(--h)}.cc span{font-size:9.2pt;font-weight:600}.cc small{font-size:7.6pt;color:#5e5a52;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.vws{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;flex:none}.vw{margin:0}.vbox{position:relative;aspect-ratio:4/3;background:#F3EEE5;border-radius:2.5mm;overflow:hidden}.vbox img{width:100%;height:100%;display:block}
+.dl{position:absolute;transform:translate(-50%,-50%);background:#1C1C1A;color:#fff;font-size:6.6pt;font-weight:600;padding:.35mm 1.5mm;border-radius:2mm;white-space:nowrap}.vw figcaption{font-size:8.5pt;color:#5e5a52;text-align:center;padding-top:1mm}
+.pts{columns:2;column-gap:5mm;flex:none}.pt{break-inside:avoid;border:1px solid #e3dccf;border-radius:2.5mm;overflow:hidden;margin-bottom:3mm}
+.pth{display:flex;justify-content:space-between;align-items:center;gap:3mm;padding:1.3mm 3mm;background:color-mix(in srgb,var(--h) 13%,#fff);font-weight:700;font-size:10pt;color:var(--h)}.pth span:first-child{display:flex;align-items:center;gap:2mm}.pth .num{width:4.8mm;height:4.8mm;font-size:8pt}
+.ptr{display:flex;justify-content:space-between;gap:4mm;padding:.95mm 3mm;font-size:8.7pt;border-top:1px solid #efe9dd}.ptr span{color:#5e5a52;flex:none}.ptr b{font-weight:600;text-align:left}
+.brk td{vertical-align:top;font-size:8.8pt}.brk tr.first td{border-top:1.2px solid #1C1C1A}.brk tr.cfg td{background:#faf7f0;border-bottom:0}
 @media screen{body{background:#e9e4da}.pg{margin:8mm auto;box-shadow:0 2px 14px rgba(0,0,0,.14);background:#fff}.bar{position:sticky;top:0;z-index:2;background:#1C1C1A;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center;font-size:14px}.bar button{font:inherit;background:#F8DC55;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer}}
 @media screen and (max-width:820px){.pg{zoom:.45}}
 @media print{.bar{display:none}html,body{height:auto}
@@ -131,6 +187,49 @@ ${withPrices && t.sum ? `<tr class="sum"><td></td><td>סה״כ משוער${t.quo
   /* every page of the client presentation carries the brand as a watermark and a rights line (not for the admin) */
   const wm = isAdmin() ? '' : ` wm" data-wm="${siteBrand()}" data-wmf="© ${siteBrand()} · ${siteHost()} · ההדמיות והמפרט שייכים ל-${siteBrand()}. אין להעתיק, להפיץ או להשתמש בהם ללא אישור בכתב.`;
   return openDoc(`${p.name} – ${siteBrand()}`, pages.join('').replace(/<section class="pg">/g, `<section class="pg${wm}">`));
+}
+
+/* ---------------- the spec sheet ---------------- */
+const HUES = { frame: '#2F6FED', top: '#E8833A', ret: '#2E9E6B', extra: '#8A5CD1' }, HUE_LIST = ['#2F6FED', '#E8833A', '#2E9E6B', '#8A5CD1', '#D1495B', '#1E8FA6'];
+const hue = (k, n) => HUES[k] || HUE_LIST[n % HUE_LIST.length];
+const catUrl = rel => new URL('../catalogs/' + rel, import.meta.url).href;
+const chip = c => c ? `<i class="chip" style="background-color:${esc(c.hex || '#ddd')}${c.img ? `;background-image:url('${catUrl(c.img)}')` : ''}"></i>` : '';
+/* the hero picture with an arrow from every part to its card */
+function callouts(i) {
+  const parts = i.parts || [], IW = 112, IH = 84, GAP = 5, CW = 63, n = parts.length || 1, slot = IH / n;
+  const lines = parts.map((pt, k) => { const a = i.pts && i.pts[pt.k]; if (!a || a[0] < 0 || a[0] > 1 || a[1] < 0 || a[1] > 1) return '';
+    const ax = a[0] * IW, ay = a[1] * IH, ex = IW + GAP, ey = slot * (k + .5), mx = ex - 8, c = hue(pt.k, k);
+    return `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)} L${mx} ${ey.toFixed(1)} L${ex} ${ey.toFixed(1)}" fill="none" stroke="${c}" stroke-width=".6" stroke-linejoin="round"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.1" fill="#fff" stroke="${c}" stroke-width=".8"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r=".9" fill="${c}"/>`; }).join('');
+  const cards = parts.map((pt, k) => `<div class="cc" style="--h:${hue(pt.k, k)}"><b class="num">${k + 1}</b><div><strong>${esc(pt.title)}${chip(pt.chip)}${chip(pt.chip2)}</strong><span>${esc(pt.head || '')}</span><small>${esc(pt.rows.slice(1).map(r => r[1]).filter(v => !(pt.head || '').includes(v)).slice(0, 4).join(' · '))}</small></div></div>`).join('');
+  return `<div class="co" dir="ltr"><div class="coimg">${i.img ? `<img src="${i.img}" alt="">` : ''}</div><div class="cocards" dir="rtl">${cards}</div><svg viewBox="0 0 ${IW + GAP + CW} ${IH}" preserveAspectRatio="none">${lines}</svg></div>`;
+}
+function viewRow(i) {
+  const V = i.views || {}, names = [['front', 'חזית'], ['side', 'צד'], ['top', 'מבט על']].filter(([k]) => V[k] && V[k].img);
+  if (!names.length) return '';
+  return `<div class="vws">${names.map(([k, he]) => { const kept = []; (V[k].labels || []).forEach(l => { if (!kept.some(o => Math.abs(o[0] - l[0]) < .1 && Math.abs(o[1] - l[1]) < .07)) kept.push(l); });
+    return `<figure class="vw"><div class="vbox"><img src="${V[k].img}" alt="">${kept.map(l => `<span class="dl" style="left:${(l[0] * 100).toFixed(1)}%;top:${(l[1] * 100).toFixed(1)}%">${esc(l[2])}</span>`).join('')}</div><figcaption>${he}</figcaption></figure>`; }).join('')}</div>`;
+}
+const partCards = (i, internal) => `<div class="pts">${(i.parts || []).map((pt, k) => `<div class="pt" style="--h:${hue(pt.k, k)}"><div class="pth"><span><b class="num">${k + 1}</b>${esc(pt.title)}</span>${internal && pt.code ? `<span class="code">${esc(pt.code)}</span>` : ''}</div>${pt.rows.map(r => `<div class="ptr"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('')}</div>`).join('')}</div>`;
+/* opts.prices: show prices (never on MODULARY). opts.internal: our own copy – part codes, the configuration code and a breakdown for ordering part by part */
+export function specSheet(p, opts = {}) {
+  const items = p.items.filter(i => !i.pending), withPrices = !!opts.prices && pricesAllowed(), internal = !!opts.internal, t = totals(p), cur = items[0] && items[0].currency;
+  const N = items.length + 2 + (internal ? 1 : 0), sub = `דף מפרט${p.req ? ' · בקשה ' + p.req : ''}`, pics = items.filter(i => i.img).slice(0, 6), c = pics.length <= 1 ? 1 : pics.length <= 4 ? 2 : 3;
+  let pn = 0; const pages = [];
+  pages.push(`<section class="pg cover">${brand(internal ? 'עותק פנימי' : 'דף מפרט')}<div class="band"><span>${internal ? 'מפרט להזמנה' : 'דף מפרט'}</span><h1>${esc(p.name)}</h1>${p.client ? `<p>עבור ${esc(p.client)}</p>` : ''}</div>
+<dl class="meta">${p.req ? `<dt>מספר בקשה</dt><dd dir="ltr" style="text-align:right">${esc(p.req)}</dd>` : ''}<dt>תאריך</dt><dd>${today()}</dd><dt>פריטים</dt><dd>${items.length} דגמים · ${t.units} יחידות</dd>${withPrices && t.sum ? `<dt>סה״כ משוער</dt><dd>${fmtPrice(t.sum, cur)}${t.quote ? ' + פריטים לתמחור' : ''}</dd>` : ''}</dl>
+${pics.length ? `<div class="collage" style="--c:${c}">${pics.map(i => `<figure><img src="${i.img}" alt=""><figcaption>${esc(i.name)}${i.qty > 1 ? ` × ${i.qty}` : ''}</figcaption></figure>`).join('')}</div>` : ''}${foot(++pn, N)}</section>`);
+  if (internal) pages.push(`<section class="pg">${brand(sub)}<h2>פירוק להזמנה<small>כל חלק בשורה משלו</small></h2><table class="brk"><tr><th class="n">#</th><th>פריט</th><th>חלק</th><th>פירוט</th><th>קוד</th><th class="n">כמות</th></tr>
+${items.map((i, n) => (i.parts && i.parts.length ? i.parts : [{ title: '—', rows: i.lines.map(l => ['', l]) }]).map((pt, k) => `<tr${k ? '' : ' class="first"'}><td class="n">${k ? '' : n + 1}</td><td>${k ? '' : `<b>${esc(i.name)}</b>`}</td><td><b style="color:${hue(pt.k, k)}">${esc(pt.title)}</b></td><td class="small">${esc(pt.rows.map(r => (r[0] && !String(r[1]).startsWith(r[0]) ? r[0] + ' ' : '') + r[1]).join(' · '))}</td><td class="code">${esc(pt.code || '')}</td><td class="n">${i.qty}</td></tr>`).join('') + `<tr class="cfg"><td></td><td colspan="5"><span class="code">${esc(i.code)}</span>${i.note ? ` · הערת לקוח: ${esc(i.note)}` : ''}</td></tr>`).join('')}</table>${foot(++pn, N)}</section>`);
+  items.forEach((i, n) => pages.push(`<section class="pg">${brand(sub)}<h2>${esc(i.name)}<small>פריט ${n + 1} מתוך ${items.length}${i.qty > 1 ? ` · כמות ${i.qty}` : ''}</small></h2>
+${i.parts && i.parts.length ? callouts(i) + viewRow(i) + partCards(i, internal) : `<div class="hero">${i.img ? `<img src="${i.img}" alt="">` : ''}</div>${specGrid(i, internal)}`}
+${withPrices ? `<div class="price"><span>${i.quote ? 'מחיר' : i.qty > 1 ? `מחיר ליחידה ${priceCell(i, cur)} · סה״כ ל־${i.qty}` : 'מחיר משוער'}</span><b>${i.quote ? 'לפי הצעת מחיר' : i.price ? fmtPrice(i.price * i.qty, cur) : '—'}</b></div>` : ''}
+${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}${internal ? `<div class="code">קוד תצורה: ${esc(i.code)}</div>` : ''}${foot(++pn, N)}</section>`));
+  pages.push(`<section class="pg">${brand(sub)}<h2>ריכוז הפריטים</h2><table><tr><th></th><th>פריט</th><th class="n">כמות</th>${withPrices ? '<th class="n">ליחידה</th><th class="n">סה״כ</th>' : ''}</tr>
+${items.map(i => `<tr><td style="width:32mm">${i.img ? `<img class="thumb" src="${i.img}" alt="">` : ''}</td><td><b>${esc(i.name)}</b><br><span class="small">${esc((i.parts && i.parts.length ? i.parts.map(pt => pt.title + ': ' + (pt.head || '')) : i.lines).join(' · '))}</span></td><td class="n">${i.qty}</td>${withPrices ? `<td class="n">${priceCell(i, cur)}</td><td class="n">${!i.quote && i.price ? fmtPrice(i.price * i.qty, cur) : ''}</td>` : ''}</tr>`).join('')}
+${withPrices && t.sum ? `<tr class="sum"><td></td><td>סה״כ משוער${t.quote ? ' (ללא פריטים לתמחור)' : ''}</td><td class="n">${t.units}</td><td></td><td class="n">${fmtPrice(t.sum, cur)}</td></tr>` : ''}</table>
+<p class="small">${withPrices ? `המחירים כוללים מע״מ ומשוערים לפי המחירון ביום ההפקה. ההצעה הסופית תישלח מ־${siteBrand()}. ` : `הצעת מחיר מסודרת תישלח מ־${siteBrand()}. `}ההדמיות להמחשה: ייתכנו הבדלים קלים בגוון, במרקם ובפרטי הצורה בין ההדמיה למוצר בפועל. המידות והבחירות שבדף הן הקובעות.</p>${foot(++pn, N)}</section>`);
+  const wm = internal || isAdmin() ? '' : ` wm" data-wm="${siteBrand()}" data-wmf="© ${siteBrand()} · ${siteHost()} · ההדמיות והמפרט שייכים ל-${siteBrand()}. אין להעתיק, להפיץ או להשתמש בהם ללא אישור בכתב.`;
+  return openDoc(`${internal ? 'מפרט להזמנה' : 'דף מפרט'}${p.req ? ' ' + p.req : ''} – ${p.name}`, pages.join('').replace(/<section class="pg/g, m => m).replace(/<section class="pg(| cover)">/g, (m, a) => `<section class="pg${a}${wm}">`));
 }
 
 export function orderSheet(p) {
@@ -208,12 +307,12 @@ function render() {
 <label>שם הפרויקט<input data-f="name" value="${esc(p.name)}" maxlength="80"></label><label>שם הלקוח (לא חובה)<input data-f="client" value="${esc(p.client)}" maxlength="80"></label></div>
 <div class="mrp-list">${p.items.length ? p.items.map(i => `<div class="mrp-it" data-id="${i.id}">${i.img ? `<img src="${i.img}" alt="">` : '<span class="mrp-noimg"></span>'}
 <div><b>${esc(i.name)}</b><small>${esc(i.lines.join(' · '))}</small></div><div><small class="code" dir="ltr">${esc(i.code)}</small></div>
-<div class="mrp-row"><div class="mrp-q"><button data-a="minus" aria-label="פחות">−</button><output>${i.qty}</output><button data-a="plus" aria-label="יותר">+</button></div>${i.url ? `<a class="mrp-lnk" href="${esc(i.url)}">פתיחה</a>` : ''}<button class="mrp-lnk" data-a="del">הסרה</button><span class="mrp-pr">${!i.quote && i.price ? fmtPrice(i.price * i.qty, cur) : priceCell(i, cur)}</span></div>
+<div class="mrp-row"><div class="mrp-q"><button data-a="minus" aria-label="פחות">−</button><output>${i.qty}</output><button data-a="plus" aria-label="יותר">+</button></div>${i.url ? `<a class="mrp-lnk" href="${esc(i.url)}">פתיחה</a>` : ''}<button class="mrp-lnk" data-a="del">הסרה</button><span class="mrp-pr">${!pricesAllowed() ? '' : !i.quote && i.price ? fmtPrice(i.price * i.qty, cur) : priceCell(i, cur)}</span></div>
 <textarea data-f="note" placeholder="הערה לפריט (חדר, מיקום, בקשה מיוחדת)" maxlength="400">${esc(i.note)}</textarea></div>`).join('')
     : '<p class="mrp-empty">עדיין אין פריטים. בחרו תצורה בקונפיגורטור ולחצו "הוספה לפרויקט".</p>'}</div>
-<div class="mrp-f">${p.items.length ? `<div class="mrp-tot"><span>${t.units} יחידות${t.quote ? ` · ${t.quote} לתמחור` : ''}</span><b>${t.sum ? fmtPrice(t.sum, cur) : ''}</b></div>
-<label class="mrp-chk"><input type="checkbox" data-f="prices"${p.showPrices !== false ? ' checked' : ''}> להציג מחירים במצגת</label>
-<div class="mrp-btns"><button class="mrp-main" data-a="pdf">מצגת ללקוח (PDF)</button><button data-a="send">שליחת בקשה אלינו</button>${admin ? '<button class="mrp-admin mrp-wide" data-a="sheet">מפרט הזמנה לייצור (PDF)</button>' : ''}</div>` : ''}</div>`;
+<div class="mrp-f">${p.items.length ? `<div class="mrp-tot"><span>${t.units} יחידות${t.quote ? ` · ${t.quote} לתמחור` : ''}</span><b>${pricesAllowed() && t.sum ? fmtPrice(t.sum, cur) : ''}</b></div>
+${pricesAllowed() ? `<label class="mrp-chk"><input type="checkbox" data-f="prices"${p.showPrices !== false ? ' checked' : ''}> להציג מחירים בדף המפרט</label>` : ''}${p.req ? `<div class="mrp-chk">מספר בקשה: <b dir="ltr">${esc(p.req)}</b></div>` : ''}
+<div class="mrp-btns"><button class="mrp-main" data-a="pdf">דף מפרט (PDF)</button><button data-a="send">שליחת בקשה אלינו</button>${admin ? '<button class="mrp-admin mrp-wide" data-a="sheet">מפרט להזמנה – עותק פנימי (PDF)</button>' : ''}</div>` : ''}</div>`;
 }
 function onClick(e) {
   const b = e.target.closest('button'); if (!b) return;
@@ -223,9 +322,9 @@ function onClick(e) {
   if (a === 'plus' || a === 'minus') { mutate((d, p) => { const i = p.items.find(x => x.id === itId); i.qty = Math.max(1, Math.min(999, i.qty + (a === 'plus' ? 1 : -1))); }); render(); return; }
   if (a === 'del') { mutate((d, p) => { p.items = p.items.filter(x => x.id !== itId); }); render(); return; }
   const p = active();
-  if (a === 'pdf') { if (!presentation(p, p.showPrices !== false)) alertBlocked(); return; }
-  if (a === 'sheet') { if (!orderSheet(p)) alertBlocked(); return; }
-  if (a === 'send') { const u = cfg.quoteUrl; location.href = u + (u.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent(`בקשה לפרויקט: ${p.name}\n` + requestText(p)); }
+  if (a === 'pdf') { if (!specSheet(p, { prices: p.showPrices !== false })) alertBlocked(); return; }
+  if (a === 'sheet') { if (!specSheet(p, { prices: p.showPrices !== false, internal: true })) alertBlocked(); return; }
+  if (a === 'send') sendRequest(p, cfg.quoteUrl, true);
 }
 function alertBlocked() { const f = dlg.querySelector('.mrp-f'); if (f && !f.querySelector('.mrp-blk')) f.insertAdjacentHTML('afterbegin', '<p class="mrp-blk" style="margin:0;color:#a33;font-size:13px">הדפדפן חסם חלון חדש. אפשרו חלונות קופצים לאתר ונסו שוב.</p>'); }
 function onInput(e) {

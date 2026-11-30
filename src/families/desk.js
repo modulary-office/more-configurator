@@ -84,6 +84,25 @@ export const desk = {
         return [c ? `${c.label}: ${label(product, k, S[k])}` : ''];
       },
       code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', ({ touch: 'TCH', wide: 'HW', own: 'HOWN' }[S.rhandle] || 'HH')].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
+      /* the product as the parts it is ordered in – frame, top, return, extras – for the spec sheet's arrows and for ordering each part on its own */
+      parts: () => {
+        const c = byId(COL, S.fcolor), t = byId(DEC, S.decor), tp = tops(S), out = [], fin = k => { const v = S[k + 'Fin']; if (!v) return null; const l = label(product, k + 'Fin', v); return l && l !== v ? ['גימור', l] : null; };
+        out.push({ k: 'frame', title: 'שלד', head: `${F().he} · ${nk() ? 'ניקל טבעי' : 'RAL ' + c.id}`, chip: { hex: nk() ? '#c4c2ba' : c.hex },
+          rows: [['דגם', F().he], ['צבע', nk() ? 'ניקל טבעי' : `RAL ${c.id} · ${c.he}`], ['תצורה', `${label(product, 'layout', S.layout)} · ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`], ['מידות כלליות', `${total()}×${S.d}×75 ס״מ`],
+            S.frame === 'electric' && S.motor ? ['הנעה', label(product, 'motor', S.motor)] : null].filter(Boolean), code: [String(S.frame).toUpperCase(), nk() ? 'NICKEL' : 'RAL' + S.fcolor].join(' · ') });
+        if (hasTop()) out.push({ k: 'top', title: 'פלטה', head: `${t.he} · ${label(product, 'top', S.top)}`, chip: { hex: t.base, img: t.thumb },
+          rows: [['סוג', label(product, 'top', S.top)], ['גוון', t.he], fin('decor'), ['מידת פלטה', `${Math.round(tp.L)}×${Math.round(tp.D)} ס״מ`], ['כמות פלטות', String(tp.n)]].filter(Boolean), code: String(t.code || t.id) });
+        if (hasRet()) { const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null, att = M.ret === 'attached', rh = F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65;
+          out.push({ k: 'ret', title: 'שלוחה', head: `${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}`, chip: { hex: b.base, img: b.thumb }, chip2: f ? { hex: f.base, img: f.thumb } : null,
+            rows: [['מידות', att ? `${S.rw}×45 ס״מ` : `${S.rw}×40×${rh} ס״מ`], ['צד', S.ret === 'right' ? 'מימין ליושב' : 'משמאל ליושב'], ['חיבור', att ? 'רתומה לשולחן' : 'השלד רוכב עליה'],
+              ['סידור', att ? (S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות') : (ARR[S.rarr] || ARR.dd)], ['גוף', b.he], ['חזיתות', f ? f.he : 'בגוון הגוף'],
+              att ? null : ['חזיתות שקועות', S.rinset === 'inset' ? 'כן' : 'לא, על הגוף'], att ? null : ['ידיות', { touch: 'פתיחה בלחיצה', wide: 'רחבות, בצבע השלד', own: 'של הלקוח – קידוח לפי מידה' }[S.rhandle] || 'ח רוכבות, בצבע השלד']].filter(Boolean),
+            code: [String(b.code || b.id), f ? String(f.code || f.id) : ''].filter(Boolean).join(' / ') }); }
+        const ex = [S.holes && hasTop() ? ['פתח כבלים CNC', `${tp.n} יח׳`] : null, S.holes && S.pbox && hasTop() ? ['תיבת חשמל ו-USB עגולה', `${tp.n} יח׳`] : null,
+          S.frame === 'electric' ? ['תעלת כבלים', 'כלולה'] : S.tray ? ['תעלת תקשורת', 'כן'] : null, S.frame === 'electric' ? ['לוח בקרה', hasRet() ? 'בצד הנגדי לשלוחה' : S.panel === 'left' ? 'משמאל' : 'מימין'] : null, mod() ? ['סינר צניעות', 'אלומיניום מחורר'] : null].filter(Boolean);
+        if (ex.length) out.push({ k: 'extra', title: 'תוספות', head: ex.map(r => r[0]).slice(0, 2).join(' · '), rows: ex });
+        return out;
+      },
       summary: () => {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor);
         return [`שלד ${F().he}, ${label(product, 'layout', S.layout)}`, `מידות ${total()}×${S.d}×75 ס״מ, ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`,
@@ -162,7 +181,7 @@ export const desk = {
     const box = (w, h, d, mat, x, y, z) => { const m = sh(new THREE.Mesh(easeBox(new THREE.BoxGeometry(w, h, d)), mat)); m.position.set(x, y, z); return m; };
     function rr(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; r = Math.min(r, w / 2, h / 2); s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
 
-    let ext = { x: S.w / 100, z: S.d / 100 }, dims = { L: S.w / 100, D: S.d / 100, n: S.n || 2 }, dimT = null, hotPts = {}, dimLabels = [];
+    let ext = { x: S.w / 100, z: S.d / 100 }, dims = { L: S.w / 100, D: S.d / 100, n: S.n || 2 }, dimT = null, hotPts = {}, dimLabels = [], anch = {}, retPt = null, holePt = null;
     const target = () => ({ L: S.w / 100, D: S.d / 100, n: S.n || 2 });
     function clear(g) { for (let i = g.children.length - 1; i >= 0; i--) { const o = g.children[i]; g.remove(o); o.traverse(c => c.geometry && c.geometry.dispose()); } }
 
@@ -442,6 +461,7 @@ export const desk = {
     function retBox(xo, xin, z0, z1, rs, rl, o = {}) {
       const g = G.frame, bm = decMat(S.rbody || 'm8205'), fm = S.rfaceOn ? decMat(S.rface || 'm5172') : bm;
       const xc = (xo + xin) / 2, zc = (z0 + z1) / 2, t = .018, tt = o.tt || .025, H = o.H || retH(), pl = .05, D = Math.abs(xo - xin);
+      retPt = V(xin, H * .6, zc + (z1 - z0) * .15);   /* where the spec sheet's arrow lands: on the fronts */
       const yIn0 = pl + t, yIn1 = H - tt, inset = S.rinset === 'inset', touch = S.rhandle === 'touch', wide = S.rhandle === 'wide', own = S.rhandle === 'own';
       /* carcass */
       g.add(board(D, tt, rl, bm, xc, H - tt / 2, zc));                                                     /* top */
@@ -494,7 +514,7 @@ export const desk = {
     let lift = 0, liftT = null;   /* electric desk: how far the top is raised above sitting height, and its running animation */
     const STAND = .43;
     function build() {
-      castMats.forEach(m => m.dispose()); castMats = [];
+      castMats.forEach(m => m.dispose()); castMats = []; retPt = null; holePt = null;
       clear(G.top); clear(G.frame); clear(G.dims);
       const { L, D } = dims, n = Math.max(1, Math.round(dims.n)), type = F().type || 'posts';
       const topDef = TOPS[S.top], tt = topDef ? (topDef.t || 25) / 1000 : 0, elec = type === 'electric', mono = elec && S.motor === 'mono' && (S.layout || 'single') === 'single' && !retOn();
@@ -562,7 +582,7 @@ export const desk = {
           const g = new THREE.ExtrudeGeometry(rr(w - .004, d - .004, .006), { depth: Math.max(.004, tt - 2 * bev), bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: topDef.edge === 'bevel' ? 1 : 2, curveSegments: 4 });
           g.rotateX(-Math.PI / 2);
           const m = sh(new THREE.Mesh(g, [tm, topDef.edge === 'epoxy' ? dark : tm])); m.position.set(x, yt + bev, z); G.top.add(m);
-          if (S.holes) { const hx = x + w * .32, hz = z - d / 2 + .09, h = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .003, 24), dark)); h.position.set(hx, yt + tt + .0005, hz); G.top.add(h);
+          if (S.holes) { const hx = x + w * .32, hz = z - d / 2 + .09, h = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .003, 24), dark)); h.position.set(hx, yt + tt + .0005, hz); G.top.add(h); if (!holePt) holePt = V(hx, yt + tt, hz);
             if (S.pbox) {   /* round power box set into the hole: a brushed lid with sockets, and its can under the top */
               const ring = sh(new THREE.Mesh(new THREE.CylinderGeometry(.046, .046, .004, 32), chrome)); ring.position.set(hx, yt + tt + .002, hz); G.top.add(ring);
               const lid = new THREE.Mesh(new THREE.CylinderGeometry(.039, .039, .0045, 32), dark); lid.position.set(hx, yt + tt + .0022, hz); G.top.add(lid);
@@ -579,6 +599,7 @@ export const desk = {
       ao.scale.set(total + .5, zMax + D / 2 + .5, 1); ao.position.z = 0;
       const zs = (zMax - D / 2) / 2; ext = { x: total, z: zMax + D / 2 }; [G.top, G.frame, G.dims].forEach(g => g.position.z = -zs);
       hotPts = { frame: V(xs[xs.length - 1], .35, D / 2 - .05), top: V(-total * .25, .76, D * .15) };
+      anch = { frame: V(ret && rs > 0 ? xs[0] : xs[xs.length - 1], .32, D / 2 - .06), top: V((ret ? -rs : -1) * total * .12, .755, D * .1), ret: retPt, extra: holePt || (type === 'electric' ? V(0, yt - .1, 0) : null) };
       /* chairs, for scale only: one per desk, on the user's side */
       clear(chairsG); chairsG.position.z = -zs;
       if (S.chairs) {
@@ -603,7 +624,7 @@ export const desk = {
         dimLabels.push([V(xq, y, (z0r + z1r) / 2), `שלוחה ${Math.round(rl * 100)} ס״מ`]);
         if (!att) dimLabels.push([V(xq, retH() / 2, z1r), `${Math.round(retH() * 100)} ס״מ`]);
       }
-      dimLabels.forEach(l => l[0].z -= zs); Object.values(hotPts).forEach(v => v.z -= zs);
+      dimLabels.forEach(l => l[0].z -= zs); Object.values(hotPts).forEach(v => v.z -= zs); Object.values(anch).forEach(v => { if (v) v.z -= zs; });
       G.dims.visible = showDims();
     }
 
@@ -634,6 +655,7 @@ export const desk = {
       views: { ret: fitR => ({ th: S.ret === 'right' ? -.95 : .95, ph: 1.2, r: fitR() * .92, tx: 0, ty: .38, tz: 0 }) },
       focusView: k => k === 'ret' && retOn() ? 'ret' : 'hero',
       hotspots: [['frame', 'שלד'], ['top', 'פלטה']],
+      anchors: () => anch,
       hotPts: () => hotPts, hotOffset: (k, ex) => k === 'top' ? .28 * ex : 0,
       dimLabels: () => dimLabels,
       snapLine: () => `${Math.round(totalLen() * 100)}×${S.d}×75 ס״מ · ${(F().he || '')}`

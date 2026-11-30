@@ -18,7 +18,7 @@ import { meeting } from '../families/meeting.js';
 import { metalshelf } from '../families/metalshelf.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf };
-const VERSION = "1.31.0";
+const VERSION = "1.32.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -48,10 +48,13 @@ async function boot() {
   delete mount.dataset.booting;
   const family = FAMILIES[product.family];
   if (!family) { console.error('MORE configurator: unknown family', product.family); return; }
-  start(mount, product, cat, family);
+  /* a request link (?req=…): its items are opened one after the other, each on its own product, and filled in */
+  const rq = project.restore(); let pend = null;
+  if (rq && rq.next) { if (rq.next.product && rq.next.product !== product.id) { location.replace(project.restoreUrl(rq.next.product, rq.raw)); return; } pend = { item: rq.next, raw: rq.raw }; }
+  start(mount, product, cat, family, pend, rq);
 }
 
-function start(mount, product, cat, family) {
+function start(mount, product, cat, family, pend, rq) {
   const NAME = mount.dataset.name || product.name;
   const QUOTE_URL = mount.dataset.quote || '/contact/';
   /* every supplier shade comes in several surface finishes (Makor: יער, מטריקס, בטון) – a finish choice follows each decor swatch */
@@ -66,7 +69,7 @@ function start(mount, product, cat, family) {
       if (!(key in product.defaults)) product.defaults[key] = DECOR_FIN[0].id;
     }
   }
-  const S = sanitize(product, cat, readHash());
+  const S = sanitize(product, cat, pend ? pend.item.st : readHash());
   const F = family.ui(product, cat, S);
   const ctrls = controlsOf(product);
   const ctrlByKey = Object.fromEntries(ctrls.map(c => [c.key, c]));
@@ -257,7 +260,7 @@ function start(mount, product, cat, family) {
       const n = Math.max(c.min, Math.min(c.max, S[c.key] + +b.dataset.step)); if (n !== S[c.key]) { S[c.key] = n; change(c.key); } return;
     }
     if (b.dataset.t) { S[b.dataset.t] = !S[b.dataset.t]; change(b.dataset.t); return; }
-    if (b.dataset.act === 'quote') { location.href = QUOTE_URL + (QUOTE_URL.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent('בקשת הצעת מחיר: ' + summaryText()); return; }
+    if (b.dataset.act === 'quote') { project.sendRequest({ name: NAME, client: '', items: [{ qty: 1, note: '', ...itemData() }] }, QUOTE_URL, false); return; }
     if (b.dataset.act === 'add') { addToProject(); return; }
     if (b.dataset.act === 'project') { project.openDrawer({ quoteUrl: QUOTE_URL }); return; }
     if (b.dataset.act === 'share') { share(); return; }
@@ -298,15 +301,29 @@ function start(mount, product, cat, family) {
       txt = String(txt).replace(/<[^>]+>/g, '').trim();
       const lab = c.label || c.title || sec.title;
       if (/^\d+(\.\d+)?$/.test(txt) && /רוחב|עומק|גובה|אורך|מידה/.test(lab)) txt += ' ס״מ';
-      if (txt) rows.push([lab, txt, String(code)]);
+      if (txt) rows.push([lab, txt, String(code), sec.id, c.type === 'swatch' && itemOf(c) ? { hex: itemOf(c).hex || itemOf(c).base || itemOf(c).color, img: itemOf(c).thumb } : null]);
     }
     return rows;
   }
+  /* the product as parts: the family's own breakdown, or one part per section of choices */
+  function partsOf() {
+    if (F.parts) return F.parts();
+    const rows = specRows(), out = [];
+    for (const sec of product.sections) { const r = rows.filter(x => x[3] === sec.id && x[1] !== 'לא' && x[1] !== '0'); if (!r.length) continue;
+      out.push({ k: sec.id, title: sec.title, head: r[0][1], chip: (r.find(x => x[4]) || [])[4] || null, rows: r.map(x => [x[0], x[1]]) }); }
+    return out;
+  }
+  /* only what differs from the defaults: short enough to travel in a link */
+  const diffState = () => { const o = {}; for (const k of Object.keys(S)) if (JSON.stringify(S[k]) !== JSON.stringify(product.defaults[k])) o[k] = S[k]; return o; };
+  function itemData() {
+    writeHash(S);   /* the item's own link must carry its choices even when nothing was changed yet */
+    const p = priceNow(), vw = api && api.views ? api.views() : {};
+    return { product: product.id, name: NAME, code: code(), lines: F.summary().map(x => String(x).replace(/<[^>]+>/g, '').trim()).filter(x => x && !/^[·\s]+$/.test(x)), spec: specRows().map(r => r.slice(0, 3)), parts: partsOf(), st: diffState(),
+      price: p.quote ? 0 : (p.total || 0), quote: !!p.quote, currency: product.pricing && product.pricing.currency, url: location.origin + location.pathname + '?p=' + product.id + '#' + (location.hash.slice(1) || ''),
+      img: (vw.hero && vw.hero.img) || (api && api.thumb ? api.thumb() : ''), pts: (vw.hero && vw.hero.pts) || null, views: { front: vw.front, side: vw.side, top: vw.top } };
+  }
   function addToProject() {
-    const p = priceNow();
-    project.addItem({ product: product.id, name: NAME, code: code(), lines: F.summary().map(x => String(x).replace(/<[^>]+>/g, '').trim()).filter(x => x && !/^[·\s]+$/.test(x)), spec: specRows(),
-      price: p.quote ? 0 : (p.total || 0), quote: !!p.quote, currency: product.pricing && product.pricing.currency, url: location.href.split('#')[0] + '#' + (location.hash.slice(1) || ''),
-      img: api && api.thumb ? api.thumb() : '' });
+    project.addItem(itemData());
     const n = project.count();
     toast(`נוסף לפרויקט · ${n} ${n === 1 ? 'פריט' : 'פריטים'}`);
     pcount();
@@ -325,6 +342,15 @@ function start(mount, product, cat, family) {
   try { api = createViewer({ root, stage, $, $$, S, product, cat, family, ui }); } catch (e) { console.error(e); $('.mrc-loading div').textContent = 'התצוגה התלת־ממדית אינה נתמכת בדפדפן זה'; }
 
   /* small public hook for debugging / later cart integration */
+  /* filling in an item of an opened request: wait for the pictures of the finishes, take the views, go on to the next item */
+  if (pend && api) setTimeout(() => {
+    try { writeHash(S); project.fillItem(pend.item.id, itemData()); } catch (e) { console.error(e); return; }
+    const nx = project.restore();
+    if (nx && nx.next) { location.replace(project.restoreUrl(nx.next.product, nx.raw)); return; }
+    try { history.replaceState(null, '', location.pathname + '?p=' + product.id + location.hash); } catch (e) {}
+    project.openDrawer({ quoteUrl: QUOTE_URL }); toast('הבקשה נטענה. דף המפרט מוכן בפרויקט');
+  }, 2600);
+  else if (rq && !rq.next && /[?&]req=/.test(location.search)) setTimeout(() => { try { history.replaceState(null, '', location.pathname + '?p=' + product.id + location.hash); } catch (e) {} project.openDrawer({ quoteUrl: QUOTE_URL }); }, 600);
   root.mrcfg = { state: S, code, price: priceNow, summary: summaryText, spec: specRows, add: addToProject, product: product.id,
     destroy: () => { api && api.destroy && api.destroy(); root.remove(); } };
 }

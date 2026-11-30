@@ -246,6 +246,40 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${siteBrand().replace(/\s+/g, '-')}-${ui.code()}.png`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); ui.toast('התמונה נשמרה'); }, 'image/png');
   }
 
+  /* pictures for the spec sheet: the same product from four fixed sides. With each picture comes where things fall on it (0–1 across and down):
+     the dimension labels, and the anchor of every part (for the arrows). The front, side and top views carry the dimension lines. */
+  function views() {
+    const W = 1200, H = 900, keep = { ...cam }, keepEx = explode, oldW = renderer.domElement.width, oldH = renderer.domElement.height, sw = stage.clientWidth, sh = stage.clientHeight, keepD = P.dimsGroup ? P.dimsGroup.visible : false;
+    const out = {}, base = 1.5 + 1.5 * P.fitSpan(), pv = new THREE.Vector3();
+    try {
+      renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); explode = 0; P.explode(0);
+      for (const [v, dims, k, maxW, q] of [['hero', false, 1.08, 900, .85], ['front', true, 1.12, 640, .8], ['side', true, 1.0, 640, .8], ['top', true, 1.2, 640, .8]]) {
+        if (P.dimsGroup) P.dimsGroup.visible = dims;
+        Object.assign(cam, (VIEWS[v] || VIEWS.hero)(), { r: base * k });
+        renderFrame(0);
+        const t = document.createElement('canvas'); t.width = W; t.height = H; const tx = t.getContext('2d'); tx.drawImage(renderer.domElement, 0, 0, W, H);
+        const d = tx.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) { x0 = 0; y0 = 0; x1 = W; y1 = H; }
+        const pad = Math.round(Math.max(x1 - x0, y1 - y0) * (dims ? .12 : .08)), cw = x1 - x0 + pad * 2, ch = y1 - y0 + pad * 2;
+        let fw = cw, fh = ch; if (fw / fh > 4 / 3) fh = fw * 3 / 4; else fw = fh * 4 / 3;
+        const ox = x0 - pad - (fw - cw) / 2, oy = y0 - pad - (fh - ch) / 2, sc = Math.min(1, maxW / fw), c = document.createElement('canvas'); c.width = Math.round(fw * sc); c.height = Math.round(fh * sc);
+        const x = c.getContext('2d'); x.fillStyle = '#F3EEE5'; x.fillRect(0, 0, c.width, c.height); x.drawImage(t, ox, oy, fw, fh, 0, 0, c.width, c.height);
+        if (!dims) watermark(x, c.width, c.height);
+        const at = p => { pv.copy(p).project(camera); return [+(((pv.x * .5 + .5) * W - ox) / fw).toFixed(4), +(((-pv.y * .5 + .5) * H - oy) / fh).toFixed(4)]; };
+        const o = { img: c.toDataURL('image/jpeg', q) };
+        if (dims) o.labels = (P.dimLabels ? P.dimLabels() : []).map(l => [...at(l[0]), l[1]]).filter(l => l[0] > .02 && l[0] < .98 && l[1] > .02 && l[1] < .98);
+        else { o.pts = {}; for (const [kk, p] of Object.entries((P.anchors ? P.anchors() : P.hotPts ? P.hotPts() : {}) || {})) if (p) o.pts[kk] = at(p); }
+        out[v] = o;
+      }
+    } catch (e) { console.error(e); }
+    if (P.dimsGroup) P.dimsGroup.visible = keepD;
+    Object.assign(cam, keep); explode = keepEx;
+    renderer.setSize(sw || oldW, sh || oldH, false); camera.aspect = (sw || oldW) / (sh || oldH); camera.updateProjectionMatrix();
+    renderFrame(0);
+    return out;
+  }
+
   /* picture for a project item: always the same front three-quarter angle, at a fixed 4:3 size, cropped to the product
      (not whatever angle or zoom the visitor happens to be at), on the cream ground, JPEG */
   function thumb(maxW = 900) {
@@ -318,5 +352,5 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
     renderer.dispose(); try { renderer.forceContextLoss(); } catch (e) {}
   }
-  return { update, focus, snap, thumb, destroy, mutates: !!P.pick };
+  return { update, focus, snap, thumb, views, destroy, mutates: !!P.pick };
 }
