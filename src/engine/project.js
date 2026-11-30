@@ -135,30 +135,32 @@ table{width:100%;border-collapse:collapse;font-size:9.8pt}th,td{text-align:right
 .cover .band{background:#F8DC55;border-radius:4mm;padding:9mm 9mm 8mm;display:flex;flex-direction:column;gap:2mm;margin-top:2mm;flex:none}.cover .band span{font-size:11pt;font-weight:700;letter-spacing:.06em}.cover .band h1{font-size:32pt}.cover .band p{margin:0;font-size:13pt}
 .chip{display:inline-block;width:4.6mm;height:4.6mm;border-radius:50%;border:.3mm solid rgba(28,28,26,.25);background-size:cover;background-position:center;vertical-align:-1mm;margin-inline-start:1.6mm}
 .num{display:inline-grid;place-items:center;width:5.4mm;height:5.4mm;border-radius:50%;background:var(--h);color:#fff;font-size:8.5pt;font-weight:700;flex:none}
-.co{position:relative;display:grid;grid-template-columns:112mm 63mm;gap:5mm;height:84mm;flex:none}.co svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pg.sp{gap:3.2mm}.co{position:relative;display:grid;grid-template-columns:102mm 73mm;gap:5mm;height:76.5mm;flex:none}.co svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .coimg{background:#F3EEE5;border-radius:3mm;overflow:hidden}.coimg img{width:100%;height:100%;display:block}
 .cocards{display:flex;flex-direction:column}.cc{flex:1;min-height:0;display:flex;gap:2.2mm;align-items:center;padding:0 2.5mm;border-inline-start:1.3mm solid var(--h);background:linear-gradient(to left,color-mix(in srgb,var(--h) 9%,#fff),#fff);margin:1mm 0;border-radius:1.5mm;overflow:hidden}
 .cc div{display:flex;flex-direction:column;min-width:0;line-height:1.25}.cc strong{font-size:10.5pt;color:var(--h)}.cc span{font-size:9.2pt;font-weight:600}.cc small{font-size:7.6pt;color:#5e5a52;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.vws{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;flex:none}.vw{margin:0}.vbox{position:relative;aspect-ratio:4/3;background:#F3EEE5;border-radius:2.5mm;overflow:hidden}.vbox img{width:100%;height:100%;display:block}
+.vws{display:grid;grid-template-columns:repeat(3,52mm);justify-content:space-between;flex:none}.vw{margin:0}.vbox{position:relative;aspect-ratio:4/3;background:#F3EEE5;border-radius:2.5mm;overflow:hidden}.vbox img{width:100%;height:100%;display:block}
 .dl{position:absolute;transform:translate(-50%,-50%);background:#1C1C1A;color:#fff;font-size:6.6pt;font-weight:600;padding:.35mm 1.5mm;border-radius:2mm;white-space:nowrap}.vw figcaption{font-size:8.5pt;color:#5e5a52;text-align:center;padding-top:1mm}
-.pts{columns:2;column-gap:5mm;flex:none}.pt{break-inside:avoid;border:1px solid #e3dccf;border-radius:2.5mm;overflow:hidden;margin-bottom:3mm}
+.pts{columns:2;column-gap:5mm;flex:none}.pt{break-inside:avoid;border:1px solid #e3dccf;border-radius:2.5mm;overflow:hidden;margin-bottom:2.4mm}
 .pth{display:flex;justify-content:space-between;align-items:center;gap:3mm;padding:1.3mm 3mm;background:color-mix(in srgb,var(--h) 13%,#fff);font-weight:700;font-size:10pt;color:var(--h)}.pth span:first-child{display:flex;align-items:center;gap:2mm}.pth .num{width:4.8mm;height:4.8mm;font-size:8pt}
-.ptr{display:flex;justify-content:space-between;gap:4mm;padding:.95mm 3mm;font-size:8.7pt;border-top:1px solid #efe9dd}.ptr span{color:#5e5a52;flex:none}.ptr b{font-weight:600;text-align:left}
+.ptr{display:flex;justify-content:space-between;gap:4mm;padding:.75mm 3mm;font-size:8.4pt;border-top:1px solid #efe9dd}.ptr span{color:#5e5a52;flex:none}.ptr b{font-weight:600;text-align:left}
 .brk td{vertical-align:top;font-size:8.8pt}.brk tr.first td{border-top:1.2px solid #1C1C1A}.brk tr.cfg td{background:#faf7f0;border-bottom:0}
 @media screen{body{background:#e9e4da}.pg{margin:8mm auto;box-shadow:0 2px 14px rgba(0,0,0,.14);background:#fff}.bar{position:sticky;top:0;z-index:2;background:#1C1C1A;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:center;font-size:14px}.bar button{font:inherit;background:#F8DC55;border:0;border-radius:8px;padding:8px 16px;font-weight:600;cursor:pointer}}
 @media screen and (max-width:820px){.pg{zoom:.45}}
 @media print{.bar{display:none}html,body{height:auto}
 /* Safari and every iOS browser ignore @page size and margins and print with their own margins, so a full 297 mm page
    spilled onto a second, empty sheet. There the page is kept shorter than the smallest printable area. */
-html.saf .pg{width:100%;max-width:210mm;height:248mm;margin:0 auto;padding:6mm 12mm 9mm;zoom:1}}`;
+html.saf .pg{width:100%;max-width:210mm;height:248mm;margin:0 auto;padding:6mm 12mm 9mm;zoom:1}
+/* the spec sheet is a full A4 of content: on Safari's shorter page it is drawn a little smaller, so nothing spills onto an empty sheet */
+html.saf body.ss .pg{zoom:.86;height:288mm;width:210mm}}`;
 
-function openDoc(title, body) {
+function openDoc(title, body, cls) {
   const w = window.open('', '_blank');
   if (!w) return false;
   w.document.open();
   w.document.write(`<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700&display=swap"><style>${PRINT_CSS}</style></head>
-<body><div class="bar"><span>${esc(title)}</span><button onclick="print()">שמירה כ־PDF / הדפסה</button></div>${body}
+<body class="${cls || ''}"><div class="bar"><span>${esc(title)}</span><button onclick="print()">שמירה כ־PDF / הדפסה</button></div>${body}
 <script>(function(){var u=navigator.userAgent;if(/iP(hone|ad|od)/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)||/^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(u))document.documentElement.className+=' saf'})();addEventListener('load',function(){var im=[].slice.call(document.images),n=im.length;function go(){setTimeout(function(){print()},400)}if(!n)return go();im.forEach(function(i){if(i.complete){if(!--n)go()}else{i.onload=i.onerror=function(){if(!--n)go()}}})});<\/script></body></html>`);
   w.document.close();
   return true;
@@ -196,7 +198,7 @@ const catUrl = rel => new URL('../catalogs/' + rel, import.meta.url).href;
 const chip = c => c ? `<i class="chip" style="background-color:${esc(c.hex || '#ddd')}${c.img ? `;background-image:url('${catUrl(c.img)}')` : ''}"></i>` : '';
 /* the hero picture with an arrow from every part to its card */
 function callouts(i) {
-  const parts = i.parts || [], IW = 112, IH = 84, GAP = 5, CW = 63, n = parts.length || 1, slot = IH / n;
+  const parts = i.parts || [], IW = 102, IH = 76.5, GAP = 5, CW = 73, n = parts.length || 1, slot = IH / n;
   const lines = parts.map((pt, k) => { const a = i.pts && i.pts[pt.k]; if (!a || a[0] < 0 || a[0] > 1 || a[1] < 0 || a[1] > 1) return '';
     const ax = a[0] * IW, ay = a[1] * IH, ex = IW + GAP, ey = slot * (k + .5), mx = ex - 8, c = hue(pt.k, k);
     return `<path d="M${ax.toFixed(1)} ${ay.toFixed(1)} L${mx} ${ey.toFixed(1)} L${ex} ${ey.toFixed(1)}" fill="none" stroke="${c}" stroke-width=".6" stroke-linejoin="round"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="2.1" fill="#fff" stroke="${c}" stroke-width=".8"/><circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r=".9" fill="${c}"/>`; }).join('');
@@ -220,7 +222,7 @@ export function specSheet(p, opts = {}) {
 ${pics.length ? `<div class="collage" style="--c:${c}">${pics.map(i => `<figure><img src="${i.img}" alt=""><figcaption>${esc(i.name)}${i.qty > 1 ? ` × ${i.qty}` : ''}</figcaption></figure>`).join('')}</div>` : ''}${foot(++pn, N)}</section>`);
   if (internal) pages.push(`<section class="pg">${brand(sub)}<h2>פירוק להזמנה<small>כל חלק בשורה משלו</small></h2><table class="brk"><tr><th class="n">#</th><th>פריט</th><th>חלק</th><th>פירוט</th><th>קוד</th><th class="n">כמות</th></tr>
 ${items.map((i, n) => (i.parts && i.parts.length ? i.parts : [{ title: '—', rows: i.lines.map(l => ['', l]) }]).map((pt, k) => `<tr${k ? '' : ' class="first"'}><td class="n">${k ? '' : n + 1}</td><td>${k ? '' : `<b>${esc(i.name)}</b>`}</td><td><b style="color:${hue(pt.k, k)}">${esc(pt.title)}</b></td><td class="small">${esc(pt.rows.map(r => (r[0] && !String(r[1]).startsWith(r[0]) ? r[0] + ' ' : '') + r[1]).join(' · '))}</td><td class="code">${esc(pt.code || '')}</td><td class="n">${i.qty}</td></tr>`).join('') + `<tr class="cfg"><td></td><td colspan="5"><span class="code">${esc(i.code)}</span>${i.note ? ` · הערת לקוח: ${esc(i.note)}` : ''}</td></tr>`).join('')}</table>${foot(++pn, N)}</section>`);
-  items.forEach((i, n) => pages.push(`<section class="pg">${brand(sub)}<h2>${esc(i.name)}<small>פריט ${n + 1} מתוך ${items.length}${i.qty > 1 ? ` · כמות ${i.qty}` : ''}</small></h2>
+  items.forEach((i, n) => pages.push(`<section class="pg sp">${brand(sub)}<h2>${esc(i.name)}<small>פריט ${n + 1} מתוך ${items.length}${i.qty > 1 ? ` · כמות ${i.qty}` : ''}</small></h2>
 ${i.parts && i.parts.length ? callouts(i) + viewRow(i) + partCards(i, internal) : `<div class="hero">${i.img ? `<img src="${i.img}" alt="">` : ''}</div>${specGrid(i, internal)}`}
 ${withPrices ? `<div class="price"><span>${i.quote ? 'מחיר' : i.qty > 1 ? `מחיר ליחידה ${priceCell(i, cur)} · סה״כ ל־${i.qty}` : 'מחיר משוער'}</span><b>${i.quote ? 'לפי הצעת מחיר' : i.price ? fmtPrice(i.price * i.qty, cur) : '—'}</b></div>` : ''}
 ${i.note ? `<div class="note">${esc(i.note)}</div>` : ''}${internal ? `<div class="code">קוד תצורה: ${esc(i.code)}</div>` : ''}${foot(++pn, N)}</section>`));
@@ -229,7 +231,7 @@ ${items.map(i => `<tr><td style="width:32mm">${i.img ? `<img class="thumb" src="
 ${withPrices && t.sum ? `<tr class="sum"><td></td><td>סה״כ משוער${t.quote ? ' (ללא פריטים לתמחור)' : ''}</td><td class="n">${t.units}</td><td></td><td class="n">${fmtPrice(t.sum, cur)}</td></tr>` : ''}</table>
 <p class="small">${withPrices ? `המחירים כוללים מע״מ ומשוערים לפי המחירון ביום ההפקה. ההצעה הסופית תישלח מ־${siteBrand()}. ` : `הצעת מחיר מסודרת תישלח מ־${siteBrand()}. `}ההדמיות להמחשה: ייתכנו הבדלים קלים בגוון, במרקם ובפרטי הצורה בין ההדמיה למוצר בפועל. המידות והבחירות שבדף הן הקובעות.</p>${foot(++pn, N)}</section>`);
   const wm = internal || isAdmin() ? '' : ` wm" data-wm="${siteBrand()}" data-wmf="© ${siteBrand()} · ${siteHost()} · ההדמיות והמפרט שייכים ל-${siteBrand()}. אין להעתיק, להפיץ או להשתמש בהם ללא אישור בכתב.`;
-  return openDoc(`${internal ? 'מפרט להזמנה' : 'דף מפרט'}${p.req ? ' ' + p.req : ''} – ${p.name}`, pages.join('').replace(/<section class="pg/g, m => m).replace(/<section class="pg(| cover)">/g, (m, a) => `<section class="pg${a}${wm}">`));
+  return openDoc(`${internal ? 'מפרט להזמנה' : 'דף מפרט'}${p.req ? ' ' + p.req : ''} – ${p.name}`, pages.join('').replace(/<section class="pg(| cover| sp)">/g, (m, a) => `<section class="pg${a}${wm}">`), 'ss');
 }
 
 export function orderSheet(p) {
