@@ -159,6 +159,17 @@ export const desk = {
           g.add(box(.035, .03, 2 * zi, metal, x, yt - .015, z0)); void top;
           break;
         }
+        case 'kink':
+          /* Latte: a tapered leg that runs out on the diagonal and then breaks, near the floor, into an almost upright last stretch on a round foot */
+          [-1, 1].forEach(s => {
+            const T = V(x, yt - .02, z0 + s * (zi - .07)), K = V(x + side * .145, yt * .25, z0 + s * (zi + .035)), Fp = V(x + side * .155, .012, z0 + s * (zi + .042));
+            g.add(tube(K, T, .016, .024)); g.add(tube(Fp, K, .011, .016));
+            const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.016, 14, 10), metal)); kn.position.copy(K); g.add(kn);
+            const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .006, 24), dark)); ft.position.set(Fp.x, .003, Fp.z); g.add(ft);
+            g.add(tube(V(Fp.x, .006, Fp.z), V(Fp.x, .014, Fp.z), .007));
+          });
+          g.add(box(.04, .03, 2 * zi - .1, metal, x, yt - .015, z0));
+          break;
         case 'splay':
           [-1, 1].forEach(s => g.add(tube(V(x + side * .07, 0, z0 + s * (zi + .03)), V(x, yt, z0 + s * (zi - .04)), .011, .02)));
           g.add(box(.03, .03, 2 * zi - .1, metal, x, yt - .015, z0));
@@ -220,7 +231,7 @@ export const desk = {
       if (type === 'electric') { G.frame.add(box(len, .05, .05, metal, cx, yt - .06, z0 - .05)); return; }
       if (type === 'tripod') { G.frame.add(tube(V(x0, yt - .03, z0), V(x1, yt - .03, z0), .02)); return; }
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
-      if (type === 'aframe' || type === 'bow' || type === 'splay') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
+      if (type === 'aframe' || type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
     }
 
@@ -298,7 +309,7 @@ export const desk = {
       const lay = S.layout || 'single';
       const total = lay === 'row' ? L * n : L;
       /* leg stations */
-      const inset = ['splay', 'bow', 'tripod', 'angled'].includes(type) ? .14 : .06;
+      const inset = ['splay', 'kink', 'bow', 'tripod', 'angled'].includes(type) ? .14 : .06;
       let xs;
       if (lay === 'row') xs = Array.from({ length: n + 1 }, (_, i) => -total / 2 + i * L).map((x, i, a) => i === 0 ? x + inset : i === a.length - 1 ? x - inset : x);
       else if (lay === 'bench') xs = [-total / 2 + inset, 0, total / 2 - inset];
