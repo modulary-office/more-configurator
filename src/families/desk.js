@@ -410,7 +410,7 @@ export const desk = {
         let xa = Math.min(x0, x1), xb = Math.max(x0, x1);
         if (retOn() && M.ret !== 'attached' && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
         [-1, 1].forEach(sg => G.frame.add(box(xb - xa, .055, .04, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0 + sg * Ds / 6))); return; }
-      if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
+      if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .025, .05, metal, cx, yt - .014 - .0125, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
       if (type === 'bow' || type === 'splay' || type === 'kink' || type === 'cast') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
     }
