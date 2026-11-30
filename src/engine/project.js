@@ -72,37 +72,46 @@ const unb64 = t => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+'
 function newReq() { const d = new Date(), z = n => String(n).padStart(2, '0'), A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let r = ''; for (let i = 0; i < 3; i++) r += A[Math.floor(Math.random() * A.length)];
   return (siteBrand() === 'MODULARY' ? 'MD' : 'MR') + '-' + z(d.getDate()) + z(d.getMonth() + 1) + z(d.getFullYear() % 100) + '-' + r; }
 const stOf = i => { if (i.st) return i.st; try { const m = (i.url || '').match(/cfg=([^&]+)/); return m ? unb64(m[1]) : {}; } catch (e) { return {}; } };
-/* one link that carries the whole request (every item's choices, quantities and notes) and opens it again as a spec sheet */
+/* one link that carries the whole request and opens it again as a spec sheet. Kept as short as it can be without a server:
+   2.<number>~<product>*<quantity>;key=value;key:json~…  Only the choices travel in it – names and notes stay in the message. */
+const encV = v => typeof v === 'string' && /^[\w.-]*$/.test(v) ? '=' + v : ':' + encodeURIComponent(JSON.stringify(v)).replace(/~/g, '%7E');
+function decReq(raw) {
+  if (raw.slice(0, 2) !== '2.') return unb64(raw);
+  const [id, ...its] = decodeURI(raw.slice(2)).split('~');
+  return { id, i: its.map(t => { const [head, ...kv] = t.split(';'), [p, q] = head.split('*'), s = {};
+    for (const x of kv) { const m = x.match(/^(\w+)([=:])(.*)$/); if (!m) continue; try { s[m[1]] = m[2] === '=' ? m[3] : JSON.parse(decodeURIComponent(m[3])); } catch (e) {} }
+    return { p, q: +q || 1, s }; }) };
+}
 export function requestLink(p) {
   const it = p.items.filter(i => !i.pending);
-  return location.origin + '/build-3d/?p=' + (it[0] ? it[0].product : '') + '&req=' + b64({ id: p.req, n: p.name, c: p.client || '', i: it.map(i => ({ p: i.product, s: stOf(i), q: i.qty, n: i.note || '' })) });
+  return location.origin + '/build-3d/?p=' + (it[0] ? it[0].product : '') + '&req=2.' + p.req + it.map(i => '~' + i.product + '*' + i.qty + Object.entries(stOf(i)).map(([k, v]) => ';' + k + encV(v)).join('')).join('');
 }
+/* the full text for us: every item part by part, and at the very end the one link that opens the request */
 export function requestText(p, link) {
-  const t = totals(p), out = [`בקשה מס׳ ${p.req || ''}`, `פרויקט: ${p.name}${p.client ? ' · לקוח: ' + p.client : ''}`, link ? `דף המפרט המלא: ${link}` : '', '────────'];
+  const t = totals(p), out = [`בקשה מס׳ ${p.req || ''}`, `פרויקט: ${p.name}${p.client ? ' · לקוח: ' + p.client : ''}`, ''];
   p.items.filter(i => !i.pending).forEach((i, n) => {
     out.push(`${n + 1}) ${i.name} × ${i.qty}`);
     if (i.parts && i.parts.length) i.parts.forEach(pt => out.push(`   ${pt.title}: ${pt.rows.map(r => String(r[1]).startsWith(r[0]) ? r[1] : `${r[0]} ${r[1]}`).join(' · ')}`));
     else i.lines.forEach(l => out.push('   ' + l));
     if (i.note) out.push(`   הערה: ${i.note}`);
-    out.push(`   קוד: ${i.code}`);
-    if (i.url) out.push(`   פתיחה בתלת־ממד: ${i.url}`);
-    out.push('');
+    out.push(`   קוד: ${i.code}`, '');
   });
   if (pricesAllowed() && t.sum) out.push(`סה״כ משוער לפריטים המתומחרים: ${fmtPrice(t.sum, p.items[0] && p.items[0].currency)}`);
   if (t.quote) out.push(`${t.quote} פריטים לתמחור אישי`);
-  return out.filter(x => x !== '' || true).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (link) out.push('', `פתיחת הבקשה ודף המפרט באתר: ${link}`);
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
-/* send: the full text waits in this browser for the contact page (the address bar could not carry it), and the address carries a short line */
+/* send: the visitor sees only a short note on the contact page; the full text waits in this browser and is added to the message when the form is sent */
 export function sendRequest(p, quoteUrl, stored) {
   if (!p.req) { p.req = newReq(); if (stored) mutate((d, q) => { q.req = p.req; }); }
-  const link = requestLink(p), text = requestText(p, link), n = p.items.filter(i => !i.pending).length;
-  try { localStorage.setItem(REQ_KEY, JSON.stringify({ id: p.req, text, ts: Date.now() })); } catch (e) {}
-  const head = `בקשה מס׳ ${p.req} · ${p.name} · ${n} ${n === 1 ? 'פריט' : 'פריטים'}`, subj = (head + '\n' + link).length <= 560 ? head + '\n' + link : head;
-  const u = quoteUrl || '/contact/'; location.href = u + (u.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent(subj);
+  const its = p.items.filter(i => !i.pending), n = its.length, link = requestLink(p), text = requestText(p, link);
+  const short = `בקשה מס׳ ${p.req}\n${n === 1 ? its[0].name : n + ' פריטים: ' + its.map(i => i.name + (i.qty > 1 ? ' × ' + i.qty : '')).join(', ')}\nהמפרט המלא יצורף לבקשה אוטומטית. אפשר להוסיף כאן הערות:\n`;
+  try { localStorage.setItem(REQ_KEY, JSON.stringify({ id: p.req, short, text, ts: Date.now() })); } catch (e) {}
+  const u = quoteUrl || '/contact/'; location.href = u + (u.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent(`בקשה מס׳ ${p.req}`);
 }
 /* open a request link: the request becomes a project in this browser; its items are filled in one after the other, each on its own product page */
 export function restore() {
-  let m, r; try { m = location.search.match(/[?&]req=([^&]+)/); if (!m) return null; r = unb64(m[1]); } catch (e) { return null; }
+  let m, r; try { m = location.search.match(/[?&]req=([^&]+)/); if (!m) return null; r = decReq(m[1]); } catch (e) { return null; }
   if (!r || !Array.isArray(r.i)) return null;
   const d = load(); let p = Object.values(d.list).find(x => x.req && x.req === r.id);
   if (!p) { const id = uid(); p = d.list[id] = { id, name: r.n || 'בקשה ' + (r.id || ''), client: r.c || '', req: r.id || newReq(), created: Date.now(),
@@ -152,7 +161,7 @@ table{width:100%;border-collapse:collapse;font-size:9.8pt}th,td{text-align:right
    spilled onto a second, empty sheet. There the page is kept shorter than the smallest printable area. */
 html.saf .pg{width:100%;max-width:210mm;height:248mm;margin:0 auto;padding:6mm 12mm 9mm;zoom:1}
 /* the spec sheet is a full A4 of content: on Safari's shorter page it is drawn a little smaller, so nothing spills onto an empty sheet */
-html.saf body.ss .pg{zoom:.86;height:288mm;width:210mm}}`;
+html.saf body.ss .pg{zoom:.86;width:210mm;height:auto;min-height:0;overflow:visible}html.saf body.ss .pg .foot{margin-top:4mm}html.saf body.ss .collage img{flex:none;aspect-ratio:4/3}}`;
 
 function openDoc(title, body, cls) {
   const w = window.open('', '_blank');
