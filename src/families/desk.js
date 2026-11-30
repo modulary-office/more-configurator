@@ -180,6 +180,23 @@ export const desk = {
           });
           g.add(box(.025, .05, 2 * (zi - .04) - .06, metal, x, yt - .025, z0));
           break;
+        case 'spider': {
+          /* Spider: cast aluminium. Under the top runs a beam, 12 cm down; at each end two cast nodes, and from every node a leg
+             runs out and down on the diagonal (breaking to near-upright just above its round foot) while a short arm climbs to a
+             round rosette that carries the top. */
+          const drop = .12, yb = yt - drop, zn = Math.min(.19, zi * .5);
+          [-1, 1].forEach(s => {
+            const N = V(x, yb - .03, z0 + s * zn), Fp = V(x + side * .17, .014, z0 + s * (zi + .03)), K = V(Fp.x - side * .018, .13, Fp.z - s * .014), R = V(x + side * .075, yt - .008, z0 + s * (zn + .13));
+            g.add(tube(K, N, .014, .023)); g.add(tube(Fp, K, .012, .014));
+            const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.014, 14, 10), metal)); kn.position.copy(K); g.add(kn);
+            g.add(tube(R, N, .012, .02));
+            const nd = sh(new THREE.Mesh(new THREE.SphereGeometry(.027, 16, 12), metal)); nd.position.copy(N); nd.scale.set(1, 1.15, 1); g.add(nd);
+            const ro = sh(new THREE.Mesh(new THREE.CylinderGeometry(.036, .03, .008, 24), metal)); ro.position.set(R.x, yt - .004, R.z); g.add(ro);
+            const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .034, .008, 24), dark)); ft.position.set(Fp.x, .004, Fp.z); g.add(ft);
+          });
+          g.add(box(.05, .055, 2 * zn, dark, x, yb - .03, z0));
+          break;
+        }
         case 'kink':
           /* Latte: a tapered leg that runs out on the diagonal and then breaks, near the floor, into an almost upright last stretch on a round foot */
           [-1, 1].forEach(s => {
@@ -252,6 +269,7 @@ export const desk = {
       if (type === 'electric') { G.frame.add(box(len, .05, .05, metal, cx, yt - .06, z0 - .05)); return; }
       if (type === 'tripod') { G.frame.add(tube(V(x0, yt - .03, z0), V(x1, yt - .03, z0), .02)); return; }
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
+      if (type === 'spider') { G.frame.add(box(len, .06, .05, dark, cx, yt - .12 - .03, z0)); return; }   /* one beam, 12 cm under the top */
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
       if (type === 'aframe' || type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
@@ -331,7 +349,7 @@ export const desk = {
       const lay = S.layout || 'single';
       const total = lay === 'row' ? L * n : L;
       /* leg stations */
-      const inset = ['splay', 'kink', 'wood', 'bow', 'tripod', 'angled'].includes(type) ? .14 : .06;
+      const inset = ['splay', 'kink', 'wood', 'spider', 'bow', 'tripod', 'angled'].includes(type) ? .14 : .06;
       let xs;
       if (lay === 'row') xs = Array.from({ length: n + 1 }, (_, i) => -total / 2 + i * L).map((x, i, a) => i === 0 ? x + inset : i === a.length - 1 ? x - inset : x);
       else if (lay === 'bench') xs = [-total / 2 + inset, 0, total / 2 - inset];
