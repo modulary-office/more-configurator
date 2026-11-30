@@ -172,10 +172,22 @@ export const desk = {
           g.add(box(.035, .035, 2 * zi, metal, x, yt - .018, z0));
           break;
         case 'zigzag': {
-          /* Venice: one closed loop cut from flat steel plate, standing across the desk – straight at the user's side,
-             a long diagonal at the far side */
-          const A = V(x, yt - .008, z0 - zi), B = V(x, yt - .008, z0 + zi), C = V(x, .008, z0 + zi - .03), D = V(x, .008, z0 - zi * .28);
-          [[A, B], [B, C], [C, D], [D, A]].forEach(([a, b]) => g.add(bar(a, b, .016, .075)));
+          /* Venice: a closed loop of folded steel at each end. The two uprights are flat blades set on the diagonal
+             (each turned 45° towards the middle of the desk), wide under the top and cut narrower towards the floor,
+             standing with a slight outward lean; a flat strip lies on the floor between them and a flat plate ties them under the top. */
+          const wt = .125, wb = .05, th = .014, leanZ = .035, r2 = Math.SQRT1_2;
+          [-1, 1].forEach(s => {
+            const u = V(-side * r2, 0, -s * r2), n = V(-s * r2, 0, side * r2);   /* u: along the blade towards the centre, n: its thickness */
+            const sh2 = new THREE.Shape(); sh2.moveTo(0, yt); sh2.lineTo(wt, yt); sh2.lineTo(wt - .012, yt - .03); sh2.lineTo(wb, .006); sh2.lineTo(wb, 0); sh2.lineTo(0, 0); sh2.closePath();
+            const geo = new THREE.ExtrudeGeometry(sh2, { depth: th, bevelEnabled: false }); geo.translate(0, 0, -th / 2);
+            /* lean: shear the foot outwards along the depth of the desk */
+            const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - p.getY(i) / yt; p.setZ(i, p.getZ(i)); p.setX(i, p.getX(i) - k * .0); p.userK = 0; void k; }
+            const m4 = new THREE.Matrix4().makeBasis(u, UP, n); geo.applyMatrix4(m4);
+            const q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const k = 1 - q.getY(i) / yt; q.setZ(i, q.getZ(i) + s * leanZ * k); } q.needsUpdate = true; geo.computeVertexNormals();
+            const mesh = sh(new THREE.Mesh(geo, metal)); mesh.position.set(x, 0, z0 + s * zi); g.add(mesh);
+          });
+          g.add(box(.085, th, 2 * zi - .02, metal, x - side * .046, yt - th / 2, z0));                       /* plate under the top */
+          g.add(box(.045, .008, 2 * (zi + leanZ) - .03, metal, x - side * .02, .004, z0));                 /* strip on the floor */
           break;
         }
         case 'tripod':
@@ -207,6 +219,7 @@ export const desk = {
       const zi = Ds / 2 - .05, len = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
       if (type === 'electric') { G.frame.add(box(len, .05, .05, metal, cx, yt - .06, z0 - .05)); return; }
       if (type === 'tripod') { G.frame.add(tube(V(x0, yt - .03, z0), V(x1, yt - .03, z0), .02)); return; }
+      if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
       if (type === 'aframe' || type === 'bow' || type === 'splay') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
     }
