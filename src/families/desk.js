@@ -42,7 +42,7 @@ export const desk = {
     const ARR = { dd: 'דלתות + מגירות', ddd: 'מגירות + דלתות + מגירות', dod: 'דלתות + תא פתוח + מגירות', od: 'תאים פתוחים + מגירות', dr: 'מגירות בלבד' };
     const retDesc = () => {
       const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null;
-      return [M.ret === 'attached' ? `שלוחה רתומה ${S.rw}×45 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, מתחברת בשני פלחים` : `שלוחה ${S.rw}×40×65 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, השלד רוכב עליה`,
+      return [M.ret === 'attached' ? `שלוחה רתומה ${S.rw}×45 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, מתחברת בשני פלחים` : `שלוחה ${S.rw}×40×${F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, השלד רוכב עליה`,
         M.ret === 'attached' ? `מתחת: ${S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות'} 40×45` : `סידור: ${ARR[S.rarr] || ARR.dd}`,
         `גוף: ${b.he}${f ? `, חזיתות: ${f.he}` : ''}`, `חזיתות ${S.rinset === 'inset' ? 'שקועות' : 'על הגוף'}, ${S.rhandle === 'touch' ? 'פתיחה בלחיצה' : 'ידיות ח רוכבות'}`].join(' · ');
     };
@@ -130,7 +130,10 @@ export const desk = {
       for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0; p.setX(i, p.getX(i) * (top ? w1 : w0)); p.setZ(i, p.getZ(i) * (top ? d1 : d0)); }
       g.computeVertexNormals(); const m = sh(new THREE.Mesh(g, mat)); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(UP, dv.normalize()); return m; };
     const chrome = new THREE.MeshStandardMaterial({ color: 0xc9cccf, roughness: .2, metalness: .95 });
-    const RET_H = .65, RET_D = .40;   /* return (שלוחה): 65 cm high, 40 cm deep */
+    const RET_D = .40;
+    /* return (שלוחה) height: 65 cm, lowered where the frame's tie beams hang deeper so they pass over it – 60 under Spider, 55 under Barcelona */
+    const retH = () => { const t = (M.frames || {})[S.frame] || {}; return M.ret === 'attached' ? .65 : t.type === 'spider' ? .60 : t.type === 'aframe' ? .55 : .65; };
+    const RET_D0 = RET_D;   /* return (שלוחה): 65 cm high, 40 cm deep */
     const retOn = () => S.layout === 'single' && (S.ret === 'right' || S.ret === 'left');
     const retSide = () => S.ret === 'left' ? -1 : 1;
     const retLen = () => (Number(S.rw) || 120) / 100;
@@ -333,7 +336,7 @@ export const desk = {
       if (type === 'aframe') {   /* Barcelona: two tie beams of one rounded section (flat on top, round underneath) for their whole length, with a cap at each end */
         const zb = Math.max(.16, zi - .13), zt = zb - .075;
         const U = (w, h) => { const rb = Math.min(w / 2 - .004, .034), rt = .006, p = new THREE.Shape(); p.moveTo(-w / 2 + rt, h / 2); p.lineTo(w / 2 - rt, h / 2); p.quadraticCurveTo(w / 2, h / 2, w / 2, h / 2 - rt); p.lineTo(w / 2, -h / 2 + rb); p.quadraticCurveTo(w / 2, -h / 2, w / 2 - rb, -h / 2); p.lineTo(-w / 2 + rb, -h / 2); p.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h / 2 + rb); p.lineTo(-w / 2, h / 2 - rt); p.quadraticCurveTo(-w / 2, h / 2, -w / 2 + rt, h / 2); return p; };
-        let xa = Math.min(x0, x1), xb = Math.max(x0, x1); const bw = .08, bh = .092, rsd = retOn() && M.ret !== 'attached' ? retSide() : 0, room = yt - bh - .004 >= RET_H;
+        let xa = Math.min(x0, x1), xb = Math.max(x0, x1); const bw = .08, bh = .092, rsd = retOn() && M.ret !== 'attached' ? retSide() : 0, room = yt - bh - .004 >= retH();
         if (rsd && !room) { if (rsd > 0) xb -= RET_D / 2 + .05; else xa += RET_D / 2 + .05; }   /* never into the return: stop at its face */
         const bl = xb - xa;
         [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw, bh), { depth: bl + .06, bevelEnabled: false, curveSegments: 10 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(xa - .03, yt - bh / 2 - .001, z0 + sg * zt); G.frame.add(m);
@@ -343,7 +346,7 @@ export const desk = {
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .08, .05, .02, metal, cx, yt - .025, z0 + sg * (zi - .04 + .03)))); return; }   /* steel tie profile between the sockets */
       if (type === 'spider') {   /* one beam in the frame's own colour; its underside is 12 cm below the top. It never runs into a return: it stops at the return's face */
         let xa = Math.min(x0, x1), xb = Math.max(x0, x1);
-        if (retOn() && M.ret !== 'attached') { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
+        if (retOn() && M.ret !== 'attached' && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
         G.frame.add(box(xb - xa, .055, .05, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0)); return; }
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
       if (type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
@@ -370,7 +373,7 @@ export const desk = {
     }
     function retBox(xo, xin, z0, z1, rs, rl, o = {}) {
       const g = G.frame, bm = decMat(S.rbody || 'm8205'), fm = S.rfaceOn ? decMat(S.rface || 'm5172') : bm;
-      const xc = (xo + xin) / 2, zc = (z0 + z1) / 2, t = .018, tt = o.tt || .025, H = o.H || RET_H, pl = .05, D = Math.abs(xo - xin);
+      const xc = (xo + xin) / 2, zc = (z0 + z1) / 2, t = .018, tt = o.tt || .025, H = o.H || retH(), pl = .05, D = Math.abs(xo - xin);
       const yIn0 = pl + t, yIn1 = H - tt, inset = S.rinset === 'inset', touch = S.rhandle === 'touch';
       /* carcass */
       g.add(board(D, tt, rl, bm, xc, H - tt / 2, zc));                                                     /* top */
@@ -450,13 +453,13 @@ export const desk = {
         retBox(xo, xin, z0r, z1r, rs, rl);
         /* rider: short frame of the chosen profile sitting on the return's top */
         if (type !== 'aframe') {
-          const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - RET_H, zm = (zA + zB) / 2;
-          [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, RET_H + hr / 2, z)));
+          const zA = Math.max(-D / 2 + .05, z0r + .04), zB = Math.min(D / 2 - .05, z1r - .04), hr = yt - retH(), zm = (zA + zB) / 2;
+          [zA, zB].forEach(z => G.frame.add(box(.045, hr, .045, metal, xc, retH() + hr / 2, z)));
           G.frame.add(box(.045, .03, zB - zA + .045, metal, xc, yt - .015, zm));
-          G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, RET_H + .006, zm));
+          G.frame.add(box(.06, .012, zB - zA + .06, metal, xc, retH() + .006, zm));
         }
       }
-      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe') leg(type, x, D, yt, 0, 0, RET_H); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
+      xs.forEach((x, i) => { if (ret && !att && ((rs > 0 && i === xs.length - 1) || (rs < 0 && i === 0))) { if (type === 'aframe') leg(type, x, D, yt, 0, 0, retH()); return; } leg(type, x, D, yt, 0, i === 0 ? -1 : i === xs.length - 1 ? 1 : 0); });
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (S.tray) { const lt = total - .4; G.frame.add(box(lt, .004, .16, metal, 0, yt - .12, lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14)); [-1, 1].forEach(s => G.frame.add(box(lt, .07, .004, metal, 0, yt - .085, (lay === 'pair' || lay === 'bench' ? 0 : -D / 2 + .14) + s * .08))); }
@@ -498,9 +501,9 @@ export const desk = {
       if (ret) {
         const xq = rs * (total / 2 + .14), z0r = rz0, z1r = rz1;
         seg(V(xq, y, z0r), V(xq, y, z1r)); seg(V(xq - tk, y, z0r), V(xq + tk, y, z0r)); seg(V(xq - tk, y, z1r), V(xq + tk, y, z1r));
-        if (!att) { seg(V(xq, 0, z1r), V(xq, RET_H, z1r)); seg(V(xq - tk, RET_H, z1r), V(xq + tk, RET_H, z1r)); }
+        if (!att) { seg(V(xq, 0, z1r), V(xq, retH(), z1r)); seg(V(xq - tk, retH(), z1r), V(xq + tk, retH(), z1r)); }
         dimLabels.push([V(xq, y, (z0r + z1r) / 2), `שלוחה ${Math.round(rl * 100)} ס״מ`]);
-        if (!att) dimLabels.push([V(xq, RET_H / 2, z1r), '65 ס״מ']);
+        if (!att) dimLabels.push([V(xq, retH() / 2, z1r), `${Math.round(retH() * 100)} ס״מ`]);
       }
       dimLabels.forEach(l => l[0].z -= zs); Object.values(hotPts).forEach(v => v.z -= zs);
       G.dims.visible = showDims();
