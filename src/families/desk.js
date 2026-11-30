@@ -183,10 +183,18 @@ export const desk = {
             g.add(box(rail, rail, 2 * zi, metal, x, yt - rail / 2, z0)); }
           break;
         case 'aframe': {
-          const top = V(x, yt, z0);
-          [-1, 1].forEach(s => g.add(bar(V(x, 0, z0 + s * zi), V(x, yt, z0 + s * .1), .035, .05)));
-          g.add(box(.035, .03, 2 * zi * .55, metal, x, yt * .38, z0));
-          g.add(box(.035, .03, 2 * zi, metal, x, yt - .015, z0)); void top;
+          /* Barcelona: rounded aluminium profile. A cross bar hangs under the top at each end and sweeps down, through rounded cast corners, into two legs that
+             splay towards the floor; from each corner a short neck climbs to a bracket screwed under the top. */
+          const drop = .095, yb = yt - drop, zb = Math.max(.16, zi - .13), r = .021;
+          const ov = m => { m.scale.x *= .78; return m; };   /* oval, not round: narrower along the desk */
+          g.add(ov(tube(V(x, yb, z0 - zb), V(x, yb, z0 + zb), r)));
+          [-1, 1].forEach(s => { const C = V(x, yb, z0 + s * zb), Fp = V(x + side * .025, .012, z0 + s * (zi + .03));
+            const j = sh(new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 18, 14), metal)); j.position.copy(C); j.scale.x = .78; g.add(j);
+            g.add(ov(tube(Fp, C, r * .8, r * 1.08)));
+            const cap = sh(new THREE.Mesh(new THREE.SphereGeometry(r * .8, 14, 10), metal)); cap.position.copy(Fp); cap.scale.set(.78, .6, 1); g.add(cap);
+            g.add(ov(tube(C, V(x, yt - .004, z0 + s * zb), r * 1.05, r * .95)));
+            g.add(box(.05, .006, .075, metal, x, yt - .003, z0 + s * (zb + .03)));                                  /* bracket under the top */
+            g.add(bar(V(x, yt - .05, z0 + s * (zb + .012)), V(x, yt - .006, z0 + s * (zb + .055)), .008, .03)); });   /* its gusset */
           break;
         }
         case 'wood':
@@ -308,10 +316,16 @@ export const desk = {
       }
       if (type === 'vtrap') { [-1, 1].forEach(sg => { G.frame.add(box(len - .03, .03, .04, metal, cx, yt - .015, z0 + sg * (zi - .1))); [x0, x1].forEach(xe => G.frame.add(box(.07, .008, .09, metal, xe + (xe < cx ? .05 : -.05), yt - .034, z0 + sg * (zi - .1)))); }); return; }   /* two tie beams with joining plates */
       if (type === 'trapez') { const sp = Math.min(.12, zi * .35); [-1, 1].forEach(sg => { G.frame.add(box(len - .03, .03, .04, metal, cx, yt - .015, z0 + sg * (zi - sp - .06))); [x0, x1].forEach(xe => G.frame.add(box(.07, .008, .09, metal, xe + (xe < cx ? .05 : -.05), yt - .034, z0 + sg * (zi - sp - .06)))); }); return; }   /* Lotus: two adjustable tie beams with joining plates */
+      if (type === 'aframe') {   /* Barcelona: two rounded tie beams resting on the cross bars, each ending in a rounded cap */
+        const zb = Math.max(.16, zi - .13), zt = zb - .075, bh = .07, bw = .085;
+        [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(rr(bw, bh, .016), { depth: len - .04, bevelEnabled: false, curveSegments: 6 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(x0 < x1 ? x0 + .02 : x1 + .02, yt - bh / 2 - .002, z0 + sg * zt); G.frame.add(m);
+          [x0, x1].forEach(xe => { const c = sh(new THREE.Mesh(new THREE.ExtrudeGeometry((() => { const w = bw + .01, h = .118, rb = .036, rt = .008, p = new THREE.Shape(); p.moveTo(-w / 2 + rt, h / 2); p.lineTo(w / 2 - rt, h / 2); p.quadraticCurveTo(w / 2, h / 2, w / 2, h / 2 - rt); p.lineTo(w / 2, -h / 2 + rb); p.quadraticCurveTo(w / 2, -h / 2, w / 2 - rb, -h / 2); p.lineTo(-w / 2 + rb, -h / 2); p.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h / 2 + rb); p.lineTo(-w / 2, h / 2 - rt); p.quadraticCurveTo(-w / 2, h / 2, -w / 2 + rt, h / 2); return p; })(), { depth: .095, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 2, curveSegments: 10 }), metal)); c.rotation.y = Math.PI / 2; c.position.set(xe - .0475, yt - .059 - .001, z0 + sg * zt); G.frame.add(c); }); });
+        return;
+      }
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
       if (type === 'spider') { G.frame.add(box(len, .06, .05, dark, cx, yt - .12 - .03, z0)); return; }   /* one beam, 12 cm under the top */
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
-      if (type === 'aframe' || type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
+      if (type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
     }
 
