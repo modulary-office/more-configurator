@@ -35,6 +35,7 @@ function tops(S) {
 export const desk = {
   ui(product, cat, S) {
     const M = product.model || {}, F = () => (M.frames || {})[S.frame] || {};
+    const nk = () => S.frame === 'spider' && !!S.nickel, mod = () => F().type === 'tripod' && S.modesty !== false && (S.layout === 'single' || S.layout === 'row');
     const DEC = (cat.decors && cat.decors.items) || [], COL = ((cat['frame-colors'] || cat.ral) || {}).items || [];
     const hasTop = () => S.top && S.top !== 'none';
     const hasRet = () => S.layout === 'single' && (S.ret === 'right' || S.ret === 'left');
@@ -60,12 +61,13 @@ export const desk = {
         summary: `${total()}×${S.d}×75 · ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`
       }),
       sectionValue: k => {
+        if (k === 'color' && nk()) return `<i style="background:#c4c2ba"></i>ניקל טבעי`;
         if (k === 'frame') return F().he;
         if (k === 'ret') return hasRet() ? `${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}` : (S.layout === 'single' ? 'ללא' : 'רק בשולחן יחיד');
         if (k === 'size') return `${total()}×${S.d}`;
         if (k === 'top') { if (!hasTop()) return 'ללא פלטה'; const t = byId(DEC, S.decor); return `<i style="background-image:url(${thumbTop(t)})"></i>${t.he}`; }
         if (k === 'color') { const c = byId(COL, S.fcolor); return `<i style="background:${c.hex}"></i>${c.he}`; }
-        if (k === 'extra') return [S.holes && 'פתחי כבלים', S.tray && 'תעלת חשמל'].filter(Boolean).join(' · ') || 'ללא';
+        if (k === 'extra') return [S.holes && 'פתחי כבלים', S.tray && 'תעלת חשמל', mod() && 'סינר צניעות'].filter(Boolean).join(' · ') || 'ללא';
       },
       toast: k => {
         if (k === 'decor') { const t = byId(DEC, S.decor); return [`פלטה: ${t.he}`, `background-image:url(${thumbTop(t)})`]; }
@@ -81,12 +83,12 @@ export const desk = {
         if (c && c.type === 'toggle') return [`${S[k] ? 'נוסף' : 'הוסר'}: ${c.title}`];
         return [c ? `${c.label}: ${label(product, k, S[k])}` : ''];
       },
-      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? 'CNC' : '', S.tray ? 'TR' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', S.rhandle === 'touch' ? 'TCH' : 'HH'].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
+      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? 'CNC' : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', S.rhandle === 'touch' ? 'TCH' : 'HH'].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
       summary: () => {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor);
         return [`שלד ${F().he}, ${label(product, 'layout', S.layout)}`, `מידות ${total()}×${S.d}×75 ס״מ, ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`,
-          hasTop() ? `פלטה: ${label(product, 'top', S.top)}, ${t.he}` : 'שלד בלבד, ללא פלטה', `צבע שלד: RAL ${c.id} ${c.he}`,
-          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? 'פתחי כבלים CNC' : '', S.tray ? 'תעלת חשמל' : '', hasRet() ? retDesc() : ''];
+          hasTop() ? `פלטה: ${label(product, 'top', S.top)}, ${t.he}` : 'שלד בלבד, ללא פלטה', nk() ? 'גוון שלד: ניקל טבעי' : `צבע שלד: RAL ${c.id} ${c.he}`,
+          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? 'פתחי כבלים CNC' : '', S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : ''];
       }
     };
   },
@@ -95,6 +97,7 @@ export const desk = {
     const M = product.model || {};
     const DEC = (cat.decors && cat.decors.items) || [], COL = ((cat['frame-colors'] || cat.ral) || {}).items || [];
     const F = () => (M.frames || {})[S.frame] || { type: 'posts' };
+    const nk = () => S.frame === 'spider' && !!S.nickel, mod = () => F().type === 'tripod' && S.modesty !== false && (S.layout === 'single' || S.layout === 'row');
     const TOPS = M.tops || {};
 
     const decMats = {};
@@ -109,6 +112,12 @@ export const desk = {
     const applyColor = instant => { const c = byId(COL, S.fcolor); if (instant) metal.color.set(c.hex); else tweenColor(metal, c.hex); metal.metalness = c.metal ? .8 : .35; metal.roughness = c.metal ? .3 : .4; };
     applyColor(true);
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: .6 });
+    /* natural nickel: a finish offered on the Spider frame only */
+    const nickel = new THREE.MeshStandardMaterial({ color: 0xc4c2ba, roughness: .26, metalness: .92, envMapIntensity: 1.1 });
+    /* perforated aluminium sheet (modesty panel) */
+    const perfTex = (() => { const n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.fillStyle = '#000'; x.beginPath(); x.arc(n / 2, n / 2, n * .17, 0, 7); x.fill();
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+    const alu = new THREE.MeshStandardMaterial({ color: 0xc9cbcd, roughness: .38, metalness: .8 });
     /* solid wood legs: worked and sanded block, clear lacquer */
     const woodTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = 64; c.height = n; const x = c.getContext('2d'); x.fillStyle = '#d8a56a'; x.fillRect(0, 0, 64, n); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < 90; i++) { const px = rnd() * 64, w = .5 + rnd() * 1.6, v = rnd() < .5 ? '120,74,30' : '236,196,140'; x.fillStyle = `rgba(${v},${.06 + rnd() * .12})`; x.fillRect(px, 0, w, n); }
@@ -184,14 +193,14 @@ export const desk = {
           /* Spider: cast aluminium. Under the top runs a beam, 12 cm down; at each end two cast nodes, and from every node a leg
              runs out and down on the diagonal (breaking to near-upright just above its round foot) while a short arm climbs to a
              round rosette that carries the top. */
-          const drop = .12, yb = yt - drop, zn = Math.min(.19, zi * .5);
+          const sm = nk() ? nickel : metal, drop = .12, yb = yt - drop, zn = Math.min(.19, zi * .5);
           [-1, 1].forEach(s => {
             const N = V(x, yb - .03, z0 + s * zn), Fp = V(x + side * .17, .014, z0 + s * (zi + .03)), K = V(Fp.x - side * .018, .13, Fp.z - s * .014), R = V(x + side * .075, yt - .008, z0 + s * (zn + .13));
-            g.add(tube(K, N, .014, .023)); g.add(tube(Fp, K, .012, .014));
-            const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.014, 14, 10), metal)); kn.position.copy(K); g.add(kn);
-            g.add(tube(R, N, .012, .02));
-            const nd = sh(new THREE.Mesh(new THREE.SphereGeometry(.027, 16, 12), metal)); nd.position.copy(N); nd.scale.set(1, 1.15, 1); g.add(nd);
-            const ro = sh(new THREE.Mesh(new THREE.CylinderGeometry(.036, .03, .008, 24), metal)); ro.position.set(R.x, yt - .004, R.z); g.add(ro);
+            g.add(tube(K, N, .014, .023, sm)); g.add(tube(Fp, K, .012, .014, sm));
+            const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.014, 14, 10), sm)); kn.position.copy(K); g.add(kn);
+            g.add(tube(R, N, .012, .02, sm));
+            const nd = sh(new THREE.Mesh(new THREE.SphereGeometry(.027, 16, 12), sm)); nd.position.copy(N); nd.scale.set(1, 1.15, 1); g.add(nd);
+            const ro = sh(new THREE.Mesh(new THREE.CylinderGeometry(.036, .03, .008, 24), sm)); ro.position.set(R.x, yt - .004, R.z); g.add(ro);
             const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .034, .008, 24), dark)); ft.position.set(Fp.x, .004, Fp.z); g.add(ft);
           });
           g.add(box(.05, .055, 2 * zn, dark, x, yb - .03, z0));
@@ -239,10 +248,18 @@ export const desk = {
           g.add(box(.045, .008, 2 * (zi + leanZ) - .03, metal, x - side * .02, .004, z0));                 /* strip on the floor */
           break;
         }
-        case 'tripod':
-          [-1, 1].forEach(s => g.add(tube(V(x + side * .02, yt - .03, z0 + s * .12), V(x + side * .18, 0, z0 + s * (zi + .02)), .016)));
-          g.add(tube(V(x, yt - .03, z0 - zi), V(x, yt - .03, z0 + zi), .018));
+        case 'tripod': {
+          /* FLY: a cast wing-shaped plate under each end of the top; from its two tips a round tapered leg runs out to the corner on a black cone foot */
+          const a = Math.min(zi - .03, .3), th = .022, bul = .075;
+          const shp = new THREE.Shape(); shp.moveTo(-.012, -a - .03); shp.lineTo(.02, -a - .03); shp.quadraticCurveTo(bul * 1.9, 0, .02, a + .03); shp.lineTo(-.012, a + .03); shp.quadraticCurveTo(-.03, 0, -.012, -a - .03);
+          const pg = new THREE.ExtrudeGeometry(shp, { depth: th, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 2, curveSegments: 16 }); pg.rotateX(Math.PI / 2);
+          const plate = sh(new THREE.Mesh(pg, metal)); plate.scale.x = side || 1; plate.position.set(x, yt - .004, z0); g.add(plate);
+          [-1, 1].forEach(s => { const T = V(x + side * .012, yt - th - .004, z0 + s * a), Fp = V(x + side * .15, .03, z0 + s * (zi + .03));
+            g.add(tube(Fp, T, .013, .022));
+            const cone = tube(V(Fp.x + (Fp.x - T.x) * .045, 0.006, Fp.z + (Fp.z - T.z) * .045), Fp, .008, .0135, dark); g.add(cone);
+            const ft = sh(new THREE.Mesh(new THREE.CylinderGeometry(.024, .028, .006, 20), dark)); ft.position.set(Fp.x + (Fp.x - T.x) * .045, .003, Fp.z + (Fp.z - T.z) * .045); g.add(ft); });
           break;
+        }
         case 'angled':
           [-1, 1].forEach(s => { g.add(bar(V(x + side * .12, 0, z0 + s * zi), V(x, yt, z0 + s * zi), .04, .04)); g.add(bar(V(x + side * .06, yt * .5, z0 + s * zi), V(x - side * .05, yt - .02, z0 + s * zi), .025, .025)); });
           g.add(box(.04, .04, 2 * zi, metal, x, yt - .02, z0));
@@ -267,7 +284,17 @@ export const desk = {
     function beams(type, x0, x1, Ds, yt, z0 = 0) {
       const zi = Ds / 2 - .05, len = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
       if (type === 'electric') { G.frame.add(box(len, .05, .05, metal, cx, yt - .06, z0 - .05)); return; }
-      if (type === 'tripod') { G.frame.add(tube(V(x0, yt - .03, z0), V(x1, yt - .03, z0), .02)); return; }
+      if (type === 'tripod') {   /* FLY: two beams side by side between the end plates */
+        [-1, 1].forEach(sg => G.frame.add(box(len, .022, .034, metal, cx, yt - .017, z0 + sg * .085)));
+        if (mod()) {   /* perforated aluminium modesty panel, hung under the far edge of the top on two brackets */
+          const pw = len - .16, ph = .3, zp = z0 - Ds / 2 + .1, t2 = perfTex.clone(); t2.needsUpdate = true; t2.repeat.set(Math.round(pw / .028), Math.round(ph / .028));
+          const pm = new THREE.MeshStandardMaterial({ color: 0xc9cbcd, roughness: .38, metalness: .8, alphaMap: t2, alphaTest: .5, side: THREE.DoubleSide });
+          const pn = sh(new THREE.Mesh(new THREE.PlaneGeometry(pw, ph - .05), pm)); pn.position.set(cx, yt - .06 - ph / 2, zp); G.frame.add(pn);
+          [1, -1].forEach(e => G.frame.add(box(pw, .025, .006, alu, cx, yt - .06 - ph / 2 + e * (ph / 2 - .0125), zp)));   /* solid top and bottom folds */
+          [-1, 1].forEach(e => G.frame.add(box(.03, .065, .006, alu, cx + e * (pw / 2 - .12), yt - .0325, zp)));          /* brackets */
+        }
+        return;
+      }
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
       if (type === 'spider') { G.frame.add(box(len, .06, .05, dark, cx, yt - .12 - .03, z0)); return; }   /* one beam, 12 cm under the top */
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */

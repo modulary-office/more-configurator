@@ -60,7 +60,7 @@
         "type": "zigzag"
       },
       "play": {
-        "he": "פלאי",
+        "he": "FLY",
         "type": "tripod"
       },
       "barcelona": {
@@ -125,7 +125,9 @@
     "motor": "single",
     "holes": false,
     "tray": false,
-    "chairs": false
+    "chairs": false,
+    "modesty": true,
+    "nickel": false
   },
   "sections": [
     {
@@ -192,7 +194,7 @@
             },
             {
               "v": "play",
-              "label": "פלאי"
+              "label": "FLY"
             },
             {
               "v": "barcelona",
@@ -1107,6 +1109,15 @@
           "catalog": "frame-colors",
           "style": "ral",
           "out": "RAL {id} · {he}"
+        },
+        {
+          "type": "toggle",
+          "key": "nickel",
+          "title": "גוון ניקל טבעי",
+          "sub": "גימור ניקל לרגלי הספיידר, במקום צבע RAL",
+          "showWhen": {
+            "frame": "spider"
+          }
         }
       ]
     },
@@ -1135,6 +1146,19 @@
           "key": "tray",
           "title": "תעלת תקשורת",
           "sub": "תעלה לכבלים מתחת לפלטה"
+        },
+        {
+          "type": "toggle",
+          "key": "modesty",
+          "title": "סינר צניעות אלומיניום מחורר",
+          "sub": "פאנל מחורר מתחת לפלטה, בצד הרחוק מהיושב",
+          "showWhen": {
+            "frame": "play",
+            "layout": [
+              "single",
+              "row"
+            ]
+          }
         }
       ]
     }
