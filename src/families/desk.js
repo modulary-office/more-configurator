@@ -109,6 +109,16 @@ export const desk = {
     const applyColor = instant => { const c = byId(COL, S.fcolor); if (instant) metal.color.set(c.hex); else tweenColor(metal, c.hex); metal.metalness = c.metal ? .8 : .35; metal.roughness = c.metal ? .3 : .4; };
     applyColor(true);
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: .6 });
+    /* solid wood legs: worked and sanded block, clear lacquer */
+    const woodTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = 64; c.height = n; const x = c.getContext('2d'); x.fillStyle = '#d8a56a'; x.fillRect(0, 0, 64, n); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 90; i++) { const px = rnd() * 64, w = .5 + rnd() * 1.6, v = rnd() < .5 ? '120,74,30' : '236,196,140'; x.fillStyle = `rgba(${v},${.06 + rnd() * .12})`; x.fillRect(px, 0, w, n); }
+      for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(110,66,28,${.1 + rnd() * .12})`; x.fillRect(rnd() * 64, rnd() * n, .8, 3 + rnd() * 7); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
+    const wood = new THREE.MeshPhysicalMaterial({ map: woodTex, roughness: .42, clearcoat: .55, clearcoatRoughness: .25, envMapIntensity: .7 });
+    /* a straight-sided block from a to b whose section shrinks from (w0 × d0) at a to (w1 × d1) at b */
+    const taperBar = (a, b, w0, d0, w1, d1, mat) => { const dv = new THREE.Vector3().subVectors(b, a), len = dv.length(), g = new THREE.BoxGeometry(1, len, 1, 1, 1, 1), p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) { const top = p.getY(i) > 0; p.setX(i, p.getX(i) * (top ? w1 : w0)); p.setZ(i, p.getZ(i) * (top ? d1 : d0)); }
+      g.computeVertexNormals(); const m = sh(new THREE.Mesh(g, mat)); m.position.copy(a).add(b).multiplyScalar(.5); m.quaternion.setFromUnitVectors(UP, dv.normalize()); return m; };
     const chrome = new THREE.MeshStandardMaterial({ color: 0xc9cccf, roughness: .2, metalness: .95 });
     const RET_H = .65, RET_D = .40;   /* return (שלוחה): 65 cm high, 40 cm deep */
     const retOn = () => S.layout === 'single' && (S.ret === 'right' || S.ret === 'left');
@@ -159,6 +169,17 @@ export const desk = {
           g.add(box(.035, .03, 2 * zi, metal, x, yt - .015, z0)); void top;
           break;
         }
+        case 'wood':
+          /* four solid wood legs running out towards the corners, each seated in a painted steel socket; a steel profile ties the sockets under the top */
+          [-1, 1].forEach(s => {
+            const T = V(x, yt - .055, z0 + s * (zi - .04)), Fp = V(x + side * .13, .006, z0 + s * (zi + .05)), sk = new THREE.Vector3().subVectors(Fp, T).normalize();
+            g.add(taperBar(T, T.clone().addScaledVector(sk, .1), .074, .05, .066, .046, wood));                               /* shoulder under the socket */
+            g.add(taperBar(T.clone().addScaledVector(sk, .1), Fp, .066, .046, .038, .032, wood));                             /* the long taper */
+            g.add(box(.085, .055, .06, metal, x, yt - .0275, z0 + s * (zi - .04)));                                           /* socket */
+            g.add(box(.03, .006, .03, dark, Fp.x, .003, Fp.z));
+          });
+          g.add(box(.025, .05, 2 * (zi - .04) - .06, metal, x, yt - .025, z0));
+          break;
         case 'kink':
           /* Latte: a tapered leg that runs out on the diagonal and then breaks, near the floor, into an almost upright last stretch on a round foot */
           [-1, 1].forEach(s => {
@@ -230,6 +251,7 @@ export const desk = {
       const zi = Ds / 2 - .05, len = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
       if (type === 'electric') { G.frame.add(box(len, .05, .05, metal, cx, yt - .06, z0 - .05)); return; }
       if (type === 'tripod') { G.frame.add(tube(V(x0, yt - .03, z0), V(x1, yt - .03, z0), .02)); return; }
+      if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .085, .05, .025, metal, cx, yt - .025, z0 + sg * (zi - .04)))); return; }   /* steel tie profile between the sockets */
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len, .05, .025, metal, cx, yt - .014 - .025, z0 + sg * .12))); return; }   /* Venice: two beams close together down the middle, bolted under the end plates */
       if (type === 'aframe' || type === 'bow' || type === 'splay' || type === 'kink') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
@@ -309,7 +331,7 @@ export const desk = {
       const lay = S.layout || 'single';
       const total = lay === 'row' ? L * n : L;
       /* leg stations */
-      const inset = ['splay', 'kink', 'bow', 'tripod', 'angled'].includes(type) ? .14 : .06;
+      const inset = ['splay', 'kink', 'wood', 'bow', 'tripod', 'angled'].includes(type) ? .14 : .06;
       let xs;
       if (lay === 'row') xs = Array.from({ length: n + 1 }, (_, i) => -total / 2 + i * L).map((x, i, a) => i === 0 ? x + inset : i === a.length - 1 ? x - inset : x);
       else if (lay === 'bench') xs = [-total / 2 + inset, 0, total / 2 - inset];
