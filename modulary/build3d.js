@@ -1,7 +1,7 @@
 /* MODULARY / MORE – "בונים בתלת־ממד": one page, every configurator product.
    Loads the shared MORE configurator engine (pinned commit) and swaps products with ?p=<id>.
    #mb3d data attributes: data-quote (contact URL), data-brand (title suffix), data-prices="on" to show list prices. */
-const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@77afbe85e7488afab7342b1b5b20a9b05a2f2f44/dist/';
+const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@355f99b68b3b542fbb7a2931a697b7f12f174e60/dist/';
 const GROUPS = [
   ['שולחנות', [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['desk-frame', 'שלד לשולחן'], ['meeting-table', 'שולחן ישיבות']]],
   ['עמדות עבודה', [['bench-desk', 'עמדות משותפות'], ['duo-bench', 'Duo Bench עם מחיצות']]],
@@ -15,7 +15,7 @@ const GROUPS = [
 ];
 /* the desks, one card per frame: [frame id, name, top shade and frame colour it opens with]. Shown on category pages that list the group שולחנות;
    a card opens the desk builder locked to that frame (?p=office-desk&desk=<frame>). The full builder page keeps every frame in one product. */
-const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספיידר', 'm7903', '8017'], ['barcelona', 'ברצלונה', 'm8200', '9005'], ['lotus', 'לוטוס', 'm7903', '9005'], ['trapez', 'טרפז', 'm5172', '9005'], ['rose', 'רוז', 'm8200', '9016'], ['bari', 'בארי', 'm7905', '9005'], ['wood', 'עץ', 'm6810', '9005'], ['latte', 'לאטה', 'm8206', '9016'], ['intel', 'אינטל', 'm5172', '9005'], ['x', 'איקס', 'm6810', '8017'], ['verona', 'ורונה', 'm7905', '9005'], ['arco', 'ארקו', 'm8200', '9005'], ['quadro', 'קואדרו', 'm7905', '8017'], ['joy-open', 'ג׳וי פתוח', 'm5172', '9005'], ['joy-closed', 'ג׳וי חלון סגור', 'm8200', '9016'], ['electric', 'חשמלי מתכוונן', 'm8200', '9016'], ['torino', 'טורינו מתקפל', 'm5172', '9005'], ['napoli', 'נאפולי מתקפל', 'm8200', '9016'], ['play', 'FLY', 'm8206', '9016']];
+const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספיידר', 'm7903', '8017'], ['barcelona', 'ברצלונה', 'm8200', '9005'], ['lotus', 'לוטוס', 'm7903', '9005'], ['trapez', 'טרפז', 'm5172', '9005'], ['rose', 'רוז', 'm8200', '9016'], ['bari', 'בארי', 'm7905', '9005'], ['wood', 'עץ', 'm6810', '9005'], ['latte', 'לאטה', 'm8206', '9016'], ['intel', 'אינטל', 'm5172', '9005'], ['x', 'איקס', 'm6810', '8017'], ['verona', 'ורונה', 'm7905', '9005'], ['arco', 'ארקו', 'm8200', '9005'], ['quadro', 'קואדרו', 'm7905', '8017'], ['joy-open', 'ג׳וי פתוח', 'm5172', '9005'], ['joy-closed', 'ג׳וי חלון סגור', 'm8200', '9016'], ['electric', 'חשמלי מתכוונן', 'm8200', '9016'], ['torino', 'טורינו מתקפל', 'm5172', '9005'], ['napoli', 'נאפולי מתקפל', 'm8200', '9016'], ['sydney', 'סידני מתקפל', 'm7903', '9016'], ['play', 'FLY', 'm8206', '9016']];
 const host = document.getElementById('mb3d');
 if (host) {
   /* on a category page only the groups that belong there are offered: data-groups="name,name", data-default="product id",
