@@ -391,7 +391,7 @@ export const desk = {
             const wh = sh(new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .022, 24), castorMat)); wh.rotation.z = Math.PI / 2; wh.position.set(x, .034, z0 + s * zf); g.add(wh);
             const cap = sh(new THREE.Mesh(new THREE.CylinderGeometry(.016, .016, .026, 16), ft)); cap.rotation.z = Math.PI / 2; cap.position.set(x, .034, z0 + s * zf); g.add(cap);
           });
-          g.add(box(.055, .022, Ds - .16, lite, x, yt - .011, z0));                                    /* flip-top arm under the top */
+          G.top.add(box(.055, .022, Ds - .16, lite, x, yt - .011, z0));                                 /* flip-top arm under the top: it tips up with it */
           g.add(box(.07, .03, .09, lite, x, yt - .04, z0));                                            /* hinge block on the column */
           if (!sp && !bar) { const lv = sh(new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .03, 20), foldRed)); lv.position.set(x, yt - .07, z0 - .045); g.add(lv);
             g.add(box(.012, .05, .012, foldRed, x + side * .028, yt - .1, z0 - .045)); }               /* release lever */
@@ -563,6 +563,10 @@ export const desk = {
 
     let lift = 0, liftT = null;   /* electric desk: how far the top is raised above sitting height, and its running animation */
     const STAND = .43;
+    /* folding tables: the top tips up about its long axis, at the height of the columns (0 open … 1 folded). Shown as a demonstration, like the electric lift. */
+    let fold = 0, foldT = null, exY = 0, topZ = 0;
+    const foldGoal = () => (F().type === 'fold' && S.fold === 'folded' ? 1 : 0);
+    const applyFold = () => { const a = -fold * Math.PI / 2 * .96, yp = .73; G.top.rotation.x = a; G.top.position.y = exY + yp * (1 - Math.cos(a)); G.top.position.z = topZ - yp * Math.sin(a); };
     function build() {
       castMats.forEach(m => m.dispose()); castMats = []; retPt = null; holePt = null;
       clear(G.top); clear(G.frame); clear(G.dims);
@@ -647,7 +651,7 @@ export const desk = {
       }
       const zMax = ret ? Math.max(D / 2, rz1) : D / 2;
       ao.scale.set(total + .5, zMax + D / 2 + .5, 1); ao.position.z = 0;
-      const zs = (zMax - D / 2) / 2; ext = { x: total, z: zMax + D / 2 }; [G.top, G.frame, G.dims].forEach(g => g.position.z = -zs);
+      const zs = (zMax - D / 2) / 2; ext = { x: total, z: zMax + D / 2 }; [G.top, G.frame, G.dims].forEach(g => g.position.z = -zs); topZ = -zs; if (F().type !== 'fold') fold = 0; applyFold();
       hotPts = { frame: V(xs[xs.length - 1], .35, D / 2 - .05), top: V(-total * .25, .76, D * .15) };
       anch = { frame: V(ret && rs > 0 ? xs[0] : xs[xs.length - 1], .32, D / 2 - .06), top: V((ret ? -rs : -1) * total * .12, .755, D * .1), ret: retPt, extra: holePt || (type === 'electric' ? V(0, yt - .1, 0) : null) };
       /* chairs, for scale only: one per desk, on the user's side */
@@ -680,6 +684,8 @@ export const desk = {
 
     function update(k) {
       if (k === 'fcolor') { applyColor(false); if (castMats.length) { applyColor(true); build(); } return; }
+      if (k === 'fold') { foldT = { a: fold, b: foldGoal(), t: 0 }; return; }
+      if (k === 'frame') { fold = foldGoal(); foldT = null; }
       if (k === 'pos') { liftT = { a: lift, b: S.pos === 'stand' && F().type === 'electric' ? STAND : 0, t: 0 }; return; }
       if (k === 'frame') { lift = S.pos === 'stand' && F().type === 'electric' ? STAND : 0; liftT = null; }
       if (k === 'rfaceOn' && S.rfaceOn && (!S.rface || S.rface === S.rbody)) S.rface = S.rbody === 'm5172' ? 'm8200' : 'm5172';
@@ -688,6 +694,7 @@ export const desk = {
       build();
     }
     function tick(dt, ease) {
+      if (foldT) { foldT.t = Math.min(1, foldT.t + dt / 1.4); fold = foldT.a + (foldT.b - foldT.a) * ease(foldT.t); const end = foldT.t >= 1; if (end) foldT = null; applyFold(); if (!dimT && !liftT) return end ? 'settled' : undefined; }
       if (liftT) { liftT.t = Math.min(1, liftT.t + dt / 1.6); lift = liftT.a + (liftT.b - liftT.a) * ease(liftT.t); const end = liftT.t >= 1; if (end) liftT = null; if (!dimT) { build(); return end ? 'settled' : undefined; } }
       if (!dimT) return;
       dimT.t = Math.min(1, dimT.t + dt / .6); const e = ease(dimT.t);
@@ -695,7 +702,7 @@ export const desk = {
       if (dimT.t >= .5) dims.n = dimT.b.n;
       build(); if (dimT.t >= 1) { dimT = null; return 'settled'; }
     }
-    function explode(ex) { G.top.position.y = .28 * ex; chairsG.visible = ex < .05; }
+    function explode(ex) { exY = .28 * ex; applyFold(); chairsG.visible = ex < .05; }
     const totalLen = () => (S.layout === 'row' ? dims.L * dims.n : dims.L);
     return {
       build, update, tick, explode, dimsGroup: G.dims,

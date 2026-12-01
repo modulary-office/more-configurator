@@ -163,7 +163,8 @@
     "pos": "sit",
     "pbox": false,
     "rtype": "att",
-    "rarr": "dd"
+    "rarr": "dd",
+    "fold": "open"
   },
   "sections": [
     {
@@ -322,6 +323,28 @@
             {
               "v": "stand",
               "label": "עמידה"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "fold",
+          "label": "הדגמת קיפול",
+          "showWhen": {
+            "frame": [
+              "torino",
+              "napoli",
+              "sydney"
+            ]
+          },
+          "options": [
+            {
+              "v": "open",
+              "label": "פתוח"
+            },
+            {
+              "v": "folded",
+              "label": "מקופל"
             }
           ]
         }
