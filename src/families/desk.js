@@ -1,6 +1,6 @@
 import { easeBox } from '../engine/geo.js';
 /* Family: desk – office desks and desk frames on metal legs.
-   Frame styles (model.frames[id].type): loop · trapez · posts · aframe · splay · bow · zigzag · tripod · angled · xleg · electric
+   Frame styles (model.frames[id].type): fold · loop · trapez · posts · aframe · splay · bow · zigzag · tripod · angled · xleg · electric
    Layouts: single · row (desks side by side sharing legs, "riders") · pair (two facing desks) · bench (long double-sided table)
    State keys: frame · layout · n · w · d (cm) · top (top type or "none") · decor · fcolor (RAL id) · holes · tray · motor */
 import { genTop, topTexture, slabTexture, thumbTop } from '../engine/textures.js';
@@ -39,11 +39,12 @@ export const desk = {
     const DEC = (cat.decors && cat.decors.items) || [], COL = ((cat['frame-colors'] || cat.ral) || {}).items || [];
     const hasTop = () => S.top && S.top !== 'none';
     const hasRet = () => S.layout === 'single' && (S.ret === 'right' || S.ret === 'left');
+    const isAtt = () => F().type !== 'electric' && (S.rtype ? S.rtype === 'att' : M.ret === 'attached');   /* as in create(): harnessed or riding, an electric desk only rides */
     const ARR = { dd: 'דלתות + מגירות', ddd: 'מגירות + דלתות + מגירות', dod: 'דלתות + תא פתוח + מגירות', od: 'תאים פתוחים + מגירות', dr: 'מגירות בלבד' };
     const retDesc = () => {
       const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null;
-      return [M.ret === 'attached' ? `שלוחה רתומה ${S.rw}×45 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, מתחברת בשני פלחים` : `שלוחה ${S.rw}×40×${F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, השלד רוכב עליה`,
-        M.ret === 'attached' ? `מתחת: ${S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות'} 40×45` : `סידור: ${ARR[S.rarr] || ARR.dd}`,
+      return [isAtt() ? `שלוחה רתומה ${S.rw}×45 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, מתחברת בשני פלחים` : `שלוחה ${S.rw}×40×${F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, השלד רוכב עליה`,
+        isAtt() ? `מתחת: ${S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות'} 40×45` : `סידור: ${ARR[S.rarr] || ARR.dd}`,
         `גוף: ${b.he}${f ? `, חזיתות: ${f.he}` : ''}`, `חזיתות ${S.rinset === 'inset' ? 'שקועות' : 'על הגוף'}, ${(S.rhandle === 'wide' ? `ידיות רוכבות ${+S.rhlen || 10} ס״מ, ${({ white: 'לבן', black: 'שחור', silver: 'כסוף', gold: 'זהב' })[S.rhcolor] || 'שחור'}` : ({ touch: 'פתיחה בלחיצה', own: 'ללא ידיות – קידוח לפי מידת הידיות של הלקוח' }[S.rhandle] || 'ידיות ח בצבע השלד'))}`].join(' · ');
     };
     const retTxt = () => hasRet() ? ` + שלוחה ${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}` : '';
@@ -54,7 +55,7 @@ export const desk = {
         const t = tops(S);
         return { w: S.w, d: S.d, seats: seats(), riders: S.layout === 'row' ? (S.n || 2) - 1 : 0, units: S.layout === 'row' ? (S.n || 2) : 1,
           tops: hasTop() ? t.n : 0, perBoard: perBoard(t.L, t.D), holes: hasTop() && S.holes ? t.n : 0, pbox: hasTop() && S.holes && S.pbox ? t.n : 0, lengthM: total() / 100,
-          retTop: hasRet() && (M.ret === 'attached') ? 1 : 0, retPB: perBoard(S.rw || 90, 45) };
+          retTop: hasRet() && isAtt() ? 1 : 0, retPB: perBoard(S.rw || 90, 45) };
       },
       outputs: () => ({
         dimtag: `${total()} × ${S.d} × 75 ס״מ<small>${F().he || ''} · ${label(product, 'layout', S.layout)}${retTxt()}</small>`,
@@ -78,12 +79,12 @@ export const desk = {
         if (k === 'rface') { const t = byId(DEC, S.rface); return [`חזיתות השלוחה: ${t.he}`, `background-image:url(${thumbTop(t)})`]; }
         if (k === 'rarr') return [`סידור השלוחה: ${ARR[S.rarr]}`];
         if (k === 'rped') return [S.rped === 'drd' ? 'נוספה יחידת דלת ליד המגירות' : 'יחידת מגירות בלבד'];
-        if (k === 'ret' || k === 'rw') return [hasRet() ? `שלוחה ${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}${M.ret === 'attached' ? ', רתומה לשולחן' : ', השלד רוכב עליה'}` : 'ללא שלוחה'];
+        if (k === 'ret' || k === 'rw') return [hasRet() ? `שלוחה ${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}${isAtt() ? ', רתומה לשולחן' : ', השלד רוכב עליה'}` : 'ללא שלוחה'];
         const c = allControls(product).find(c => c.key === k);
         if (c && c.type === 'toggle') return [`${S[k] ? 'נוסף' : 'הוסר'}: ${c.title}`];
         return [c ? `${c.label}: ${label(product, k, S[k])}` : ''];
       },
-      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', (S.rhandle === 'wide' ? 'HR' + (+S.rhlen || 10) + ({ white: 'W', silver: 'S', gold: 'G' }[S.rhcolor] || 'B') : ({ touch: 'TCH', own: 'HOWN' }[S.rhandle] || 'HH'))].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
+      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(isAtt() ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', (S.rhandle === 'wide' ? 'HR' + (+S.rhlen || 10) + ({ white: 'W', silver: 'S', gold: 'G' }[S.rhcolor] || 'B') : ({ touch: 'TCH', own: 'HOWN' }[S.rhandle] || 'HH'))].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
       /* the product as the parts it is ordered in – frame, top, return, extras – for the spec sheet's arrows and for ordering each part on its own */
       parts: () => {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor), tp = tops(S), out = [], fin = k => { const v = S[k + 'Fin']; if (!v) return null; const l = label(product, k + 'Fin', v); return l && l !== v ? ['גימור', l] : null; };
@@ -92,7 +93,7 @@ export const desk = {
             S.frame === 'electric' && S.motor ? ['הנעה', label(product, 'motor', S.motor)] : null].filter(Boolean), code: [String(S.frame).toUpperCase(), nk() ? 'NICKEL' : 'RAL' + S.fcolor].join(' · ') });
         if (hasTop()) out.push({ k: 'top', title: 'פלטה', head: `${t.he} · ${label(product, 'top', S.top)}`, chip: { hex: t.base, img: t.thumb },
           rows: [['סוג', label(product, 'top', S.top)], ['גוון', t.he], fin('decor'), ['מידת פלטה', `${Math.round(tp.L)}×${Math.round(tp.D)} ס״מ`], ['כמות פלטות', String(tp.n)]].filter(Boolean), code: String(t.code || t.id) });
-        if (hasRet()) { const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null, att = M.ret === 'attached', rh = F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65;
+        if (hasRet()) { const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null, att = isAtt(), rh = F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65;
           out.push({ k: 'ret', title: 'שלוחה', head: `${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}`, chip: { hex: b.base, img: b.thumb }, chip2: f ? { hex: f.base, img: f.thumb } : null,
             rows: [['מידות', att ? `${S.rw}×45 ס״מ` : `${S.rw}×40×${rh} ס״מ`], ['צד', S.ret === 'right' ? 'מימין ליושב' : 'משמאל ליושב'], ['חיבור', att ? 'רתומה לשולחן' : 'השלד רוכב עליה'],
               ['סידור', att ? (S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות') : (ARR[S.rarr] || ARR.dd)], ['גוף', b.he], ['חזיתות', f ? f.he : 'בגוון הגוף'],
@@ -116,6 +117,9 @@ export const desk = {
     const M = product.model || {};
     const DEC = (cat.decors && cat.decors.items) || [], COL = ((cat['frame-colors'] || cat.ral) || {}).items || [];
     const F = () => (M.frames || {})[S.frame] || { type: 'posts' };
+    /* the return is either harnessed to the desk (רתומה: a casket top on a pedestal, joined with two brackets) or a cabinet the frame rides on (רוכבת).
+       The customer chooses (S.rtype); an electric desk moves, so it can only ride – its column comes up through the cabinet. */
+    const isAtt = () => F().type !== 'electric' && (S.rtype ? S.rtype === 'att' : M.ret === 'attached');
     const nk = () => S.frame === 'spider' && !!S.nickel, mod = () => F().type === 'tripod' && S.modesty !== false && (S.layout === 'single' || S.layout === 'row');
     const TOPS = M.tops || {};
 
@@ -148,6 +152,7 @@ export const desk = {
       ['\u2227', '\u2228', '1', '2', '3', '4', 'M'].forEach((ch, i) => { const cx = 60 + i * 108; x.strokeStyle = '#3a3a3d'; x.lineWidth = 4; x.strokeRect(cx - 48, 34, 96, 148); x.fillStyle = '#fbf7ea'; x.fillText(ch, cx, 110); });
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: .85, roughness: .4 }); })();
     const alu = new THREE.MeshStandardMaterial({ color: 0xc9cbcd, roughness: .38, metalness: .8 });
+    const foldLite = new THREE.MeshStandardMaterial({ color: 0xe9e9e6, roughness: .5, metalness: .25 }), foldRed = new THREE.MeshStandardMaterial({ color: 0xb5322a, roughness: .5 }), castorMat = new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: .6 });
     /* solid wood legs: worked and sanded block, clear lacquer */
     const woodTex = (() => { const n = 256, c = document.createElement('canvas'); c.width = 64; c.height = n; const x = c.getContext('2d'); x.fillStyle = '#d8a56a'; x.fillRect(0, 0, 64, n); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < 90; i++) { const px = rnd() * 64, w = .5 + rnd() * 1.6, v = rnd() < .5 ? '120,74,30' : '236,196,140'; x.fillStyle = `rgba(${v},${.06 + rnd() * .12})`; x.fillRect(px, 0, w, n); }
@@ -162,7 +167,7 @@ export const desk = {
     const chrome = new THREE.MeshStandardMaterial({ color: 0xc9cccf, roughness: .2, metalness: .95 });
     const RET_D = .40;
     /* return (שלוחה) height: 65 cm, lowered where the frame's tie beams hang deeper so they pass over it – 60 under Spider, 55 under Barcelona */
-    const retH = () => { const t = (M.frames || {})[S.frame] || {}; return M.ret === 'attached' ? .65 : t.type === 'spider' ? .60 : t.type === 'aframe' ? .55 : .65; };
+    const retH = () => { const t = (M.frames || {})[S.frame] || {}; return isAtt() ? .65 : t.type === 'spider' ? .60 : t.type === 'aframe' ? .55 : .65; };
     const RET_D0 = RET_D;   /* return (שלוחה): 65 cm high, 40 cm deep */
     const retOn = () => S.layout === 'single' && (S.ret === 'right' || S.ret === 'left');
     const retSide = () => S.ret === 'left' ? -1 : 1;
@@ -365,6 +370,29 @@ export const desk = {
           g.add(box(.045, .008, 2 * (zi + leanZ) - .03, metal, x - side * .02, .004, z0));                 /* strip on the floor */
           break;
         }
+        case 'fold': {
+          /* folding tables on castors, with a flip-top arm under each end of the top.
+             Torino: a round column in the frame colour standing in a dark collar on a cast aluminium foot whose two arms splay front and back; light arm and beam, red release lever.
+             Napoli (split): one colour throughout – the column divides low down into two legs that sweep out front and back to the castors. */
+          const zf = Ds / 2 - .05, sp = !!F().split, yc = sp ? .3 : .17, lite = sp ? metal : foldLite, ft = sp ? metal : alu;
+          const col = sh(new THREE.Mesh(new THREE.CylinderGeometry(sp ? .027 : .03, sp ? .03 : .03, yt - .035 - yc, 28), metal)); col.position.set(x, (yt - .035 + yc) / 2, z0); g.add(col);
+          if (!sp) { const cl = sh(new THREE.Mesh(new THREE.CylinderGeometry(.037, .04, .075, 28), dark)); cl.position.set(x, yc + .01, z0); g.add(cl); }
+          else { const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.031, 20, 14), metal)); kn.scale.set(1, 1.5, 1.25); kn.position.set(x, yc - .01, z0); g.add(kn); }
+          [-1, 1].forEach(s => {
+            if (sp) { const P0 = V(x, yc - .005, z0 + s * .012), P1 = V(x, .2, z0 + s * (zf * .42)), P2 = V(x, .088, z0 + s * (zf - .012));   /* a leg that sweeps out: two tapered runs */
+              g.add(tube(P0, P1, .027, .022, metal)); g.add(tube(P1, P2, .022, .015, metal)); const el = sh(new THREE.Mesh(new THREE.SphereGeometry(.022, 16, 12), metal)); el.position.copy(P1); g.add(el); }
+            else g.add(tube(V(x, yc - .005, z0 + s * .02), V(x, .088, z0 + s * (zf - .015)), .024, .015, alu));                 /* cast arm of the foot */
+            const hub = sh(new THREE.Mesh(new THREE.CylinderGeometry(.016, .016, .03, 16), ft)); hub.position.set(x, .08, z0 + s * (zf - .008)); g.add(hub);
+            g.add(box(.034, .03, .012, ft, x, .058, z0 + s * (zf - .008)));
+            const wh = sh(new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .022, 24), castorMat)); wh.rotation.z = Math.PI / 2; wh.position.set(x, .034, z0 + s * zf); g.add(wh);
+            const cap = sh(new THREE.Mesh(new THREE.CylinderGeometry(.016, .016, .026, 16), ft)); cap.rotation.z = Math.PI / 2; cap.position.set(x, .034, z0 + s * zf); g.add(cap);
+          });
+          g.add(box(.055, .022, Ds - .16, lite, x, yt - .011, z0));                                    /* flip-top arm under the top */
+          g.add(box(.07, .03, .09, lite, x, yt - .04, z0));                                            /* hinge block on the column */
+          if (!sp) { const lv = sh(new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .03, 20), foldRed)); lv.position.set(x, yt - .07, z0 - .045); g.add(lv);
+            g.add(box(.012, .05, .012, foldRed, x + side * .028, yt - .1, z0 - .045)); }               /* release lever */
+          break;
+        }
         case 'tripod': {
           /* FLY: a cast wing-shaped plate under each end of the top; from its two tips a round tapered leg runs out to the corner on a black cone foot */
           const a = Math.min(zi - .03, .3), th = .022, bul = .075;
@@ -412,6 +440,7 @@ export const desk = {
     function beams(type, x0, x1, Ds, yt, z0 = 0) {
       const zi = Ds / 2 - .05, len = Math.abs(x1 - x0), cx = (x0 + x1) / 2;
       if (type === 'electric') { G.frame.add(box(len, .05, .05, metal, cx, yt - .06, z0 - .05)); return; }
+      if (type === 'fold') { G.frame.add(box(len - .05, .05, .03, F().split ? metal : foldLite, cx, yt - .075, z0)); return; }   /* Torino: one light beam between the columns, just under the flip-top arms */
       if (type === 'tripod') {   /* FLY: two beams side by side between the end plates */
         [-1, 1].forEach(sg => G.frame.add(box(len, .022, .034, metal, cx, yt - .017, z0 + sg * .085)));
         if (mod()) {   /* perforated aluminium modesty panel, hung under the far edge of the top on two brackets */
@@ -428,7 +457,7 @@ export const desk = {
       if (type === 'aframe') {   /* Barcelona: two tie beams of one rounded section (flat on top, round underneath) for their whole length, with a cap at each end */
         const zb = Math.max(.16, zi - .13), zt = zb - .075;
         const U = (w, h) => { const rb = Math.min(w / 2 - .004, .034), rt = .006, p = new THREE.Shape(); p.moveTo(-w / 2 + rt, h / 2); p.lineTo(w / 2 - rt, h / 2); p.quadraticCurveTo(w / 2, h / 2, w / 2, h / 2 - rt); p.lineTo(w / 2, -h / 2 + rb); p.quadraticCurveTo(w / 2, -h / 2, w / 2 - rb, -h / 2); p.lineTo(-w / 2 + rb, -h / 2); p.quadraticCurveTo(-w / 2, -h / 2, -w / 2, -h / 2 + rb); p.lineTo(-w / 2, h / 2 - rt); p.quadraticCurveTo(-w / 2, h / 2, -w / 2 + rt, h / 2); return p; };
-        let xa = Math.min(x0, x1), xb = Math.max(x0, x1); const bw = .08, bh = .092, rsd = retOn() && M.ret !== 'attached' ? retSide() : 0, room = yt - bh - .004 >= retH();
+        let xa = Math.min(x0, x1), xb = Math.max(x0, x1); const bw = .08, bh = .092, rsd = retOn() && !isAtt() ? retSide() : 0, room = yt - bh - .004 >= retH();
         if (rsd && !room) { if (rsd > 0) xb -= RET_D / 2 + .05; else xa += RET_D / 2 + .05; }   /* never into the return: stop at its face */
         const bl = xb - xa;
         [-1, 1].forEach(sg => { const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(U(bw, bh), { depth: bl + .06, bevelEnabled: false, curveSegments: 10 }), metal)); m.rotation.y = Math.PI / 2; m.position.set(xa - .03, yt - bh / 2 - .001, z0 + sg * zt); G.frame.add(m);
@@ -438,7 +467,7 @@ export const desk = {
       if (type === 'wood') { [-1, 1].forEach(sg => G.frame.add(box(len - .08, .05, .02, metal, cx, yt - .025, z0 + sg * (zi - .04 + .03)))); return; }   /* steel tie profile between the sockets */
       if (type === 'spider') {   /* two beams in the frame's own colour, a third of the depth in from each edge; their underside is 12 cm below the top */
         let xa = Math.min(x0, x1), xb = Math.max(x0, x1);
-        if (retOn() && M.ret !== 'attached' && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
+        if (retOn() && !isAtt() && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
         [-1, 1].forEach(sg => G.frame.add(box(xb - xa, .055, .04, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0 + sg * Ds / 6))); return; }
       if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len - .1, .025, .05, metal, cx, yt - .0125 - .006, z0 + sg * .12))); return; }   /* Venice: two flat beams tight under the top, ending behind the chamfered fascias – hidden from the end and from the side */
       if (type === 'bow' || type === 'splay' || type === 'kink' || type === 'cast') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
@@ -546,7 +575,7 @@ export const desk = {
       else if (lay === 'bench') xs = [-total / 2 + inset, 0, total / 2 - inset];
       else xs = [-total / 2 + inset, total / 2 - inset];
       if (mono) xs = [0];
-      const ret = retOn(), rs = retSide(), rl = retLen(), att = M.ret === 'attached';
+      const ret = retOn(), rs = retSide(), rl = retLen(), att = isAtt();
       const rz0 = att ? D / 2 : -D / 2, rz1 = rz0 + rl;
       if (ret && att) {
         /* attached return (שלוחה רתומה): a 45 cm top at desk height, fixed to the desk with two plates,

@@ -84,6 +84,15 @@
       "trapez": {
         "he": "טרפז",
         "type": "vtrap"
+      },
+      "torino": {
+        "he": "טורינו מתקפל",
+        "type": "fold"
+      },
+      "napoli": {
+        "he": "נאפולי מתקפל",
+        "type": "fold",
+        "split": true
       }
     },
     "tops": {
@@ -147,7 +156,9 @@
     "nickel": false,
     "panel": "right",
     "pos": "sit",
-    "pbox": false
+    "pbox": false,
+    "rtype": "att",
+    "rarr": "dd"
   },
   "sections": [
     {
@@ -235,6 +246,14 @@
             {
               "v": "electric",
               "label": "חשמלי מתכוונן"
+            },
+            {
+              "v": "torino",
+              "label": "טורינו מתקפל"
+            },
+            {
+              "v": "napoli",
+              "label": "נאפולי מתקפל"
             }
           ]
         },
@@ -571,6 +590,26 @@
                 {
                   "v": "bench",
                   "label": "בנץ׳ ארבע עמדות"
+                }
+              ],
+              "torino": [
+                {
+                  "v": "single",
+                  "label": "שולחן יחיד"
+                },
+                {
+                  "v": "row",
+                  "label": "שורת שולחנות"
+                }
+              ],
+              "napoli": [
+                {
+                  "v": "single",
+                  "label": "שולחן יחיד"
+                },
+                {
+                  "v": "row",
+                  "label": "שורת שולחנות"
                 }
               ]
             }
@@ -916,6 +955,30 @@
                 300,
                 330,
                 360
+              ],
+              "single|torino": [
+                120,
+                140,
+                160,
+                180
+              ],
+              "row|torino": [
+                120,
+                140,
+                160,
+                180
+              ],
+              "single|napoli": [
+                120,
+                140,
+                160,
+                180
+              ],
+              "row|napoli": [
+                120,
+                140,
+                160,
+                180
               ]
             }
           },
@@ -1192,6 +1255,26 @@
               "bench|trapez": [
                 118,
                 138
+              ],
+              "single|torino": [
+                60,
+                70,
+                80
+              ],
+              "row|torino": [
+                60,
+                70,
+                80
+              ],
+              "single|napoli": [
+                60,
+                70,
+                80
+              ],
+              "row|napoli": [
+                60,
+                70,
+                80
               ]
             }
           }
@@ -1206,34 +1289,85 @@
     },
     {
       "id": "ret",
-      "title": "שלוחה רתומה",
+      "title": "שלוחה",
       "controls": [
         {
           "type": "seg",
           "key": "ret",
-          "label": "שלוחה בגובה השולחן",
+          "label": "שלוחה",
           "showWhen": {
             "layout": "single"
           },
-          "options": [
-            {
-              "v": "none",
-              "label": "ללא"
-            },
-            {
-              "v": "right",
-              "label": "מימין"
-            },
-            {
-              "v": "left",
-              "label": "משמאל"
+          "optionsBy": {
+            "key": "frame",
+            "map": {
+              "torino": [
+                {
+                  "v": "none",
+                  "label": "ללא"
+                }
+              ],
+              "*": [
+                {
+                  "v": "none",
+                  "label": "ללא"
+                },
+                {
+                  "v": "right",
+                  "label": "מימין"
+                },
+                {
+                  "v": "left",
+                  "label": "משמאל"
+                }
+              ],
+              "napoli": [
+                {
+                  "v": "none",
+                  "label": "ללא"
+                }
+              ]
             }
-          ]
+          }
+        },
+        {
+          "type": "seg",
+          "key": "rtype",
+          "label": "סוג השלוחה",
+          "layout": "list",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ]
+          },
+          "optionsBy": {
+            "key": "frame",
+            "map": {
+              "electric": [
+                {
+                  "v": "ride",
+                  "label": "רוכבת – עמוד השולחן יוצא מתוך השלוחה"
+                }
+              ],
+              "*": [
+                {
+                  "v": "att",
+                  "label": "רתומה – קסקט על יחידת מגירות, מחובר לשולחן"
+                },
+                {
+                  "v": "ride",
+                  "label": "רוכבת – השלד רוכב על ארון השלוחה"
+                }
+              ]
+            }
+          }
         },
         {
           "type": "seg",
           "key": "rw",
-          "label": "אורך הקסקט",
+          "label": "אורך השלוחה",
           "num": true,
           "showWhen": {
             "layout": "single",
@@ -1242,16 +1376,43 @@
               "left"
             ]
           },
-          "options": [
-            {
-              "v": 90,
-              "label": "90 ס״מ"
-            },
-            {
-              "v": 120,
-              "label": "120 ס״מ"
+          "optionsBy": {
+            "key": "rtype",
+            "map": {
+              "att": [
+                {
+                  "v": 90,
+                  "label": "90 ס״מ"
+                },
+                {
+                  "v": 120,
+                  "label": "120 ס״מ"
+                }
+              ],
+              "ride": [
+                {
+                  "v": 120,
+                  "label": "120"
+                },
+                {
+                  "v": 140,
+                  "label": "140"
+                },
+                {
+                  "v": 160,
+                  "label": "160"
+                },
+                {
+                  "v": 180,
+                  "label": "180"
+                },
+                {
+                  "v": 200,
+                  "label": "200"
+                }
+              ]
             }
-          ]
+          }
         },
         {
           "type": "seg",
@@ -1263,7 +1424,8 @@
             "ret": [
               "right",
               "left"
-            ]
+            ],
+            "rtype": "att"
           },
           "options": [
             {
@@ -1273,6 +1435,42 @@
             {
               "v": "drd",
               "label": "מגירות + יחידה עם דלת"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "rarr",
+          "label": "סידור",
+          "layout": "list",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rtype": "ride"
+          },
+          "options": [
+            {
+              "v": "dd",
+              "label": "דלתות + מגירות"
+            },
+            {
+              "v": "ddd",
+              "label": "מגירות + דלתות + מגירות"
+            },
+            {
+              "v": "dod",
+              "label": "דלתות + תא פתוח + מגירות"
+            },
+            {
+              "v": "od",
+              "label": "תאים פתוחים + מגירות"
+            },
+            {
+              "v": "dr",
+              "label": "מגירות בלבד"
             }
           ]
         },
@@ -2359,7 +2557,8 @@
           "ret": [
             "right",
             "left"
-          ]
+          ],
+          "rtype": "att"
         }
       },
       {
@@ -2372,7 +2571,8 @@
             "right",
             "left"
           ],
-          "rped": "drd"
+          "rped": "drd",
+          "rtype": "att"
         }
       },
       {
@@ -2384,7 +2584,8 @@
           "ret": [
             "right",
             "left"
-          ]
+          ],
+          "rtype": "att"
         }
       },
       {
@@ -2662,7 +2863,8 @@
             "right",
             "left"
           ],
-          "top": "m28"
+          "top": "m28",
+          "rtype": "att"
         },
         "tiers": [
           {
@@ -2694,7 +2896,8 @@
             "right",
             "left"
           ],
-          "top": "m17"
+          "top": "m17",
+          "rtype": "att"
         },
         "tiers": [
           {
@@ -2726,7 +2929,8 @@
             "right",
             "left"
           ],
-          "top": "b24"
+          "top": "b24",
+          "rtype": "att"
         },
         "tiers": [
           {
@@ -2758,7 +2962,8 @@
             "right",
             "left"
           ],
-          "top": "f28"
+          "top": "f28",
+          "rtype": "att"
         },
         "tiers": [
           {
@@ -2790,7 +2995,8 @@
             "right",
             "left"
           ],
-          "top": "mdf28"
+          "top": "mdf28",
+          "rtype": "att"
         },
         "tiers": [
           {
@@ -2822,7 +3028,8 @@
             "right",
             "left"
           ],
-          "top": "v30"
+          "top": "v30",
+          "rtype": "att"
         },
         "tiers": [
           {
@@ -2849,6 +3056,43 @@
         "per": "pbox",
         "amount": 280,
         "final": true
+      },
+      {
+        "type": "table",
+        "label": "שלוחה 65 ס״מ",
+        "dims": [
+          "rw"
+        ],
+        "rows": [
+          {
+            "rw": 120,
+            "price": 750
+          },
+          {
+            "rw": 140,
+            "price": 900
+          },
+          {
+            "rw": 160,
+            "price": 1050
+          },
+          {
+            "rw": 180,
+            "price": 1200
+          },
+          {
+            "rw": 200,
+            "price": 1350
+          }
+        ],
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "rtype": "ride"
+        }
       }
     ],
     "quoteWhen": [
@@ -2861,6 +3105,12 @@
       {
         "frame": "electric",
         "motor": "mono"
+      },
+      {
+        "frame": "torino"
+      },
+      {
+        "frame": "napoli"
       }
     ],
     "quoteNote": "השלד הזה מתומחר אישית. לחצו על \"בקשת הצעת מחיר\" ונחזור אליכם."
