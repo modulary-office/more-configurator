@@ -17,14 +17,15 @@
     "hinge": "right",
     "wheels": false,
     "inner": "stand",
-    "felt": "lgrey",
+    "felt": "rm002",
     "acoustic": "std",
     "shape": "curve",
     "decor": "m6810",
     "light": "led",
     "power": "basic",
     "screen": false,
-    "door": "closed"
+    "door": "closed",
+    "etable": false
   },
   "sections": [
     {
@@ -305,6 +306,10 @@
                   "label": "שולחן מרכזי + ספסלים מרופדים"
                 },
                 {
+                  "v": "elec",
+                  "label": "שולחן חשמלי על רגל אחת"
+                },
+                {
                   "v": "empty",
                   "label": "ללא ריהוט פנימי"
                 }
@@ -313,39 +318,21 @@
           }
         },
         {
-          "type": "seg",
+          "type": "toggle",
+          "key": "etable",
+          "title": "שולחן מרכזי חשמלי",
+          "sub": "השולחן שבין הספסלים מתכוונן חשמלית, על רגל אחת",
+          "showWhen": {
+            "inner": "meet"
+          }
+        },
+        {
+          "type": "swatch",
           "key": "felt",
-          "label": "גוון הלבד האקוסטי",
-          "options": [
-            {
-              "v": "lgrey",
-              "label": "אפור בהיר"
-            },
-            {
-              "v": "dgrey",
-              "label": "אפור כהה"
-            },
-            {
-              "v": "beige",
-              "label": "בז׳"
-            },
-            {
-              "v": "mustard",
-              "label": "חרדל"
-            },
-            {
-              "v": "green",
-              "label": "ירוק זית"
-            },
-            {
-              "v": "blue",
-              "label": "כחול אפרפר"
-            },
-            {
-              "v": "terra",
-              "label": "טרקוטה"
-            }
-          ]
+          "label": "גוון הריפוד והמחיצות האקוסטיות",
+          "catalog": "fabrics",
+          "style": "fabric",
+          "out": "{he}"
         },
         {
           "type": "seg",
