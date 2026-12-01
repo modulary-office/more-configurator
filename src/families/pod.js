@@ -174,14 +174,14 @@ export const pod = {
       } else if (inner !== 'empty') {
         const side = -hs, wx = wallX(side), dl = Math.min(il - .1, 1.2), dd = Math.min(.5, Math.max(.34, iw * .42)), dz = zc - (il - dl) / 2 + .03;
         const dy = yf + (inner === 'stand' ? 1.05 : inner === 'elec' ? .9 : .74);
-        const el = inner === 'elec', ex = wx - side * (dd / 2 + .07);   /* the electric desk stands free of the wall, its top centred on the column */
-        top(dl, dd, el ? wx - side * .07 : wx, dy, dz, side);
+        const el = inner === 'elec', ex = wx - side * dd / 2;   /* the electric desk stands on its own column, with the top right up against the wall */
+        top(dl, dd, wx, dy, dz, side);
         if (el) {   /* single electric column: a flat square foot plate, a three-stage square column, a cross bracket under the top with the control box, a keypad at the front edge */
           const hgt = dy - yf - .03, st = hgt / 3;
-          G.inside.add(box(.5, .012, .5, trimMat, ex, yf + .018, dz));
+          G.inside.add(box(Math.min(.5, dd - .02), .012, .5, trimMat, ex, yf + .018, dz));
           [[.092, 0], [.076, 1], [.06, 2]].forEach(([w, i]) => G.inside.add(box(w, st + .01, w, trimMat, ex, yf + .024 + st * (i + .5), dz)));
           G.inside.add(box(.05, .018, Math.min(dl - .12, .62), trimMat, ex, dy - .01, dz)); G.inside.add(box(Math.min(dd - .08, .4), .018, .05, trimMat, ex, dy - .01, dz));
-          G.inside.add(box(.14, .045, .1, dark, ex + side * .09, dy - .042, dz - .1)); G.inside.add(box(.02, .022, .11, dark, wx - side * (dd + .05), dy - .018, dz + dl * .3));
+          G.inside.add(box(.14, .045, .1, dark, ex + side * .09, dy - .042, dz - .1)); G.inside.add(box(.02, .022, .11, dark, wx - side * (dd - .02), dy - .018, dz + dl * .3));
         } else [-1, 1].forEach(e => G.inside.add(box(.03, .1, .03, trimMat, wx - side * .05, dy - .05, dz + e * (dl / 2 - .1))));
         sockets(wx, (el ? yf + .74 : dy) + .2, dz, side);
         /* seat on the opposite wall */
