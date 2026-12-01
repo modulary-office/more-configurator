@@ -1,7 +1,7 @@
 /* MODULARY / MORE – "בונים בתלת־ממד": one page, every configurator product.
    Loads the shared MORE configurator engine (pinned commit) and swaps products with ?p=<id>.
    #mb3d data attributes: data-quote (contact URL), data-brand (title suffix), data-prices="on" to show list prices. */
-const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@89584a02b4970f6e3462e141b6a009a881409c99/dist/';
+const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@d6b2320665df0ea079a37c2ef5b2f792cd0d372b/dist/';
 const GROUPS = [
   ['שולחנות', [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['desk-frame', 'שלד לשולחן'], ['meeting-table', 'שולחן ישיבות']]],
   ['עמדות עבודה', [['bench-desk', 'עמדות משותפות'], ['duo-bench', 'Duo Bench עם מחיצות']]],
@@ -32,10 +32,15 @@ if (host) {
   const desk = deskMode && id === 'office-desk' ? (DESKS.find(d => d[0] === qd) || (/cfg=/.test(location.hash) ? null : DESKS[0])) : null;
   const name = desk ? 'שולחן ' + desk[1] : GROUPS.flatMap(g => g[1]).find(p => p[0] === id)[1];
   const img = f => new URL('desks/' + f + '.webp', import.meta.url).href;
-  const pills = ps => ps.map(([pid, he]) => `<a href="?p=${pid}#mb3d"${pid === id ? ' aria-current="page"' : ''}>${he}</a>`).join('');
-  const panel = (g, ps) => deskMode && g === 'שולחנות'
-    ? `<div class="mb3d-desks">${DESKS.map(([f, he]) => `<a class="mb3d-desk" href="?p=office-desk&desk=${f}#mb3d-build"${desk && desk[0] === f ? ' aria-current="page"' : ''}><img src="${img(f)}" alt="שולחן ${he}" width="748" height="592" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${pills(ps.filter(p => p[0] !== 'office-desk'))}</div>`
-    : pills(ps);
+  /* every product is a card with its picture (from the 3D engine, transparent). A card switches the builder below in place; on the full builder
+     page choosing a category also opens its first product, so the click visibly does something, and each category links to its own page. */
+  const pimg = pid => new URL('thumbs/' + pid + '.webp', import.meta.url).href;
+  const cards = ps => `<div class="mb3d-cards">${ps.map(([pid, he]) => `<a class="mb3d-card" data-pid="${pid}" href="?p=${pid}#mb3d-build"${pid === id && !desk ? ' aria-current="page"' : ''}><img src="${pimg(pid)}" alt="${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div>`;
+  const CATPAGE = BRAND === 'מודולרי' && !want.length ? { 'שולחנות': '/שולחנות/', 'עמדות עבודה': '/open-space/', 'מחיצות Open Space': '/open-space/', 'ארונות ואחסון': '/פתרונות-אחסון/', 'קונסולות וספריות מתכת': '/פתרונות-אחסון/', 'נגרות': '/נגרות-אמן/', 'ספות וישיבה': '/המתנה-ואירוח/', 'כורסאות': '/המתנה-ואירוח/', 'הדומים': '/המתנה-ואירוח/' } : {};
+  const more = g => CATPAGE[g] ? `<a class="mb3d-all" href="${CATPAGE[g]}">לעמוד ${g} המלא <span aria-hidden="true">←</span></a>` : '';
+  const panel = (g, ps) => (deskMode && g === 'שולחנות'
+    ? `<div class="mb3d-desks">${DESKS.map(([f, he]) => `<a class="mb3d-desk" href="?p=office-desk&desk=${f}#mb3d-build"${desk && desk[0] === f ? ' aria-current="page"' : ''}><img src="${img(f)}" alt="שולחן ${he}" width="748" height="592" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${cards(ps.filter(p => p[0] !== 'office-desk'))}</div>`
+    : cards(ps)) + more(g);
   const svg = b => `<svg viewBox="0 0 48 48" fill="none" stroke="#1C1C1A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
   const ICONS = {
     'שולחנות': '<rect x="6" y="14" width="36" height="6" fill="#F8DC55"/><path d="M10 20v20M38 20v20"/>',
@@ -52,13 +57,28 @@ if (host) {
   const cur = GROUPS.findIndex(g => g[1].some(p => p[0] === id));
   host.innerHTML = `<nav class="mb3d-nav" aria-label="בחירת מוצר"><div class="mb3d-tabs" role="tablist" aria-label="קטגוריות">${GROUPS.map(([g, ps], i) =>
     `<button type="button" role="tab" id="mb3d-t${i}" aria-controls="mb3d-p${i}" aria-selected="${i === cur}" tabindex="${i === cur ? 0 : -1}">${svg(ICONS[g] || '')}<span>${g}</span><small>${ps.length}</small></button>`).join('')}</div>
-    ${GROUPS.map(([g, ps], i) => `<div class="mb3d-g${deskMode && g === 'שולחנות' ? ' mb3d-gd' : ''}" role="tabpanel" id="mb3d-p${i}" aria-labelledby="mb3d-t${i}"${i === cur ? '' : ' hidden'}>${panel(g, ps)}</div>`).join('')}</nav>
+    ${GROUPS.map(([g, ps], i) => `<div class="mb3d-g mb3d-gd" role="tabpanel" id="mb3d-p${i}" aria-labelledby="mb3d-t${i}"${i === cur ? '' : ' hidden'}>${panel(g, ps)}</div>`).join('')}</nav>
     <div id="mb3d-build"></div>
     <div id="mrcfg-mount" data-product="${id}" data-quote="${QUOTE}"${desk ? ` data-name="${name}" data-lock='{"frame":"${desk[0]}"}' data-init='{"decor":"${desk[2]}","fcolor":"${desk[3]}"}'` : ''}></div>
     <p class="mb3d-note">המידות, הגימורים והגוונים במסך להמחשה. אחרי שבניתם, שלחו לנו את התצורה ונחזור עם הצעת מחיר מדויקת.</p>`;
   const tabs = [...host.querySelectorAll('.mb3d-tabs [role="tab"]')];
   const pick = (i, focus) => { tabs.forEach((t, j) => { const on = j === i; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; host.querySelector('#mb3d-p' + j).hidden = !on; }); if (focus) tabs[i].focus(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
-  tabs.forEach((t, i) => { t.addEventListener('click', () => pick(i));
+  /* switch the builder to another product without leaving the page */
+  let curId = id;
+  const show = (pid, scroll) => { if (!window.MRCFG || !ALL.includes(pid)) return false;
+    const m = document.getElementById('mrcfg-mount'); if (!m) return false; ['lock', 'init', 'name'].forEach(k => delete m.dataset[k]);
+    try { history.replaceState(null, '', location.pathname + '?p=' + pid); } catch (e) {}
+    curId = pid; host.querySelectorAll('.mb3d-card,.mb3d-desk').forEach(a => { if (a.dataset.pid === pid) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (host.dataset.title !== 'off') document.title = GROUPS.flatMap(g => g[1]).find(p => p[0] === pid)[1] + ' – בונים בתלת־ממד | ' + BRAND;
+    const hh = m.offsetHeight; if (hh) { m.style.minHeight = hh + 'px'; setTimeout(() => { m.style.minHeight = ''; }, 5000); }   /* the page must not collapse (and lose its scroll) while the next product loads */
+    window.MRCFG.load(pid);
+    if (scroll) { const b = document.getElementById('mb3d-build'); if (b) b.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }
+    return true; };
+  host.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a.mb3d-card'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; if (show(a.dataset.pid, true)) e.preventDefault(); });
+  tabs.forEach((t, i) => { t.addEventListener('click', () => { pick(i);
+      /* on the full builder page a category opens its first product straight away, and the cards come into view */
+      if (!want.length) { const ps = GROUPS[i][1]; if (!ps.some(p => p[0] === curId)) show(ps[0][0], false);
+        host.querySelector('.mb3d-nav').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' }); } });
     t.addEventListener('keydown', e => { const d = { ArrowLeft: 1, ArrowRight: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + tabs.length) % tabs.length, true); } else if (e.key === 'Home') { e.preventDefault(); pick(0, true); } else if (e.key === 'End') { e.preventDefault(); pick(tabs.length - 1, true); } }); });
   { const tb = host.querySelector('.mb3d-tabs'), ct = tabs[cur]; if (ct) tb.scrollLeft = ct.offsetLeft - (tb.clientWidth - ct.offsetWidth) / 2; }
   const load = () => { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = ENGINE + 'mrcfg.min.css'; document.head.appendChild(css);

@@ -17,6 +17,13 @@
 .mb3d-nav a:focus-visible{outline:3px solid #F8DC55;outline-offset:2px}
 .mb3d-g.mb3d-gd{display:block;padding:14px}
 .mb3d-g.mb3d-gd[hidden]{display:none}
+.mb3d-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mb3d-nav a.mb3d-card{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-height:0;padding:8px 8px 10px;border-radius:14px;border:1.5px solid #e8e4dc;background:#fbf8f2;white-space:normal;text-align:center;font-size:14.5px;font-weight:700;line-height:1.25;transition:border-color .2s,background .2s}
+.mb3d-card img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:contain}
+.mb3d-nav a.mb3d-card:hover,.mb3d-nav a.mb3d-card:focus-visible{border-color:#1C1C1A;background:#fff}
+.mb3d-nav a.mb3d-card[aria-current="page"]{border-color:#1C1C1A;border-width:2px;background:#FBF3C8;color:#1C1C1A!important}
+.mb3d-nav a.mb3d-all{display:inline-flex;margin-top:12px;min-height:40px;border:0;padding:6px 4px;font-size:14px;font-weight:700;text-decoration:underline!important;text-underline-offset:3px;border-radius:6px;gap:6px}
+.mb3d-more .mb3d-cards{width:100%}
 .mb3d-desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
 .mb3d-nav a.mb3d-desk{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:0;padding:10px 10px 12px;border-radius:14px;border:1.5px solid #e8e4dc;background:#fbf8f2;white-space:normal;text-align:center;font-size:16px;font-weight:700;transition:border-color .2s,background .2s,transform .2s}
 .mb3d-desk img{display:block;width:100%;height:auto;aspect-ratio:748/592;object-fit:contain}
@@ -30,5 +37,5 @@
 /* MODULARY: no list prices here – every configuration goes to a quote */
 #mb3d:not([data-prices="on"]) #mrcfg .mrc-price{display:none!important}
 #mb3d:not([data-prices="on"]) #mrcfg .mrc-ptxt{display:none!important}
-@media (max-width:700px){.mb3d-desks{grid-template-columns:repeat(2,1fr);gap:8px}.mb3d-nav a.mb3d-desk{font-size:14px;padding:8px}.mb3d-tabs button{flex:0 0 auto;min-width:84px;padding:8px 10px 10px;font-size:12px}.mb3d-tabs button svg{width:30px;height:30px}.mb3d-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px 12px}.mb3d-g::-webkit-scrollbar{display:none}.mb3d-nav a{min-height:44px}}
-@media (prefers-reduced-motion:reduce){.mb3d-tabs button,.mb3d-nav a,.mb3d-nav a.mb3d-desk{transition:none}}
+@media (max-width:700px){.mb3d-cards{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;padding-bottom:2px}.mb3d-cards::-webkit-scrollbar{display:none}.mb3d-nav a.mb3d-card{flex:0 0 132px;scroll-snap-align:start;font-size:13px}.mb3d-g.mb3d-gd{overflow:visible}.mb3d-desks{grid-template-columns:repeat(2,1fr);gap:8px}.mb3d-nav a.mb3d-desk{font-size:14px;padding:8px}.mb3d-tabs button{flex:0 0 auto;min-width:84px;padding:8px 10px 10px;font-size:12px}.mb3d-tabs button svg{width:30px;height:30px}.mb3d-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px 12px}.mb3d-g::-webkit-scrollbar{display:none}.mb3d-nav a{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.mb3d-tabs button,.mb3d-nav a,.mb3d-nav a.mb3d-desk,.mb3d-nav a.mb3d-card{transition:none}}
