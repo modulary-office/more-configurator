@@ -44,7 +44,7 @@ export const desk = {
       const b = byId(DEC, S.rbody), f = S.rfaceOn ? byId(DEC, S.rface) : null;
       return [M.ret === 'attached' ? `שלוחה רתומה ${S.rw}×45 ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, מתחברת בשני פלחים` : `שלוחה ${S.rw}×40×${F().type === 'spider' ? 60 : F().type === 'aframe' ? 55 : 65} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}, השלד רוכב עליה`,
         M.ret === 'attached' ? `מתחת: ${S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות'} 40×45` : `סידור: ${ARR[S.rarr] || ARR.dd}`,
-        `גוף: ${b.he}${f ? `, חזיתות: ${f.he}` : ''}`, `חזיתות ${S.rinset === 'inset' ? 'שקועות' : 'על הגוף'}, ${{ touch: 'פתיחה בלחיצה', wide: 'ידיות רחבות בצבע השלד', own: 'ללא ידיות – קידוח לפי מידת הידיות של הלקוח' }[S.rhandle] || 'ידיות ח רוכבות בצבע השלד'}`].join(' · ');
+        `גוף: ${b.he}${f ? `, חזיתות: ${f.he}` : ''}`, `חזיתות ${S.rinset === 'inset' ? 'שקועות' : 'על הגוף'}, ${(S.rhandle === 'wide' ? `ידיות רוכבות ${+S.rhlen || 10} ס״מ, ${({ white: 'לבן', black: 'שחור', silver: 'כסוף', gold: 'זהב' })[S.rhcolor] || 'שחור'}` : ({ touch: 'פתיחה בלחיצה', own: 'ללא ידיות – קידוח לפי מידת הידיות של הלקוח' }[S.rhandle] || 'ידיות ח בצבע השלד'))}`].join(' · ');
     };
     const retTxt = () => hasRet() ? ` + שלוחה ${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}` : '';
     const total = () => S.layout === 'row' ? S.w * (S.n || 2) : S.w;
@@ -83,7 +83,7 @@ export const desk = {
         if (c && c.type === 'toggle') return [`${S[k] ? 'נוסף' : 'הוסר'}: ${c.title}`];
         return [c ? `${c.label}: ${label(product, k, S[k])}` : ''];
       },
-      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', ({ touch: 'TCH', wide: 'HW', own: 'HOWN' }[S.rhandle] || 'HH')].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
+      code: () => [product.codePrefix || 'MD', String(S.frame).toUpperCase(), { single: 'S', row: 'R' + (S.n || 2), pair: 'P', bench: 'B' }[S.layout] || 'S', `${S.w}x${S.d}`, hasTop() ? String(S.top).toUpperCase() + '-' + String(S.decor).toUpperCase() : 'NOTOP', nk() ? 'NICKEL' : 'R' + S.fcolor, S.motor && S.frame === 'electric' ? S.motor.toUpperCase() : '', S.holes && hasTop() ? (S.pbox ? 'CNC-PB' : 'CNC') : '', S.tray ? 'TR' : '', mod() ? 'MP' : '', hasRet() ? ['RET' + S.rw + (S.ret === 'right' ? 'R' : 'L'), String(M.ret === 'attached' ? (S.rped || 'dr') : (S.rarr || 'dd')).toUpperCase(), String(S.rbody).toUpperCase(), S.rfaceOn ? String(S.rface).toUpperCase() : '', S.rinset === 'inset' ? 'INS' : '', (S.rhandle === 'wide' ? 'HR' + (+S.rhlen || 10) + ({ white: 'W', silver: 'S', gold: 'G' }[S.rhcolor] || 'B') : ({ touch: 'TCH', own: 'HOWN' }[S.rhandle] || 'HH'))].filter(Boolean).join('-') : ''].filter(Boolean).join('-'),
       /* the product as the parts it is ordered in – frame, top, return, extras – for the spec sheet's arrows and for ordering each part on its own */
       parts: () => {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor), tp = tops(S), out = [], fin = k => { const v = S[k + 'Fin']; if (!v) return null; const l = label(product, k + 'Fin', v); return l && l !== v ? ['גימור', l] : null; };
@@ -96,7 +96,7 @@ export const desk = {
           out.push({ k: 'ret', title: 'שלוחה', head: `${S.rw} ס״מ ${S.ret === 'right' ? 'מימין' : 'משמאל'}`, chip: { hex: b.base, img: b.thumb }, chip2: f ? { hex: f.base, img: f.thumb } : null,
             rows: [['מידות', att ? `${S.rw}×45 ס״מ` : `${S.rw}×40×${rh} ס״מ`], ['צד', S.ret === 'right' ? 'מימין ליושב' : 'משמאל ליושב'], ['חיבור', att ? 'רתומה לשולחן' : 'השלד רוכב עליה'],
               ['סידור', att ? (S.rped === 'drd' ? 'מגירות + יחידת דלת' : 'יחידת מגירות') : (ARR[S.rarr] || ARR.dd)], ['גוף', b.he], ['חזיתות', f ? f.he : 'בגוון הגוף'],
-              att ? null : ['חזיתות שקועות', S.rinset === 'inset' ? 'כן' : 'לא, על הגוף'], att ? null : ['ידיות', { touch: 'פתיחה בלחיצה', wide: 'רחבות, בצבע השלד', own: 'של הלקוח – קידוח לפי מידה' }[S.rhandle] || 'ח רוכבות, בצבע השלד']].filter(Boolean),
+              att ? null : ['חזיתות שקועות', S.rinset === 'inset' ? 'כן' : 'לא, על הגוף'], att ? null : ['ידיות', S.rhandle === 'wide' ? `רוכבות, ${+S.rhlen || 10} ס״מ, ${({ white: 'לבן', black: 'שחור', silver: 'כסוף', gold: 'זהב' })[S.rhcolor] || 'שחור'}` : ({ touch: 'פתיחה בלחיצה', own: 'של הלקוח – קידוח לפי מידה' }[S.rhandle] || 'ח, בצבע השלד')]].filter(Boolean),
             code: [String(b.code || b.id), f ? String(f.code || f.id) : ''].filter(Boolean).join(' / ') }); }
         const ex = [S.holes && hasTop() ? ['פתח כבלים CNC', `${tp.n} יח׳`] : null, S.holes && S.pbox && hasTop() ? ['תיבת חשמל ו-USB עגולה', `${tp.n} יח׳`] : null,
           S.frame === 'electric' ? ['תעלת כבלים', 'כלולה'] : S.tray ? ['תעלת תקשורת', 'כן'] : null, S.frame === 'electric' ? ['לוח בקרה', hasRet() ? 'בצד הנגדי לשלוחה' : S.panel === 'left' ? 'משמאל' : 'מימין'] : null, mod() ? ['סינר צניעות', 'אלומיניום מחורר'] : null].filter(Boolean);
@@ -486,6 +486,17 @@ export const desk = {
         g.add(board(.012, vert ? len : .012, vert ? .012 : len, metal, hx, cy, cz));
         [-1, 1].forEach(k => g.add(board(.022, .01, .01, metal, (hx + fx) / 2 - rs * .002, vert ? cy + k * len * .42 : cy, vert ? cz : cz + k * len * .42)));
       };
+      /* riding handle (ידית רוכבת): a short quarter-round shell that hooks over the top edge of a front and curls out and down.
+         10 cm by default, longer on request; white, black, silver or gold only. zc2: its middle, yT: the top edge of the front. */
+      const rhL = Math.max(.06, (+S.rhlen || 10) / 100), rhMat = wide ? new THREE.MeshStandardMaterial(({ white: { color: 0xf1f0ec, roughness: .5, metalness: .05 }, silver: { color: 0xc8c8c5, roughness: .34, metalness: .88 }, gold: { color: 0xc9a14a, roughness: .3, metalness: .92 } })[S.rhcolor] || { color: 0x17171a, roughness: .42, metalness: .55 }) : null;
+      const rideH = (zc2, yT, maxL) => {
+        const L = Math.min(rhL, maxL), P = .024, Dp = .034, th = .0022, y0 = yT + th, xf = fx - rs * fT / 2, X = a => -rs * a, sp = new THREE.Shape(), N = 10;
+        for (let i = 0; i <= N; i++) { const q = i / N * Math.PI / 2, a = P * Math.sin(q), y = y0 - Dp * (1 - Math.cos(q)); i ? sp.lineTo(X(a), y) : sp.moveTo(X(a), y); }
+        for (let i = N; i >= 0; i--) { const q = i / N * Math.PI / 2; sp.lineTo(X((P - th) * Math.sin(q)), y0 - th - (Dp - th) * (1 - Math.cos(q))); }
+        sp.closePath();
+        const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(sp, { depth: L, bevelEnabled: false }), rhMat)); m.position.set(xf, 0, zc2 - L / 2); g.add(m);
+        g.add(board(fT * .7, th, L, rhMat, xf + rs * fT * .35, yT + th / 2, zc2));   /* the lip that sits on the edge of the front */
+      };
       let z = z0 + t;
       mods.forEach(([kind, w], ci) => {
         const za = z, zb = z + w; z = zb;
@@ -501,7 +512,7 @@ export const desk = {
         { const bk = board(.002, fy1 - fy0 - .004, fz1 - fz0 - .004, dark, fx + rs * (fT / 2 + .0015), (fy0 + fy1) / 2, (fz0 + fz1) / 2); bk.castShadow = false; g.add(bk); }   /* dark behind the fronts, so the gaps read as lines */
         if (kind === 'drawers') {
           const n = 3, h = (fy1 - fy0) / n;
-          for (let i = 0; i < n; i++) { const ya = fy0 + i * h; frontPanel(fz0, fz1, ya, ya + h); if (!touch) { const L = wide ? (fz1 - fz0) * .82 : Math.min(.16, (fz1 - fz0) * .5); hBar((fz0 + fz1) / 2 - L / 2, (fz0 + fz1) / 2 + L / 2, ya + h * .72, ya + h * .72); } }
+          for (let i = 0; i < n; i++) { const ya = fy0 + i * h; frontPanel(fz0, fz1, ya, ya + h); if (wide) rideH((fz0 + fz1) / 2, ya + h - gap / 2, fz1 - fz0 - .04); else if (!touch) { const L = Math.min(.16, (fz1 - fz0) * .5); hBar((fz0 + fz1) / 2 - L / 2, (fz0 + fz1) / 2 + L / 2, ya + h * .72, ya + h * .72); } }
           if (inset) for (let i = 1; i < n; i++) g.add(board(.003, .003, fz1 - fz0, dark, fx - rs * .0085, fy0 + i * h, (fz0 + fz1) / 2));
           return;
         }
@@ -509,7 +520,8 @@ export const desk = {
         const nd = Math.max(1, Math.ceil((fz1 - fz0) / .6)), dw = (fz1 - fz0) / nd;
         for (let i = 0; i < nd; i++) {
           const a = fz0 + i * dw, b = a + dw; frontPanel(a, b, fy0, fy1);
-          if (!touch) { const edge = nd === 1 ? b - .05 : (i % 2 === 0 ? b - .05 : a + .05), hy = fy1 - .12; hBar(edge, edge, hy - (wide ? .36 : .16), hy); }
+          if (wide) { const right = nd === 1 || i % 2 === 0, L = Math.min(rhL, dw - .06); rideH(right ? b - .02 - L / 2 : a + .02 + L / 2, fy1 - gap / 2, dw - .06); }
+          else if (!touch) { const edge = nd === 1 ? b - .05 : (i % 2 === 0 ? b - .05 : a + .05), hy = fy1 - .12; hBar(edge, edge, hy - .16, hy); }
         }
       });
       if (touch) /* push-to-open: a thin shadow gap under the top instead of handles */

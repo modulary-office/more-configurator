@@ -140,6 +140,8 @@
     "rface": "m8200",
     "rinset": "over",
     "rhandle": "h",
+    "rhlen": "10",
+    "rhcolor": "black",
     "chairs": false,
     "modesty": true,
     "nickel": false,
@@ -1378,11 +1380,11 @@
           "options": [
             {
               "v": "h",
-              "label": "ידיות ח רוכבות"
+              "label": "ידיות ח"
             },
             {
               "v": "wide",
-              "label": "ידיות רחבות"
+              "label": "ידיות רוכבות"
             },
             {
               "v": "own",
@@ -1394,6 +1396,68 @@
             }
           ],
           "layout": "list"
+        },
+        {
+          "type": "seg",
+          "key": "rhlen",
+          "label": "אורך הידית הרוכבת",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rhandle": "wide"
+          },
+          "options": [
+            {
+              "v": "10",
+              "label": "10 ס״מ"
+            },
+            {
+              "v": "15",
+              "label": "15 ס״מ"
+            },
+            {
+              "v": "20",
+              "label": "20 ס״מ"
+            },
+            {
+              "v": "30",
+              "label": "30 ס״מ"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "rhcolor",
+          "label": "צבע הידית הרוכבת",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rhandle": "wide"
+          },
+          "options": [
+            {
+              "v": "black",
+              "label": "שחור"
+            },
+            {
+              "v": "white",
+              "label": "לבן"
+            },
+            {
+              "v": "silver",
+              "label": "כסוף"
+            },
+            {
+              "v": "gold",
+              "label": "זהב"
+            }
+          ]
         }
       ]
     },
