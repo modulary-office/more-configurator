@@ -1,7 +1,7 @@
 /* MODULARY / MORE – "בונים בתלת־ממד": one page, every configurator product.
    Loads the shared MORE configurator engine (pinned commit) and swaps products with ?p=<id>.
    #mb3d data attributes: data-quote (contact URL), data-brand (title suffix), data-prices="on" to show list prices. */
-const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@64dcf1570bac588d5b9c7904d05a742ab9e72498/dist/';
+const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@6a4da74a09a4d32b49eeecc251cd3180b82a67b0/dist/';
 const GROUPS = [
   ['שולחנות', [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['desk-frame', 'שלד לשולחן'], ['meeting-table', 'שולחן ישיבות']]],
   ['עמדות עבודה', [['bench-desk', 'עמדות משותפות'], ['duo-bench', 'Duo Bench עם מחיצות']]],
@@ -13,6 +13,9 @@ const GROUPS = [
   ['כורסאות', [['bed-lounger', 'כורסת מיטה'], ['alfie', 'Alfie'], ['bailey', 'Bailey'], ['bella', 'Bella'], ['bruno', 'Bruno'], ['charlie', 'Charlie'], ['chester', 'Chester'], ['chico', 'Chico'], ['daisy', 'Daisy'], ['hero', 'Hero'], ['lola', 'Lola'], ['louie', 'Louie'], ['lucky', 'Lucky'], ['milky', 'Milky'], ['moana', 'Moana'], ['mocha', 'Mocha'], ['orven', 'Orven'], ['oscar', 'Oscar'], ['panda', 'Panda'], ['panda-pu', 'Panda PU'], ['petalo', 'Petalo'], ['rex', 'Rex'], ['rio', 'Rio'], ['rocky', 'Rocky'], ['ruby', 'Ruby'], ['simba', 'Simba'], ['sky', 'Sky'], ['teddy', 'Teddy'], ['tito', 'Tito'], ['zeus', 'Zeus']]],
   ['הדומים', [['onem-d80', 'Onem Ø80'], ['onem-d120', 'Onem Ø120'], ['onem-80x80', 'Onem 80×80'], ['onem-60x160', 'Onem 60×160'], ['onem-80x160', 'Onem 80×160'], ['onem-oval-60x180', 'Onem Oval 60×180'], ['onem-oval-80x180', 'Onem Oval 80×180'], ['archie', 'Archie'], ['atlas', 'Atlas'], ['bubble', 'Bubble'], ['caramel', 'Caramel'], ['chapo', 'Chapo'], ['checkmate', 'Checkmate'], ['cloud', 'Cloud'], ['felix', 'Felix'], ['kobi', 'Kobi'], ['nubo', 'Nubo'], ['pablo', 'Pablo'], ['pepita', 'Pepita'], ['pico', 'Pico'], ['scooter', 'Scooter'], ['sputnik', 'Sputnik']]]
 ];
+/* the desks, one card per frame: [frame id, name, top shade and frame colour it opens with]. Shown on category pages that list the group שולחנות;
+   a card opens the desk builder locked to that frame (?p=office-desk&desk=<frame>). The full builder page keeps every frame in one product. */
+const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספיידר', 'm7903', '8017'], ['barcelona', 'ברצלונה', 'm8200', '9005'], ['lotus', 'לוטוס', 'm7903', '9005'], ['trapez', 'טרפז', 'm5172', '9005'], ['rose', 'רוז', 'm8200', '9016'], ['bari', 'בארי', 'm7905', '9005'], ['wood', 'עץ', 'm6810', '9005'], ['latte', 'לאטה', 'm8206', '9016'], ['intel', 'אינטל', 'm5172', '9005'], ['x', 'איקס', 'm6810', '8017'], ['verona', 'ורונה', 'm7905', '9005'], ['arco', 'ארקו', 'm8200', '9005'], ['quadro', 'קואדרו', 'm7905', '8017'], ['joy-open', 'ג׳וי פתוח', 'm5172', '9005'], ['joy-closed', 'ג׳וי חלון סגור', 'm8200', '9016'], ['electric', 'חשמלי מתכוונן', 'm8200', '9016'], ['play', 'FLY', 'm8206', '9016']];
 const host = document.getElementById('mb3d');
 if (host) {
   /* on a category page only the groups that belong there are offered: data-groups="name,name", data-default="product id",
@@ -21,9 +24,17 @@ if (host) {
   if (want.length) { const keep = GROUPS.filter(g => want.includes(g[0])); if (keep.length) GROUPS.splice(0, GROUPS.length, ...keep); }
   const ALL = GROUPS.flatMap(g => g[1].map(p => p[0]));
   const QUOTE = host.dataset.quote || '/צור-קשר/', BRAND = host.dataset.brand || 'מודולרי';
-  const q = new URLSearchParams(location.search).get('p');
+  const qs = new URLSearchParams(location.search), q = qs.get('p'), qd = qs.get('desk');
   const id = ALL.includes(q) ? q : ALL.includes(host.dataset.default) ? host.dataset.default : ALL.includes('office-desk') ? 'office-desk' : ALL[0];
-  const name = GROUPS.flatMap(g => g[1]).find(p => p[0] === id)[1];
+  /* desk cards: on a category page with the desks group. With no desk asked for, the first one opens – unless the link carries a saved configuration */
+  const deskMode = want.includes('שולחנות') && ALL.includes('office-desk');
+  const desk = deskMode && id === 'office-desk' ? (DESKS.find(d => d[0] === qd) || (/cfg=/.test(location.hash) ? null : DESKS[0])) : null;
+  const name = desk ? 'שולחן ' + desk[1] : GROUPS.flatMap(g => g[1]).find(p => p[0] === id)[1];
+  const img = f => new URL('desks/' + f + '.webp', import.meta.url).href;
+  const pills = ps => ps.map(([pid, he]) => `<a href="?p=${pid}#mb3d"${pid === id ? ' aria-current="page"' : ''}>${he}</a>`).join('');
+  const panel = (g, ps) => deskMode && g === 'שולחנות'
+    ? `<div class="mb3d-desks">${DESKS.map(([f, he]) => `<a class="mb3d-desk" href="?p=office-desk&desk=${f}#mb3d-build"${desk && desk[0] === f ? ' aria-current="page"' : ''}><img src="${img(f)}" alt="שולחן ${he}" width="748" height="592" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${pills(ps.filter(p => p[0] !== 'office-desk'))}</div>`
+    : pills(ps);
   const svg = b => `<svg viewBox="0 0 48 48" fill="none" stroke="#1C1C1A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
   const ICONS = {
     'שולחנות': '<rect x="6" y="14" width="36" height="6" fill="#F8DC55"/><path d="M10 20v20M38 20v20"/>',
@@ -39,9 +50,9 @@ if (host) {
   const cur = GROUPS.findIndex(g => g[1].some(p => p[0] === id));
   host.innerHTML = `<nav class="mb3d-nav" aria-label="בחירת מוצר"><div class="mb3d-tabs" role="tablist" aria-label="קטגוריות">${GROUPS.map(([g, ps], i) =>
     `<button type="button" role="tab" id="mb3d-t${i}" aria-controls="mb3d-p${i}" aria-selected="${i === cur}" tabindex="${i === cur ? 0 : -1}">${svg(ICONS[g] || '')}<span>${g}</span><small>${ps.length}</small></button>`).join('')}</div>
-    ${GROUPS.map(([g, ps], i) => `<div class="mb3d-g" role="tabpanel" id="mb3d-p${i}" aria-labelledby="mb3d-t${i}"${i === cur ? '' : ' hidden'}>${ps.map(([pid, he]) =>
-    `<a href="?p=${pid}#mb3d"${pid === id ? ' aria-current="page"' : ''}>${he}</a>`).join('')}</div>`).join('')}</nav>
-    <div id="mrcfg-mount" data-product="${id}" data-quote="${QUOTE}"></div>
+    ${GROUPS.map(([g, ps], i) => `<div class="mb3d-g${deskMode && g === 'שולחנות' ? ' mb3d-gd' : ''}" role="tabpanel" id="mb3d-p${i}" aria-labelledby="mb3d-t${i}"${i === cur ? '' : ' hidden'}>${panel(g, ps)}</div>`).join('')}</nav>
+    <div id="mb3d-build"></div>
+    <div id="mrcfg-mount" data-product="${id}" data-quote="${QUOTE}"${desk ? ` data-name="${name}" data-lock='{"frame":"${desk[0]}"}' data-init='{"decor":"${desk[2]}","fcolor":"${desk[3]}"}'` : ''}></div>
     <p class="mb3d-note">המידות, הגימורים והגוונים במסך להמחשה. אחרי שבניתם, שלחו לנו את התצורה ונחזור עם הצעת מחיר מדויקת.</p>`;
   const tabs = [...host.querySelectorAll('.mb3d-tabs [role="tab"]')];
   const pick = (i, focus) => { tabs.forEach((t, j) => { const on = j === i; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; host.querySelector('#mb3d-p' + j).hidden = !on; }); if (focus) tabs[i].focus(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
@@ -50,7 +61,7 @@ if (host) {
   { const tb = host.querySelector('.mb3d-tabs'), ct = tabs[cur]; if (ct) tb.scrollLeft = ct.offsetLeft - (tb.clientWidth - ct.offsetWidth) / 2; }
   const load = () => { const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = ENGINE + 'mrcfg.min.css'; document.head.appendChild(css);
     import(ENGINE + 'mrcfg.min.js').catch(() => { const m = document.getElementById('mrcfg-mount'); if (m) m.textContent = 'לא ניתן לטעון את הקונפיגורטור כרגע.'; }); };
-  if (host.dataset.lazy && 'IntersectionObserver' in window && !q) { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '600px 0px' }); io.observe(host); }
+  if (host.dataset.lazy && 'IntersectionObserver' in window && !q && !qd) { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '600px 0px' }); io.observe(host); }
   else load();
   if (host.dataset.title !== 'off') document.title = name + ' – בונים בתלת־ממד | ' + BRAND;
 }

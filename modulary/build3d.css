@@ -15,9 +15,20 @@
 .mb3d-nav a:hover,.mb3d-nav a:focus-visible{background:#FBF3C8}
 .mb3d-nav a[aria-current="page"]{background:#1C1C1A;color:#F8DC55!important}
 .mb3d-nav a:focus-visible{outline:3px solid #F8DC55;outline-offset:2px}
+.mb3d-g.mb3d-gd{display:block;padding:14px}
+.mb3d-g.mb3d-gd[hidden]{display:none}
+.mb3d-desks{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.mb3d-nav a.mb3d-desk{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-height:0;padding:10px 10px 12px;border-radius:14px;border:1.5px solid #e8e4dc;background:#fbf8f2;white-space:normal;text-align:center;font-size:16px;font-weight:700;transition:border-color .2s,background .2s,transform .2s}
+.mb3d-desk img{display:block;width:100%;height:auto;aspect-ratio:748/592;object-fit:contain}
+.mb3d-nav a.mb3d-desk:hover,.mb3d-nav a.mb3d-desk:focus-visible{border-color:#1C1C1A;background:#fff}
+.mb3d-nav a.mb3d-desk[aria-current="page"]{border-color:#1C1C1A;border-width:2px;background:#FBF3C8;color:#1C1C1A!important}
+.mb3d-more{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;padding-top:14px;border-top:1px solid #e8e4dc}
+.mb3d-more:empty{display:none}
+#mb3d-build{scroll-margin-top:90px}
+.mb3d-cur{font:800 clamp(22px,2.6vw,30px)/1.15 Heebo,system-ui,sans-serif;margin:0 0 14px;color:#1C1C1A}
 .mb3d-note{font-size:13px;color:#5f5b54;margin:14px 0 0}
 /* MODULARY: no list prices here – every configuration goes to a quote */
 #mb3d:not([data-prices="on"]) #mrcfg .mrc-price{display:none!important}
 #mb3d:not([data-prices="on"]) #mrcfg .mrc-ptxt{display:none!important}
-@media (max-width:700px){.mb3d-tabs button{flex:0 0 auto;min-width:84px;padding:8px 10px 10px;font-size:12px}.mb3d-tabs button svg{width:30px;height:30px}.mb3d-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px 12px}.mb3d-g::-webkit-scrollbar{display:none}.mb3d-nav a{min-height:44px}}
-@media (prefers-reduced-motion:reduce){.mb3d-tabs button,.mb3d-nav a{transition:none}}
+@media (max-width:700px){.mb3d-desks{grid-template-columns:repeat(2,1fr);gap:8px}.mb3d-nav a.mb3d-desk{font-size:14px;padding:8px}.mb3d-tabs button{flex:0 0 auto;min-width:84px;padding:8px 10px 10px;font-size:12px}.mb3d-tabs button svg{width:30px;height:30px}.mb3d-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px 12px}.mb3d-g::-webkit-scrollbar{display:none}.mb3d-nav a{min-height:44px}}
+@media (prefers-reduced-motion:reduce){.mb3d-tabs button,.mb3d-nav a,.mb3d-nav a.mb3d-desk{transition:none}}
