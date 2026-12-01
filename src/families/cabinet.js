@@ -234,19 +234,20 @@ export const cabinet = {
     function clearGroup(g) { for (let i = g.children.length - 1; i >= 0; i--) { const o = g.children[i]; g.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); } }
 
     /* ---- handles ---- */
-    function handle(group, kindCell, x, y, z, fw, fh, hinge) {
+    function handle(group, kindCell, x, y, z, fw, fh, hinge, low) {   /* low: a door that starts above chest height is opened from its bottom edge, so its handle sits there */
+      const up = low ? -1 : 1;
       const hs = S.handle || M.handle || 'none', metal = S.hcolor === 'nickel' ? metalNickel : handleBlack;
       if (S.finish === 'epoxy' || hs === 'integral') {
         /* integral aluminium grip profile along the top edge */
         const len = kindCell === 'drawer' ? fw * .86 : Math.min(.2, fw * .5);
         const px = kindCell === 'drawer' ? x : x + (hinge === 'r' ? -1 : 1) * (fw / 2 - len / 2 - .03);
-        group.add(board(len, .014, .022, metal, px, y + fh / 2 - .007, z + .004));
+        group.add(board(len, .014, .022, metal, px, y + up * (fh / 2 - .007), z + .004));
       } else if (hs === 'bar') {
         if (kindCell === 'drawer') { group.add(board(Math.min(.16, fw * .5), .012, .012, metal, x, y + fh * .22, z + .026)); [-1, 1].forEach(s => group.add(board(.01, .01, .02, metal, x + s * Math.min(.16, fw * .5) / 2.4, y + fh * .22, z + .016))); }
-        else { const hx = x + (hinge === 'r' ? -1 : 1) * (fw / 2 - .05), hy = y + Math.min(fh / 2 - .12, .3); group.add(board(.012, Math.min(.18, fh * .4), .012, metal, hx, hy, z + .026)); [-1, 1].forEach(s => group.add(board(.01, .01, .02, metal, hx, hy + s * Math.min(.18, fh * .4) / 2.4, z + .016))); }
+        else { const hx = x + (hinge === 'r' ? -1 : 1) * (fw / 2 - .05), hy = y + up * Math.min(fh / 2 - .12, .3); group.add(board(.012, Math.min(.18, fh * .4), .012, metal, hx, hy, z + .026)); [-1, 1].forEach(s => group.add(board(.01, .01, .02, metal, hx, hy + s * Math.min(.18, fh * .4) / 2.4, z + .016))); }
       } else if (hs === 'cnc') {
         const g = new THREE.Mesh(new THREE.CircleGeometry(.022, 24), dark); g.scale.set(1.8, 1, 1);
-        g.position.set(kindCell === 'drawer' ? x : x + (hinge === 'r' ? -1 : 1) * (fw / 2 - .06), y + fh / 2 - .05, z + .0095); group.add(g);
+        g.position.set(kindCell === 'drawer' ? x : x + (hinge === 'r' ? -1 : 1) * (fw / 2 - .06), y + up * (fh / 2 - .05), z + .0095); group.add(g);
       }
       if (S.lock && (kindCell === 'door' || kindCell === 'drawer')) {
         const lk = cyl(.008, .01, metal, x + (kindCell === 'drawer' ? fw * .3 : (hinge === 'r' ? -1 : 1) * (fw / 2 - .05)), y + fh / 2 - .04, z + .013, 14);
@@ -306,7 +307,7 @@ export const cabinet = {
             const zFace = zf + air + .018, nx = c.cells[ri + 1];
             if (cols.length > 1 && ci < cols.length - 1) G.fronts.add(groove(2 * gap, fh + 2 * gap, air + .014, panelX + panelW / 2 + gap, fy, zFace));
             if (nx && (nx.k === 'door' || nx.k === 'drawer')) G.fronts.add(groove(panelW, 2 * gap, air + .014, panelX, fy + fh / 2 + gap, zFace));
-            handle(G.fronts, cell.k, panelX, fy, zf + air + .009, panelW, fh, cell.hinge);
+            handle(G.fronts, cell.k, panelX, fy, zf + air + .009, panelW, fh, cell.hinge, cell.k === 'door' && fy - fh / 2 > .95);
           } else if (cell.k === 'glass') {
             const fh = cell.h - .004, fw = c.w - .004;
             const gm = S.glass === 'tempered' ? glassTempered : glassMat;
