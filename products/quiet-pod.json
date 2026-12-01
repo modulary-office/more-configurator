@@ -1,0 +1,502 @@
+{
+  "id": "quiet-pod",
+  "name": "חדר שקט",
+  "family": "pod",
+  "codePrefix": "QP",
+  "subtitle": "חדר שקט אקוסטי למשרד: תא טלפון ליחיד, חדר עבודה או חדר ישיבות לשניים עד ארבעה. בוחרים גודל, מבנה, צבע מעטפת, לבד אקוסטי, ריהוט פנימי, פלטה, תאורה וחשמל, ושולחים אלינו לתמחור.",
+  "note": "הגוונים והמידות במסך להמחשה. כל חדר מיוצר לפי הזמנה: מידה שאינה ברשימה אפשר לכתוב בהערות לבקשה, והמחיר נקבע בהצעת מחיר אישית.",
+  "defaults": {
+    "size": "s1",
+    "w": 100,
+    "d": 100,
+    "h": 225,
+    "corner": "square",
+    "ext": "7016",
+    "cap": "black",
+    "back": "solid",
+    "hinge": "right",
+    "wheels": false,
+    "inner": "stand",
+    "felt": "lgrey",
+    "acoustic": "std",
+    "shape": "curve",
+    "decor": "m6810",
+    "light": "led",
+    "power": "basic",
+    "screen": false,
+    "door": "closed"
+  },
+  "sections": [
+    {
+      "id": "size",
+      "title": "גודל ומידות",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "size",
+          "label": "סוג החדר",
+          "layout": "list",
+          "options": [
+            {
+              "v": "s1",
+              "label": "תא טלפון ליחיד"
+            },
+            {
+              "v": "w1",
+              "label": "חדר עבודה ליחיד"
+            },
+            {
+              "v": "m2",
+              "label": "חדר לשניים"
+            },
+            {
+              "v": "m4",
+              "label": "חדר ישיבות לארבעה"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "w",
+          "label": "רוחב חוץ (ס״מ)",
+          "num": true,
+          "optionsBy": {
+            "key": "size",
+            "map": {
+              "s1": [
+                100,
+                110,
+                120
+              ],
+              "w1": [
+                120,
+                140,
+                150,
+                160
+              ],
+              "m2": [
+                220,
+                200,
+                240
+              ],
+              "m4": [
+                220,
+                240,
+                260,
+                300
+              ]
+            }
+          }
+        },
+        {
+          "type": "seg",
+          "key": "d",
+          "label": "עומק חוץ (ס״מ)",
+          "num": true,
+          "optionsBy": {
+            "key": "size",
+            "map": {
+              "s1": [
+                100,
+                90,
+                110
+              ],
+              "w1": [
+                120,
+                125,
+                140
+              ],
+              "m2": [
+                125,
+                120,
+                140
+              ],
+              "m4": [
+                160,
+                200,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "type": "seg",
+          "key": "h",
+          "label": "גובה חוץ (ס״מ)",
+          "num": true,
+          "options": [
+            {
+              "v": 210,
+              "label": "210"
+            },
+            {
+              "v": 225,
+              "label": "225"
+            },
+            {
+              "v": 235,
+              "label": "235"
+            }
+          ],
+          "custom": {
+            "label": "לפי שרטוט",
+            "min": 200,
+            "max": 260,
+            "step": 1,
+            "unit": "ס״מ",
+            "inputLabel": "גובה בס״מ"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shell",
+      "title": "מבנה ומעטפת",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "corner",
+          "label": "פינות",
+          "layout": "list",
+          "options": [
+            {
+              "v": "square",
+              "label": "ישרות – סטנדרט"
+            },
+            {
+              "v": "round",
+              "label": "מעוגלות – בתוספת מחיר"
+            }
+          ]
+        },
+        {
+          "type": "swatch",
+          "key": "ext",
+          "label": "צבע המעטפת לפי RAL",
+          "catalog": "ral",
+          "style": "ral",
+          "out": "RAL {id} · {he}"
+        },
+        {
+          "type": "seg",
+          "key": "cap",
+          "label": "גג ובסיס",
+          "showWhen": {
+            "corner": "square"
+          },
+          "options": [
+            {
+              "v": "black",
+              "label": "שחור"
+            },
+            {
+              "v": "white",
+              "label": "לבן"
+            },
+            {
+              "v": "same",
+              "label": "בצבע המעטפת"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "back",
+          "label": "קיר אחורי",
+          "options": [
+            {
+              "v": "solid",
+              "label": "אטום"
+            },
+            {
+              "v": "glass",
+              "label": "זכוכית"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "hinge",
+          "label": "ציר הדלת",
+          "options": [
+            {
+              "v": "right",
+              "label": "ימין"
+            },
+            {
+              "v": "left",
+              "label": "שמאל"
+            }
+          ]
+        },
+        {
+          "type": "toggle",
+          "key": "wheels",
+          "title": "גלגלים",
+          "sub": "בסיס על גלגלים במקום רגליות פילוס"
+        }
+      ]
+    },
+    {
+      "id": "inside",
+      "title": "פנים ואקוסטיקה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "inner",
+          "label": "ריהוט פנימי",
+          "layout": "list",
+          "optionsBy": {
+            "key": "size",
+            "map": {
+              "s1": [
+                {
+                  "v": "stand",
+                  "label": "מדף עמידה + שרפרף גבוה"
+                },
+                {
+                  "v": "sit",
+                  "label": "שולחן ישיבה + מושב מרופד"
+                },
+                {
+                  "v": "elec",
+                  "label": "שולחן חשמלי על רגל אחת"
+                },
+                {
+                  "v": "empty",
+                  "label": "ללא ריהוט פנימי"
+                }
+              ],
+              "w1": [
+                {
+                  "v": "sit",
+                  "label": "שולחן ישיבה + מושב מרופד"
+                },
+                {
+                  "v": "elec",
+                  "label": "שולחן חשמלי על רגל אחת"
+                },
+                {
+                  "v": "stand",
+                  "label": "מדף עמידה + שרפרף גבוה"
+                },
+                {
+                  "v": "empty",
+                  "label": "ללא ריהוט פנימי"
+                }
+              ],
+              "m2": [
+                {
+                  "v": "meet",
+                  "label": "שולחן מרכזי + ספסלים מרופדים"
+                },
+                {
+                  "v": "elec",
+                  "label": "שולחן חשמלי על רגל אחת"
+                },
+                {
+                  "v": "empty",
+                  "label": "ללא ריהוט פנימי"
+                }
+              ],
+              "m4": [
+                {
+                  "v": "meet",
+                  "label": "שולחן מרכזי + ספסלים מרופדים"
+                },
+                {
+                  "v": "empty",
+                  "label": "ללא ריהוט פנימי"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "seg",
+          "key": "felt",
+          "label": "גוון הלבד האקוסטי",
+          "options": [
+            {
+              "v": "lgrey",
+              "label": "אפור בהיר"
+            },
+            {
+              "v": "dgrey",
+              "label": "אפור כהה"
+            },
+            {
+              "v": "beige",
+              "label": "בז׳"
+            },
+            {
+              "v": "mustard",
+              "label": "חרדל"
+            },
+            {
+              "v": "green",
+              "label": "ירוק זית"
+            },
+            {
+              "v": "blue",
+              "label": "כחול אפרפר"
+            },
+            {
+              "v": "terra",
+              "label": "טרקוטה"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "acoustic",
+          "label": "רמת אקוסטיקה",
+          "layout": "list",
+          "options": [
+            {
+              "v": "std",
+              "label": "ריפוד לבד אקוסטי – סטנדרט"
+            },
+            {
+              "v": "full",
+              "label": "מחיצות אקוסטיות פנימיות לשקט מלא"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "desk",
+      "title": "פלטה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "shape",
+          "label": "צורת הפלטה",
+          "showWhen": {
+            "inner": [
+              "stand",
+              "sit",
+              "elec"
+            ]
+          },
+          "options": [
+            {
+              "v": "curve",
+              "label": "ארגונומית קעורה"
+            },
+            {
+              "v": "round",
+              "label": "פינות מעוגלות"
+            },
+            {
+              "v": "rect",
+              "label": "ישרה"
+            }
+          ]
+        },
+        {
+          "type": "swatch",
+          "key": "decor",
+          "label": "גוון הפלטה",
+          "catalog": "decors",
+          "style": "decor",
+          "out": "{he}",
+          "showWhen": {
+            "inner": [
+              "stand",
+              "sit",
+              "elec",
+              "meet"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "tech",
+      "title": "תאורה וחשמל",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "light",
+          "label": "תאורה",
+          "layout": "list",
+          "options": [
+            {
+              "v": "led",
+              "label": "תאורת LED בתקרה"
+            },
+            {
+              "v": "video",
+              "label": "LED בתקרה + פסי תאורה לשיחות וידאו"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "power",
+          "label": "מתאמי חשמל פנימיים",
+          "layout": "list",
+          "options": [
+            {
+              "v": "basic",
+              "label": "שקע חשמל + USB"
+            },
+            {
+              "v": "plus",
+              "label": "2 שקעים + USB-C + טעינה אלחוטית"
+            },
+            {
+              "v": "data",
+              "label": "2 שקעים + USB-C + רשת + HDMI"
+            }
+          ]
+        },
+        {
+          "type": "toggle",
+          "key": "screen",
+          "title": "הכנה למסך",
+          "sub": "מסך על הקיר האחורי, לחדר עם גב אטום",
+          "showWhen": {
+            "back": "solid"
+          }
+        }
+      ]
+    },
+    {
+      "id": "demo",
+      "title": "הדגמה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "door",
+          "label": "הדלת",
+          "options": [
+            {
+              "v": "closed",
+              "label": "סגורה"
+            },
+            {
+              "v": "open",
+              "label": "פתוחה"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pricing": {
+    "_help": "חדרי שקט מתומחרים בהצעת מחיר אישית בלבד.",
+    "currency": "₪",
+    "label": "מחיר משוער",
+    "note": "לא כולל הובלה והרכבה",
+    "rules": [
+      {
+        "type": "area",
+        "label": "חדר שקט",
+        "amount": 0
+      }
+    ]
+  }
+}
