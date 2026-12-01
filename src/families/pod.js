@@ -102,11 +102,11 @@ export const pod = {
       { const sp = rrect(new THREE.Shape(), W, H - y0, r, 0, y0 + (H - y0) / 2); sp.holes.push(rrect(new THREE.Path(), W - 2 * t, H - y0 - 2 * t, Math.max(.01, r - t * .7), 0, y0 + (H - y0) / 2));
         const g = new THREE.ExtrudeGeometry(sp, { depth: D, bevelEnabled: false, curveSegments: 14 }); g.translate(0, 0, -D / 2); G.shell.add(mk(g, extMat)); }
       if (!round && S.cap !== 'same') { const cm = S.cap === 'white' ? white : capMat;
-        G.shell.add(box(W + .008, .09, D + .008, cm, 0, H - .045, 0)); G.shell.add(box(W + .008, .055, D + .008, cm, 0, y0 + .0275, 0)); }
+        G.shell.add(box(W + .01, .096, D + .01, cm, 0, H - .042, 0)); G.shell.add(box(W + .01, .06, D + .01, cm, 0, y0 + .026, 0)); }   /* a little proud of the shell on every face, so the two never fight for the same surface */
       /* feet or castors, a vent on the roof */
       [-1, 1].forEach(sx => [-1, 1].forEach(sz => { const x = sx * (W / 2 - .12), z = sz * (D / 2 - .12);
         if (S.wheels) { G.shell.add(mk(new THREE.CylinderGeometry(.028, .028, .024, 18).rotateZ(Math.PI / 2), dark, x, .028, z)); } else G.shell.add(cyl(.024, y0, steel, x, y0 / 2, z, 16)); }));
-      G.shell.add(box(.3, .03, .2, dark, 0, H + .012, -D * .1));
+      G.shell.add(box(.3, .03, .2, dark, 0, H + .02, -D * .1));
       const iw = W - 2 * t, ih = H - y0 - 2 * t, yf = y0 + t, yc = H - t;   /* clear inside: width, height, floor, ceiling */
       /* lining: carpet, felt on the side walls and the ceiling, light */
       const ft = .028, zb = -D / 2 + (S.back === 'glass' ? .05 : t), zfr = D / 2 - .07, il = zfr - zb, zc = (zfr + zb) / 2;
@@ -123,8 +123,10 @@ export const pod = {
       /* front: frame, a fixed pane beside the door when the room is wide, the door on its hinge */
       const zf = D / 2 - .035, dw = Math.min(.86, iw - .04), fixW = iw - dw - .04, hs = S.hinge === 'left' ? -1 : 1;
       frame(G.front, iw, ih, yf, zf);
-      const doorCx = fixW > .15 ? hs * (iw / 2 - .02 - dw / 2) : 0;
-      if (fixW > .15) { const fx = -hs * (iw / 2 - fixW / 2); G.front.add(box(fixW, ih - .04, .012, glass, fx, yf + ih / 2, zf)); G.front.add(box(.035, ih, .05, trimMat, doorCx - hs * (dw / 2 + .0175), yf + ih / 2, zf)); }
+      /* a wide room (two people and up) has its door in the middle, with a fixed pane on each side; a narrow one has it at the hinge side */
+      const mid = fixW > .7, doorCx = mid ? 0 : fixW > .15 ? hs * (iw / 2 - .02 - dw / 2) : 0;
+      if (mid) [-1, 1].forEach(e => { const pw = (iw - dw) / 2 - .035; G.front.add(box(pw, ih - .04, .012, glass, e * (dw / 2 + .035 + pw / 2), yf + ih / 2, zf)); G.front.add(box(.035, ih, .05, trimMat, e * (dw / 2 + .0175), yf + ih / 2, zf)); });
+      else if (fixW > .15) { const fx = -hs * (iw / 2 - fixW / 2); G.front.add(box(fixW, ih - .04, .012, glass, fx, yf + ih / 2, zf)); G.front.add(box(.035, ih, .05, trimMat, doorCx - hs * (dw / 2 + .0175), yf + ih / 2, zf)); }
       hingeS = hs; hingeX = doorCx + hs * dw / 2;
       { const dx = -hs * dw / 2, dh = ih - .03;   /* door, built around its hinge line */
         G.door.add(box(dw - .01, dh, .012, glass, dx, yf + ih / 2, 0));
@@ -158,12 +160,16 @@ export const pod = {
       } else if (inner !== 'empty') {
         const side = -hs, wx = wallX(side), dl = Math.min(il - .1, 1.2), dd = Math.min(.5, Math.max(.34, iw * .42)), dz = zc - (il - dl) / 2 + .03;
         const dy = yf + (inner === 'stand' ? 1.05 : inner === 'elec' ? .9 : .74);
-        top(dl, dd, wx, dy, dz, side);
-        if (inner === 'elec') {   /* electric desk on one column: foot plate, two-stage column, hand control under the edge */
-          const cx = wx - side * dd * .42; G.inside.add(box(.46, .014, .5, trimMat, cx, yf + .02, dz)); G.inside.add(box(.085, (dy - yf) * .6, .085, trimMat, cx, yf + (dy - yf) * .3, dz));
-          G.inside.add(box(.062, (dy - yf) * .46, .062, steel, cx, yf + (dy - yf) * .76, dz)); G.inside.add(box(.3, .02, .36, trimMat, cx, dy - .012, dz)); G.inside.add(box(.02, .022, .11, dark, wx - side * (dd - .02), dy - .018, dz + dl * .3));
+        const el = inner === 'elec', ex = wx - side * (dd / 2 + .07);   /* the electric desk stands free of the wall, its top centred on the column */
+        top(dl, dd, el ? wx - side * .07 : wx, dy, dz, side);
+        if (el) {   /* single electric column: a flat square foot plate, a three-stage square column, a cross bracket under the top with the control box, a keypad at the front edge */
+          const hgt = dy - yf - .03, st = hgt / 3;
+          G.inside.add(box(.5, .012, .5, trimMat, ex, yf + .018, dz));
+          [[.092, 0], [.076, 1], [.06, 2]].forEach(([w, i]) => G.inside.add(box(w, st + .01, w, trimMat, ex, yf + .024 + st * (i + .5), dz)));
+          G.inside.add(box(.05, .018, Math.min(dl - .12, .62), trimMat, ex, dy - .01, dz)); G.inside.add(box(Math.min(dd - .08, .4), .018, .05, trimMat, ex, dy - .01, dz));
+          G.inside.add(box(.14, .045, .1, dark, ex + side * .09, dy - .042, dz - .1)); G.inside.add(box(.02, .022, .11, dark, wx - side * (dd + .05), dy - .018, dz + dl * .3));
         } else [-1, 1].forEach(e => G.inside.add(box(.03, .1, .03, trimMat, wx - side * .05, dy - .05, dz + e * (dl / 2 - .1))));
-        sockets(wx, dy + .2, dz, side);
+        sockets(wx, (el ? yf + .74 : dy) + .2, dz, side);
         /* seat on the opposite wall */
         const ox = wallX(-side);
         if (inner === 'sit') { G.inside.add(box(.44, .42, Math.min(.62, il - .3), padMat, ox + side * .22, yf + .21, zc - .04)); G.inside.add(box(.1, .5, Math.min(.62, il - .3), padMat, ox + side * .05, yf + .7, zc - .04)); }
