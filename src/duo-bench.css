@@ -125,6 +125,3 @@
 }
 @media (max-width:600px){#mrcfg .mrc-stage{touch-action:pan-y}}
 @media (max-width:420px){#mrcfg .mrc-sw{grid-template-columns:repeat(6,1fr)}}
-
-/* a section with nothing to choose on a locked page */
-#mrcfg .mrc-sec.mrc-fixed .mrc-sh{cursor:default}#mrcfg .mrc-sec.mrc-fixed .mrc-sh svg{visibility:hidden}

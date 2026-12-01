@@ -187,3 +187,6 @@
 #mrcfg .mrc-sw button[hidden]{display:none}
 
 #mrcfg .mrc-foot .mrc-note{margin:2px 0 0;font-size:11.5px;line-height:1.45;color:#66655f;text-align:start}
+
+/* a section with nothing to choose on a locked page */
+#mrcfg .mrc-sec.mrc-fixed .mrc-sh{cursor:default}#mrcfg .mrc-sec.mrc-fixed .mrc-sh svg{visibility:hidden}
