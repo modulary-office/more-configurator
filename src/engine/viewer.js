@@ -121,7 +121,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
   /* input: one finger / mouse = orbit · two fingers = pinch zoom + pan · right-drag or shift = pan · double tap = reset */
   const el = renderer.domElement, ptrs = new Map(); let g0 = null, lastTap = 0;
   const phoneLayout = () => matchMedia('(max-width:980px)').matches && matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 600;
-  const rMin = () => fitR() * .3, rMax = () => fitR() * 2.6;
+  const rMin = () => Math.max(fitR() * .3, P.minR ? P.minR() : 0), rMax = () => fitR() * 2.6;   /* a family may ask to be kept at arm's length (a room you could otherwise zoom into the wall of) */
   const clampT = () => { const { lx, lz } = P.clampBox(); goal.tx = Math.max(-lx, Math.min(lx, goal.tx)); goal.tz = Math.max(-lz, Math.min(lz, goal.tz)); goal.ty = Math.max(.05, Math.min(P.maxY ? P.maxY() : 1.4, goal.ty)); };
   function pan(dx, dy) {
     const h = stage.clientHeight || 1, k = 2 * cam.r * Math.tan(camera.fov * Math.PI / 360) / h;
