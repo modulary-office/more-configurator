@@ -102,6 +102,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
   root._pmapNow = () => S.pmap;
   root._state = () => JSON.parse(JSON.stringify(S));
   root._explode = v => { explodeGoal = v ? 1 : 0; };
+  root._fit = () => fitR();   /* films keep the camera fitted while the product changes size */
   root._pick = k => { const msg = P.pick && P.pick(k); if (msg) { ui.refresh && ui.refresh(); } return !!msg; };
   let autoRot = true, lastInput = performance.now() - 9000, explode = 0, explodeGoal = 0;
   function fitR() { const sw = stage.clientWidth, sh = stage.clientHeight, asp = sw && sh ? sw / sh : 1.4; const base = 1.5 + 1.5 * P.fitSpan(); return base * (asp < 1.1 ? Math.pow(1.1 / asp, .75) : 1); }
