@@ -7,29 +7,28 @@ import { easeBox } from '../engine/geo.js';
    · ext (RAL) · cap ('black' | 'white' | 'same') · back ('solid' | 'glass') · hinge ('right' | 'left') · wheels
    · inner ('stand' | 'sit' | 'elec' | 'meet' | 'empty') · felt · acoustic ('std' | 'full') · shape ('rect' | 'curve' | 'round') · decor
    · light ('led' | 'video') · power ('basic' | 'plus' | 'data') · screen · door ('closed' | 'open' – a demonstration) */
-import { topTexture, thumbTop } from '../engine/textures.js';
+import { topTexture, thumbTop, genWeave, fabThumb } from '../engine/textures.js';
 
 const FALLBACK = { id: '', he: '', hex: '#3a3a3c' };
 const byId = (arr, id) => (arr || []).find(x => x.id === id) || (arr || [])[0] || FALLBACK;
 const SIZES = { s1: 'תא טלפון ליחיד', w1: 'חדר עבודה ליחיד', m2: 'חדר לשניים', m4: 'חדר ישיבות לארבעה' };
 const INNER = { stand: 'מדף עמידה + שרפרף גבוה', sit: 'שולחן ישיבה + מושב מרופד', elec: 'שולחן חשמלי על רגל אחת', meet: 'שולחן מרכזי + ספסלים מרופדים', empty: 'ללא ריהוט פנימי' };
 const SHAPES = { rect: 'ישרה', curve: 'ארגונומית קעורה', round: 'פינות מעוגלות' };
-const FELT = { lgrey: ['אפור בהיר', '#b8b8b4'], dgrey: ['אפור כהה', '#5b5c5f'], beige: ['בז׳', '#cabda6'], mustard: ['חרדל', '#d2a436'], green: ['ירוק זית', '#7c8965'], blue: ['כחול אפרפר', '#6d8ca0'], terra: ['טרקוטה', '#b2654a'] };
 const POWER = { basic: 'שקע חשמל + USB', plus: '2 שקעים + USB-C + טעינה אלחוטית', data: '2 שקעים + USB-C + רשת + HDMI' };
 const LIGHT = { led: 'תאורת LED בתקרה', video: 'תאורת LED בתקרה + פסי תאורה לשיחות וידאו' };
 const CAP = { black: 'שחור', white: 'לבן', same: 'בצבע המעטפת' };
-const lists = cat => { const items = n => (cat[n] && cat[n].items) || []; return { DEC: items('decors'), RAL: items('ral') }; };
-const felt = S => FELT[S.felt] || FELT.lgrey;
+const lists = cat => { const items = n => (cat[n] && cat[n].items) || []; return { DEC: items('decors'), RAL: items('ral'), FAB: items('fabrics') }; };
 const hasDesk = S => S.inner !== 'empty';
 
 export const pod = {
   ui(product, cat, S) {
-    const { DEC, RAL } = lists(cat);
+    const { DEC, RAL, FAB } = lists(cat);
+    const felt = () => { const f = byId(FAB, S.felt); return [`בד ${f.he}`, f.hex]; };   /* the acoustic lining takes its shade from the MODULARY fabric fan, as the partitions do */
     const ral = () => byId(RAL, S.ext), dec = () => byId(DEC, S.decor), round = () => S.corner === 'round';
     const sizeTxt = () => `${S.w} × ${S.d} × ${S.h} ס״מ`;
     const shellTxt = () => `מעטפת RAL ${ral().id} · ${ral().he}, ${round() ? 'פינות מעוגלות' : 'פינות ישרות'}${!round() && S.cap !== 'same' ? `, גג ובסיס ${CAP[S.cap] || CAP.black}` : ''}`;
     const frontTxt = () => `חזית זכוכית אקוסטית עם דלת, ציר ${S.hinge === 'left' ? 'שמאל' : 'ימין'} · גב ${S.back === 'glass' ? 'זכוכית' : 'אטום'}${S.wheels ? ' · על גלגלים' : ''}`;
-    const insideTxt = () => `${INNER[S.inner] || INNER.stand} · לבד ${felt(S)[0]}${S.acoustic === 'full' ? ' · מחיצות אקוסטיות פנימיות לשקט מלא' : ''}`;
+    const insideTxt = () => `${INNER[S.inner] || INNER.stand}${S.inner === 'meet' && S.etable ? ' (שולחן חשמלי מתכוונן על רגל אחת)' : ''} · ריפוד אקוסטי ${felt()[0]}${S.acoustic === 'full' ? ' · מחיצות אקוסטיות פנימיות לשקט מלא' : ''}`;
     const deskTxt = () => hasDesk(S) ? `פלטה ${SHAPES[S.shape] || SHAPES.rect}, ${dec().he}` : '';
     const techTxt = () => `${LIGHT[S.light] || LIGHT.led} · ${POWER[S.power] || POWER.basic} · אוורור שקט${S.screen ? ' · הכנה למסך' : ''}`;
     return {
@@ -38,27 +37,28 @@ export const pod = {
       sectionValue: k => ({
         size: `${SIZES[S.size] || ''} · ${S.w}×${S.d}`,
         shell: `<i style="background:${ral().hex}"></i>RAL ${ral().id} · ${round() ? 'מעוגל' : 'ישר'}`,
-        inside: `<i style="background:${felt(S)[1]}"></i>${(INNER[S.inner] || '').split(' + ')[0]}`,
+        inside: `<i style="background-image:url(${fabThumb(felt()[1])})"></i>${(INNER[S.inner] || '').split(' + ')[0]}`,
         desk: hasDesk(S) ? `<i style="background-image:url(${thumbTop(dec())})"></i>${SHAPES[S.shape] || ''}` : 'ללא',
         tech: S.light === 'video' ? 'תאורת וידאו' : 'LED',
         demo: S.door === 'open' ? 'דלת פתוחה' : 'דלת סגורה'
       }[k]),
       toast: k => {
         if (k === 'ext') return [`צבע המעטפת: RAL ${ral().id} · ${ral().he}`, `background:${ral().hex}`];
-        if (k === 'felt') return [`לבד אקוסטי: ${felt(S)[0]}`, `background:${felt(S)[1]}`];
+        if (k === 'felt') return [`ריפוד אקוסטי: ${felt()[0]}`, `background:${felt()[1]}`];
         if (k === 'corner') return [round() ? 'פינות מעוגלות – בתוספת מחיר' : 'פינות ישרות – סטנדרט'];
         if (k === 'acoustic') return [S.acoustic === 'full' ? 'מחיצות אקוסטיות פנימיות לשקט מלא' : 'ריפוד לבד אקוסטי סטנדרטי'];
+        if (k === 'etable') return [S.etable ? 'שולחן מרכזי חשמלי מתכוונן' : 'שולחן מרכזי בגובה קבוע'];
         if (['inner', 'shape', 'decor', 'decorFin'].includes(k)) return [deskTxt() || INNER.empty];
         if (['light', 'power', 'screen'].includes(k)) return [techTxt()];
         if (k === 'door') return [S.door === 'open' ? 'הדלת נפתחת' : 'הדלת נסגרת'];
         return [sizeTxt()];
       },
       code: () => [product.codePrefix || 'QP', String(S.size).toUpperCase(), `${S.w}x${S.d}x${S.h}`, round() ? 'RND' : 'SQ', 'R' + ral().id, !round() && S.cap !== 'same' ? 'C' + String(S.cap || 'black')[0].toUpperCase() : '', S.back === 'glass' ? 'GB' : 'SB', S.hinge === 'left' ? 'HL' : 'HR',
-        String(S.inner).toUpperCase(), 'F' + String(S.felt).toUpperCase(), S.acoustic === 'full' ? 'AC2' : '', hasDesk(S) ? String(S.shape).toUpperCase() + '-' + String(dec().code || S.decor).toUpperCase() : '', S.light === 'video' ? 'LV' : 'L', 'P' + String(S.power)[0].toUpperCase(), S.screen ? 'SCR' : '', S.wheels ? 'WH' : ''].filter(Boolean).join('-'),
+        String(S.inner).toUpperCase() + (S.inner === 'meet' && S.etable ? 'E' : ''), 'F' + String(byId(FAB, S.felt).code || S.felt).toUpperCase(), S.acoustic === 'full' ? 'AC2' : '', hasDesk(S) ? String(S.shape).toUpperCase() + '-' + String(dec().code || S.decor).toUpperCase() : '', S.light === 'video' ? 'LV' : 'L', 'P' + String(S.power)[0].toUpperCase(), S.screen ? 'SCR' : '', S.wheels ? 'WH' : ''].filter(Boolean).join('-'),
       summary: () => [`${product.name} – ${SIZES[S.size] || ''}`, `מידות חוץ ${sizeTxt()}`, shellTxt(), frontTxt(), insideTxt(), deskTxt(), techTxt()],
       parts: () => [
         { key: 'shell', title: 'מעטפת', head: SIZES[S.size] || '', chip: ral().hex, rows: [['מידות חוץ', sizeTxt()], ['צבע', `RAL ${ral().id} · ${ral().he}`], ['פינות', round() ? 'מעוגלות (תוספת)' : 'ישרות (סטנדרט)'], !round() ? ['גג ובסיס', CAP[S.cap] || CAP.black] : null, ['גב', S.back === 'glass' ? 'זכוכית' : 'אטום'], ['דלת', `זכוכית אקוסטית, ציר ${S.hinge === 'left' ? 'שמאל' : 'ימין'}`], ['בסיס', S.wheels ? 'גלגלים' : 'רגליות פילוס']].filter(Boolean) },
-        { key: 'inside', title: 'פנים', head: felt(S)[0], chip: felt(S)[1], rows: [['ריהוט', INNER[S.inner] || ''], ['לבד אקוסטי', felt(S)[0]], ['שקט מלא', S.acoustic === 'full' ? 'כן – מחיצות אקוסטיות פנימיות' : 'לא']] },
+        { key: 'inside', title: 'פנים', head: felt()[0], chip: felt()[1], rows: [['ריהוט', INNER[S.inner] || ''], ['ריפוד אקוסטי', felt()[0]], S.inner === 'meet' ? ['שולחן מרכזי', S.etable ? 'חשמלי מתכוונן, רגל אחת' : 'גובה קבוע'] : null, ['שקט מלא', S.acoustic === 'full' ? 'כן – מחיצות אקוסטיות פנימיות' : 'לא']].filter(Boolean) },
         hasDesk(S) ? { key: 'desk', title: 'פלטה', head: dec().he, rows: [['צורה', SHAPES[S.shape] || ''], ['גוון', dec().he]] } : null,
         { key: 'tech', title: 'תאורה וחשמל', head: '', rows: [['תאורה', LIGHT[S.light] || LIGHT.led], ['חשמל', POWER[S.power] || POWER.basic], ['אוורור', 'מאווררים שקטים, כלול'], ['מסך', S.screen ? 'הכנה למסך על הקיר' : 'ללא']] }
       ].filter(Boolean)
@@ -66,10 +66,13 @@ export const pod = {
   },
 
   create({ THREE, scene, maxAniso, ao, S, cat, tweenColor, showDims }) {
-    const { DEC, RAL } = lists(cat);
+    const { DEC, RAL, FAB } = lists(cat);
+    const felt = () => { const f = byId(FAB, S.felt); return [`בד ${f.he}`, f.hex]; };
     const hexOf = id => byId(RAL, id).hex || '#3a3a3c';
     const std = (color, roughness = .6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, envMapIntensity: .7 });
-    const extMat = std(hexOf(S.ext), .55, .1), feltMat = std(felt(S)[1], 1), padMat = std(felt(S)[1], .95), capMat = std(0x18181a, .7), trimMat = std(0x161618, .5, .4);
+    const weave = new THREE.CanvasTexture(genWeave(256)); weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.colorSpace = THREE.SRGBColorSpace; weave.anisotropy = maxAniso;
+    const fabric = () => new THREE.MeshPhysicalMaterial({ color: felt()[1], map: weave, roughness: .96, sheen: 1, sheenRoughness: .6, sheenColor: new THREE.Color(0xffffff).multiplyScalar(.28), envMapIntensity: .4 });
+    const extMat = std(hexOf(S.ext), .55, .1), feltMat = fabric(), padMat = fabric(), gapMat = std(0x232325, 1), capMat = std(0x18181a, .7), trimMat = std(0x161618, .5, .4);
     const carpet = std(0x3a3b3d, 1), dark = std(0x1b1b1d, .6), steel = std(0xb9bcc0, .35, .85), white = std(0xeeeeec, .5);
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xdfeaec, transparent: true, opacity: .16, roughness: .04, metalness: 0, depthWrite: false, side: THREE.DoubleSide });
     const glow = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff3d6, emissiveIntensity: 1.6, roughness: .4 });
@@ -82,6 +85,11 @@ export const pod = {
     }
     const mk = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
     const box = (w, h, d, mat, x, y, z) => mk(easeBox(new THREE.BoxGeometry(w, h, d)), mat, x, y, z);
+    /* upholstered pieces: softly rounded edges, and the weave laid at its real scale on every face */
+    const pad = (w, h, d, mat, x, y, z, soft = .012) => { const g = easeBox(new THREE.BoxGeometry(w, h, d), Math.min(soft, w / 3, h / 3, d / 3)), p = g.attributes.position, nn = g.attributes.normal, uv = g.attributes.uv, T = .26;
+      for (let i = 0; i < p.count; i++) { const ax = Math.abs(nn.getX(i)), ay = Math.abs(nn.getY(i)), az = Math.abs(nn.getZ(i));
+        if (ax >= ay && ax >= az) uv.setXY(i, p.getZ(i) / T, p.getY(i) / T); else if (ay >= az) uv.setXY(i, p.getX(i) / T, p.getZ(i) / T); else uv.setXY(i, p.getX(i) / T, p.getY(i) / T); }
+      return mk(g, mat, x, y, z); };
     const cyl = (r, h, mat, x, y, z, seg = 24) => mk(new THREE.CylinderGeometry(r, r, h, seg), mat, x, y, z);
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     /* rounded rectangle, centred on cx/cy, as a Shape or a hole */
@@ -111,15 +119,19 @@ export const pod = {
       /* lining: carpet, felt on the side walls and the ceiling, light */
       const ft = .028, zb = -D / 2 + (S.back === 'glass' ? .05 : t), zfr = D / 2 - .07, il = zfr - zb, zc = (zfr + zb) / 2;
       G.inside.add(box(iw, .012, il, carpet, 0, yf + .006, zc));
-      [-1, 1].forEach(sx => G.inside.add(box(ft, ih - .02, il, feltMat, sx * (iw / 2 - ft / 2), yf + ih / 2, zc)));
-      G.inside.add(box(iw - 2 * ft, ft, il, feltMat, 0, yc - ft / 2, zc));
+      [-1, 1].forEach(sx => G.inside.add(pad(ft, ih - .02, il, feltMat, sx * (iw / 2 - ft / 2), yf + ih / 2, zc, .003)));
+      G.inside.add(pad(iw - 2 * ft, ft, il, feltMat, 0, yc - ft / 2, zc, .003));
       G.inside.add(box(Math.min(.5, iw * .5), .012, .12, glow, 0, yc - ft - .006, zc + il * .12));
-      if (S.acoustic === 'full') {   /* padded acoustic cushions stacked on both side walls */
-        const n = Math.max(4, Math.round((ih - .1) / .34)), ph = (ih - .1) / n;
-        [-1, 1].forEach(sx => { for (let i = 0; i < n; i++) G.inside.add(box(.05, ph - .012, il - .04, padMat, sx * (iw / 2 - ft - .025), yf + .05 + ph * (i + .5), zc)); }); }
+      if (S.acoustic === 'full') {   /* inner acoustic partitions: padded cushions stacked on the side walls (and the solid back), each a little apart so a shadow line shows between them */
+        const n = Math.max(4, Math.round((ih - .1) / .36)), ph = (ih - .1) / n, gap = .014, pt = .05;
+        [-1, 1].forEach(sx => { G.inside.add(box(.006, ih - .1, il - .04, gapMat, sx * (iw / 2 - ft - .003), yf + .05 + (ih - .1) / 2, zc));
+          for (let i = 0; i < n; i++) G.inside.add(pad(pt, ph - gap, il - .05, padMat, sx * (iw / 2 - ft - pt / 2 - .004), yf + .05 + ph * (i + .5), zc, .016)); });
+        if (S.back !== 'glass') { G.inside.add(box(iw - 2 * ft - .12, ih - .1, .006, gapMat, 0, yf + .05 + (ih - .1) / 2, zb + ft + .003));
+          for (let i = 0; i < n; i++) G.inside.add(pad(iw - 2 * ft - .13, ph - gap, pt, padMat, 0, yf + .05 + ph * (i + .5), zb + ft + pt / 2 + .004, .016)); }
+      }
       /* back: solid with felt, or glass in a frame */
       if (S.back === 'glass') { G.shell.add(box(iw, ih, .012, glass, 0, yf + ih / 2, -D / 2 + .03)); frame(G.shell, iw, ih, yf, -D / 2 + .03); }
-      else { G.shell.add(box(iw + .02, ih + .02, .03, extMat, 0, yf + ih / 2, -D / 2 + .02)); G.inside.add(box(iw - 2 * ft, ih - .02, ft, feltMat, 0, yf + ih / 2, zb + ft / 2)); }
+      else { G.shell.add(box(iw + .02, ih + .02, .03, extMat, 0, yf + ih / 2, -D / 2 + .02)); G.inside.add(pad(iw - 2 * ft, ih - .02, ft, feltMat, 0, yf + ih / 2, zb + ft / 2, .003)); }
       /* front: frame, a fixed pane beside the door when the room is wide, the door on its hinge */
       const zf = D / 2 - .035, dw = Math.min(.86, iw - .04), fixW = iw - dw - .04, hs = S.hinge === 'left' ? -1 : 1;
       frame(G.front, iw, ih, yf, zf);
@@ -150,10 +162,12 @@ export const pod = {
       const inner = S.inner;
       if (inner === 'meet') {   /* benches on both side walls, a table down the middle on one column */
         const bl = il - .16, sd = .46;
-        [-1, 1].forEach(sx => { const x = wallX(sx) - sx * sd / 2; G.inside.add(box(sd, .4, bl, padMat, x, yf + .2, zc)); G.inside.add(box(.11, .46, bl, padMat, wallX(sx) - sx * .055, yf + .66, zc)); });
+        [-1, 1].forEach(sx => { const x = wallX(sx) - sx * sd / 2; G.inside.add(pad(sd, .4, bl, padMat, x, yf + .2, zc, .03)); G.inside.add(pad(.11, .46, bl, padMat, wallX(sx) - sx * .055, yf + .66, zc, .03)); });
         const tw = Math.max(.45, Math.min(.75, iw - 2 * sd - .34)), tl = Math.min(bl - .2, 1.3), tz = zc - (bl - tl) / 2 + .02;
         const tg = easeBox(new THREE.BoxGeometry(tw, .025, tl)); { const p = tg.attributes.position, uv = tg.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getZ(i) / .9, p.getX(i) / .9); }
-        G.inside.add(mk(tg, decMat(S.decor), 0, yf + .735, tz)); G.inside.add(box(.07, .72, .07, trimMat, 0, yf + .36, tz)); G.inside.add(box(.42, .012, .5, trimMat, 0, yf + .018, tz));
+        G.inside.add(mk(tg, decMat(S.decor), 0, yf + .735, tz)); if (S.etable) { [[.092, 0], [.076, 1], [.06, 2]].forEach(([w, i]) => G.inside.add(box(w, .245, w, trimMat, 0, yf + .024 + .235 * (i + .5), tz))); G.inside.add(box(.05, .018, Math.min(tl - .2, .6), trimMat, 0, yf + .722, tz)); G.inside.add(box(Math.min(tw - .1, .4), .018, .05, trimMat, 0, yf + .722, tz)); G.inside.add(box(.02, .022, .11, dark, tw / 2 - .03, yf + .716, tz + tl / 2 - .12)); }
+        else G.inside.add(box(.07, .72, .07, trimMat, 0, yf + .36, tz));
+        G.inside.add(box(S.etable ? .5 : .42, .012, .5, trimMat, 0, yf + .018, tz));
         hotPts.desk = V(0, yf + .78, tz);
         if (S.power !== 'basic') G.inside.add(cyl(.045, .006, dark, 0, yf + .75, tz - tl * .25));
         sockets(wallX(-1), yf + .95, zc - bl * .3, -1);
@@ -172,7 +186,7 @@ export const pod = {
         sockets(wx, (el ? yf + .74 : dy) + .2, dz, side);
         /* seat on the opposite wall */
         const ox = wallX(-side);
-        if (inner === 'sit') { G.inside.add(box(.44, .42, Math.min(.62, il - .3), padMat, ox + side * .22, yf + .21, zc - .04)); G.inside.add(box(.1, .5, Math.min(.62, il - .3), padMat, ox + side * .05, yf + .7, zc - .04)); }
+        if (inner === 'sit') { G.inside.add(pad(.44, .42, Math.min(.62, il - .3), padMat, ox + side * .22, yf + .21, zc - .04, .03)); G.inside.add(pad(.1, .5, Math.min(.62, il - .3), padMat, ox + side * .05, yf + .7, zc - .04, .03)); }
         else { const sx2 = ox + side * Math.min(.3, iw * .28), sh = inner === 'stand' ? .72 : .62;
           G.inside.add(cyl(.16, .05, padMat, sx2, yf + sh, zc)); G.inside.add(cyl(.02, sh - .04, steel, sx2, yf + sh / 2, zc, 12)); G.inside.add(cyl(.17, .014, trimMat, sx2, yf + .012, zc)); G.inside.add(mk(new THREE.TorusGeometry(.12, .008, 8, 24).rotateX(Math.PI / 2), steel, sx2, yf + .28, zc)); }
         if (S.light === 'video') [-1, 1].forEach(e => G.inside.add(box(.014, .5, .03, glow, wx - side * .012, dy + .62, dz + e * Math.min(.3, dl * .3))));
@@ -191,7 +205,7 @@ export const pod = {
     function frame(g, iw, ih, yf, z) { [-1, 1].forEach(e => g.add(box(.035, ih, .05, trimMat, e * (iw / 2 - .0175), yf + ih / 2, z))); [[yf + .0175], [yf + ih - .0175]].forEach(([y]) => g.add(box(iw, .035, .05, trimMat, 0, y, z))); }
     function update(k) {
       if (k === 'ext') { tweenColor(extMat, hexOf(S.ext), 350); return; }
-      if (k === 'felt') { tweenColor(feltMat, felt(S)[1], 350); tweenColor(padMat, felt(S)[1], 350); return; }
+      if (k === 'felt') { tweenColor(feltMat, felt()[1], 350); tweenColor(padMat, felt()[1], 350); return; }
       if (k === 'door') { swingT = { a: swing, b: S.door === 'open' ? 1 : 0, t: 0 }; return; }
       build();
     }
