@@ -373,15 +373,19 @@ export const desk = {
         case 'fold': {
           /* folding tables on castors, with a flip-top arm under each end of the top.
              Torino: a round column in the frame colour standing in a dark collar on a cast aluminium foot whose two arms splay front and back; light arm and beam, red release lever.
-             Napoli (split): one colour throughout – the column divides low down into two legs that sweep out front and back to the castors. */
-          const zf = Ds / 2 - .05, sp = !!F().split, yc = sp ? .3 : .17, lite = sp ? metal : foldLite, ft = sp ? metal : alu;
+             Napoli (split): one colour throughout – the column divides low down into two legs that sweep out front and back to the castors.
+             Sydney (bar): a flat oval column in the frame colour with a dark rounded elbow under the top, on a polished bar foot; for tops up to 180 × 80. */
+          const zf = Ds / 2 - .05, sp = !!F().split, bar = !!F().bar, yc = sp ? .3 : bar ? .095 : .17, lite = sp || bar ? metal : foldLite, ft = sp ? metal : alu;
+          if (bar) { const c2 = sh(new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, yt - .08 - yc, 28), metal)); c2.scale.set(.8, 1, 1.35); c2.position.set(x, (yt - .08 + yc) / 2, z0); g.add(c2);
+            const el = sh(new THREE.Mesh(new THREE.SphereGeometry(.036, 22, 16), dark)); el.scale.set(.85, 1.25, 1.35); el.position.set(x, yt - .075, z0); g.add(el);
+            g.add(box(.045, .028, 2 * zf - .02, chrome, x, .082, z0)); } else {
           const col = sh(new THREE.Mesh(new THREE.CylinderGeometry(sp ? .027 : .03, sp ? .03 : .03, yt - .035 - yc, 28), metal)); col.position.set(x, (yt - .035 + yc) / 2, z0); g.add(col);
           if (!sp) { const cl = sh(new THREE.Mesh(new THREE.CylinderGeometry(.037, .04, .075, 28), dark)); cl.position.set(x, yc + .01, z0); g.add(cl); }
-          else { const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.031, 20, 14), metal)); kn.scale.set(1, 1.5, 1.25); kn.position.set(x, yc - .01, z0); g.add(kn); }
+          else { const kn = sh(new THREE.Mesh(new THREE.SphereGeometry(.031, 20, 14), metal)); kn.scale.set(1, 1.5, 1.25); kn.position.set(x, yc - .01, z0); g.add(kn); } }
           [-1, 1].forEach(s => {
             if (sp) { const P0 = V(x, yc - .005, z0 + s * .012), P1 = V(x, .2, z0 + s * (zf * .42)), P2 = V(x, .088, z0 + s * (zf - .012));   /* a leg that sweeps out: two tapered runs */
               g.add(tube(P0, P1, .027, .022, metal)); g.add(tube(P1, P2, .022, .015, metal)); const el = sh(new THREE.Mesh(new THREE.SphereGeometry(.022, 16, 12), metal)); el.position.copy(P1); g.add(el); }
-            else g.add(tube(V(x, yc - .005, z0 + s * .02), V(x, .088, z0 + s * (zf - .015)), .024, .015, alu));                 /* cast arm of the foot */
+            else if (!bar) g.add(tube(V(x, yc - .005, z0 + s * .02), V(x, .088, z0 + s * (zf - .015)), .024, .015, alu));                 /* cast arm of the foot */
             const hub = sh(new THREE.Mesh(new THREE.CylinderGeometry(.016, .016, .03, 16), ft)); hub.position.set(x, .08, z0 + s * (zf - .008)); g.add(hub);
             g.add(box(.034, .03, .012, ft, x, .058, z0 + s * (zf - .008)));
             const wh = sh(new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .022, 24), castorMat)); wh.rotation.z = Math.PI / 2; wh.position.set(x, .034, z0 + s * zf); g.add(wh);
@@ -389,7 +393,7 @@ export const desk = {
           });
           g.add(box(.055, .022, Ds - .16, lite, x, yt - .011, z0));                                    /* flip-top arm under the top */
           g.add(box(.07, .03, .09, lite, x, yt - .04, z0));                                            /* hinge block on the column */
-          if (!sp) { const lv = sh(new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .03, 20), foldRed)); lv.position.set(x, yt - .07, z0 - .045); g.add(lv);
+          if (!sp && !bar) { const lv = sh(new THREE.Mesh(new THREE.CylinderGeometry(.021, .021, .03, 20), foldRed)); lv.position.set(x, yt - .07, z0 - .045); g.add(lv);
             g.add(box(.012, .05, .012, foldRed, x + side * .028, yt - .1, z0 - .045)); }               /* release lever */
           break;
         }
