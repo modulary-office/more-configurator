@@ -147,7 +147,9 @@
     "nickel": false,
     "panel": "right",
     "pos": "sit",
-    "pbox": false
+    "pbox": false,
+    "rtype": "ride",
+    "rped": "dr"
   },
   "sections": [
     {
@@ -1211,7 +1213,7 @@
         {
           "type": "seg",
           "key": "ret",
-          "label": "שלוחה בצורת L",
+          "label": "שלוחה",
           "showWhen": {
             "layout": "single"
           },
@@ -1232,6 +1234,40 @@
         },
         {
           "type": "seg",
+          "key": "rtype",
+          "label": "סוג השלוחה",
+          "layout": "list",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ]
+          },
+          "optionsBy": {
+            "key": "frame",
+            "map": {
+              "electric": [
+                {
+                  "v": "ride",
+                  "label": "רוכבת – עמוד השולחן יוצא מתוך השלוחה"
+                }
+              ],
+              "*": [
+                {
+                  "v": "att",
+                  "label": "רתומה – קסקט על יחידת מגירות, מחובר לשולחן"
+                },
+                {
+                  "v": "ride",
+                  "label": "רוכבת – השלד רוכב על ארון השלוחה"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "seg",
           "key": "rw",
           "label": "אורך השלוחה",
           "num": true,
@@ -1242,26 +1278,65 @@
               "left"
             ]
           },
+          "optionsBy": {
+            "key": "rtype",
+            "map": {
+              "att": [
+                {
+                  "v": 90,
+                  "label": "90 ס״מ"
+                },
+                {
+                  "v": 120,
+                  "label": "120 ס״מ"
+                }
+              ],
+              "ride": [
+                {
+                  "v": 120,
+                  "label": "120"
+                },
+                {
+                  "v": 140,
+                  "label": "140"
+                },
+                {
+                  "v": 160,
+                  "label": "160"
+                },
+                {
+                  "v": 180,
+                  "label": "180"
+                },
+                {
+                  "v": 200,
+                  "label": "200"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "seg",
+          "key": "rped",
+          "label": "מתחת לקסקט",
+          "layout": "list",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rtype": "att"
+          },
           "options": [
             {
-              "v": 120,
-              "label": "120"
+              "v": "dr",
+              "label": "יחידת מגירות 40×45"
             },
             {
-              "v": 140,
-              "label": "140"
-            },
-            {
-              "v": 160,
-              "label": "160"
-            },
-            {
-              "v": 180,
-              "label": "180"
-            },
-            {
-              "v": 200,
-              "label": "200"
+              "v": "drd",
+              "label": "מגירות + יחידה עם דלת"
             }
           ]
         },
@@ -1275,7 +1350,8 @@
             "ret": [
               "right",
               "left"
-            ]
+            ],
+            "rtype": "ride"
           },
           "options": [
             {
@@ -2407,7 +2483,8 @@
           "ret": [
             "right",
             "left"
-          ]
+          ],
+          "rtype": "ride"
         }
       },
       {
@@ -2680,6 +2757,244 @@
         "per": "pbox",
         "amount": 280,
         "final": true
+      },
+      {
+        "type": "fixed",
+        "label": "יחידת מגירות לשלוחה",
+        "amount": 350,
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "rtype": "att"
+        }
+      },
+      {
+        "type": "fixed",
+        "label": "יחידה עם דלת",
+        "amount": 300,
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "rped": "drd",
+          "rtype": "att"
+        }
+      },
+      {
+        "type": "fixed",
+        "label": "זוג פלחי חיבור",
+        "amount": 0,
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "rtype": "att"
+        }
+      },
+      {
+        "type": "tiers",
+        "label": "קסקט: מלמין 28 מ״מ, קנט ישר",
+        "by": "retPB",
+        "per": "retTop",
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "top": "m28",
+          "rtype": "att"
+        },
+        "tiers": [
+          {
+            "upTo": 1,
+            "amount": 350
+          },
+          {
+            "upTo": 2,
+            "amount": 215
+          },
+          {
+            "upTo": 3,
+            "amount": 160
+          },
+          {
+            "upTo": 4,
+            "amount": 135
+          }
+        ]
+      },
+      {
+        "type": "tiers",
+        "label": "קסקט: מלמין 17 מ״מ, קנט ישר",
+        "by": "retPB",
+        "per": "retTop",
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "top": "m17",
+          "rtype": "att"
+        },
+        "tiers": [
+          {
+            "upTo": 1,
+            "amount": 250
+          },
+          {
+            "upTo": 2,
+            "amount": 155
+          },
+          {
+            "upTo": 3,
+            "amount": 125
+          },
+          {
+            "upTo": 4,
+            "amount": 110
+          }
+        ]
+      },
+      {
+        "type": "tiers",
+        "label": "קסקט: מלמין 24 מ״מ, קנט משופע",
+        "by": "retPB",
+        "per": "retTop",
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "top": "b24",
+          "rtype": "att"
+        },
+        "tiers": [
+          {
+            "upTo": 1,
+            "amount": 450
+          },
+          {
+            "upTo": 2,
+            "amount": 280
+          },
+          {
+            "upTo": 3,
+            "amount": 225
+          },
+          {
+            "upTo": 4,
+            "amount": 195
+          }
+        ]
+      },
+      {
+        "type": "tiers",
+        "label": "קסקט: סנדוויץ׳ פורמייקה 28 מ״מ",
+        "by": "retPB",
+        "per": "retTop",
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "top": "f28",
+          "rtype": "att"
+        },
+        "tiers": [
+          {
+            "upTo": 1,
+            "amount": 585
+          },
+          {
+            "upTo": 2,
+            "amount": 325
+          },
+          {
+            "upTo": 3,
+            "amount": 235
+          },
+          {
+            "upTo": 4,
+            "amount": 190
+          }
+        ]
+      },
+      {
+        "type": "tiers",
+        "label": "קסקט: MDF פורמייקה 28 מ״מ, קנט אפוקסי",
+        "by": "retPB",
+        "per": "retTop",
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "top": "mdf28",
+          "rtype": "att"
+        },
+        "tiers": [
+          {
+            "upTo": 1,
+            "amount": 800
+          },
+          {
+            "upTo": 2,
+            "amount": 600
+          },
+          {
+            "upTo": 3,
+            "amount": 600
+          },
+          {
+            "upTo": 4,
+            "amount": 600
+          }
+        ]
+      },
+      {
+        "type": "tiers",
+        "label": "קסקט: MDF פורניר 30 מ״מ, קנט משופע",
+        "by": "retPB",
+        "per": "retTop",
+        "when": {
+          "layout": "single",
+          "ret": [
+            "right",
+            "left"
+          ],
+          "top": "v30",
+          "rtype": "att"
+        },
+        "tiers": [
+          {
+            "upTo": 1,
+            "amount": 1200
+          },
+          {
+            "upTo": 2,
+            "amount": 780
+          },
+          {
+            "upTo": 3,
+            "amount": 780
+          },
+          {
+            "upTo": 4,
+            "amount": 780
+          }
+        ]
       }
     ],
     "quoteWhen": [
