@@ -217,6 +217,7 @@ export const pod = {
       dimsGroup: G.dims,
       fitSpan: () => Math.max(cur.W * 1.45, cur.H * 1.12, cur.D * 1.45, 1.6),
       clampBox: () => ({ lx: cur.W / 2 + .7, lz: cur.D / 2 + .9 }),
+      minR: () => Math.hypot(cur.W, cur.D) / 2 + 1.5,
       targetY: () => cur.H * .5,
       hero: { th: .62, ph: 1.36 },
       hotspots: [['shell', 'מעטפת'], ['inside', 'פנים'], ['desk', 'פלטה'], ['tech', 'תאורה וחשמל'], ['size', 'מידות']],
