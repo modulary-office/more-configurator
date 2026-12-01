@@ -18,7 +18,7 @@ import { meeting } from '../families/meeting.js';
 import { metalshelf } from '../families/metalshelf.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf };
-const VERSION = "1.32.4";
+const VERSION = "1.33.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -69,7 +69,13 @@ function start(mount, product, cat, family, pend, rq) {
       if (!(key in product.defaults)) product.defaults[key] = DECOR_FIN[0].id;
     }
   }
-  const S = sanitize(product, cat, pend ? pend.item.st : readHash());
+  /* a page that sells one variant of this product (say the Venice desk) mounts it with data-lock='{"frame":"venice"}': that choice is fixed
+     and its control is not offered. data-init='{…}' is the look the page opens with. A saved configuration or a request item always wins over init;
+     a request item also ignores the lock, so it opens exactly as it was sent. The defaults stay untouched, so links stay portable. */
+  let LOCK = {}, INIT = {}; try { LOCK = JSON.parse(mount.dataset.lock || '{}') || {}; INIT = JSON.parse(mount.dataset.init || '{}') || {}; } catch (e) { LOCK = {}; INIT = {}; }
+  if (pend) LOCK = {};
+  const saved = pend ? pend.item.st : readHash();
+  const S = sanitize(product, cat, saved && Object.keys(saved).length ? { ...saved, ...LOCK } : { ...INIT, ...LOCK });
   const F = family.ui(product, cat, S);
   const ctrls = controlsOf(product);
   const ctrlByKey = Object.fromEntries(ctrls.map(c => [c.key, c]));
@@ -82,7 +88,7 @@ function start(mount, product, cat, family, pend, rq) {
 
   const segButtons = c => (c.optionsBy ? '' : c.options.map(o => `<button data-v="${esc(o.v)}">${esc(o.label ?? o.v)}</button>`).join(''))
     + (c.custom ? `<button data-v="custom" class="mrc-cbtn">${esc(c.custom.label || 'אחר')}</button>` : '');
-  const ctrlHTML = c => c.showWhen ? `<div class="mrc-ctl" data-ctl="${c.key}">${ctrlInner(c)}</div>` : ctrlInner(c);
+  const ctrlHTML = c => c.key in LOCK ? `<div hidden>${ctrlInner(c)}</div>` : c.showWhen ? `<div class="mrc-ctl" data-ctl="${c.key}">${ctrlInner(c)}</div>` : ctrlInner(c);
   const ctrlInner = c => {
     switch (c.type) {
       case 'seg': return `<div class="mrc-lbl">${esc(c.label)}</div><div class="mrc-seg${c.layout ? ' ' + c.layout : ''}" data-k="${c.key}">${segButtons(c)}</div>`
@@ -93,7 +99,9 @@ function start(mount, product, cat, family, pend, rq) {
     }
     return '';
   };
-  const secHTML = (s, i) => `<div class="mrc-sec" data-sec="${s.id}"><button class="mrc-sh" type="button" aria-expanded="false"><span class="mrc-num">${i + 1}</span><strong>${esc(s.title)}</strong><em data-val="${s.id}"></em>${ico.chev}</button><div class="mrc-sb"><div><div>
+  const never = c => c.key in LOCK || (c.showWhen && Object.entries(c.showWhen).some(([k, v]) => k in LOCK && !(Array.isArray(v) ? v.includes(LOCK[k]) : LOCK[k] === v)));
+  const fixedSec = s => s.controls.length > 0 && s.controls.every(never);   /* nothing to choose there on a locked page: it only states the choice */
+  const secHTML = (s, i) => `<div class="mrc-sec${fixedSec(s) ? ' mrc-fixed' : ''}" data-sec="${s.id}"><button class="mrc-sh" type="button" aria-expanded="false"><span class="mrc-num">${i + 1}</span><strong>${esc(s.title)}</strong><em data-val="${s.id}"></em>${ico.chev}</button><div class="mrc-sb"><div><div>
         ${s.controls.map(ctrlHTML).join('\n        ')}</div></div></div></div>`;
 
   root.innerHTML = `<div class="mrc-wrap">
@@ -210,7 +218,7 @@ function start(mount, product, cat, family, pend, rq) {
     $$('.mrc-sec').forEach(s => { const o = s.dataset.sec === k && !s.classList.contains('open'); s.classList.toggle('open', o); $('.mrc-sh', s).setAttribute('aria-expanded', o); });
     if (fly && api) api.focus(k);
   }
-  $$('.mrc-sh').forEach(b => b.addEventListener('click', () => openSec(b.parentNode.dataset.sec)));
+  $$('.mrc-sh').forEach(b => b.addEventListener('click', () => { if (!b.parentNode.classList.contains('mrc-fixed')) openSec(b.parentNode.dataset.sec); }));
 
   /* dependent option lists: keep the same position when the driver changes (e.g. depth when layout flips) */
   function remapDependents(k, before, depth = 0) {
@@ -334,7 +342,7 @@ function start(mount, product, cat, family, pend, rq) {
   if (project.isAdmin()) root.dataset.admin = '1';
 
   refreshUI();
-  openSec(product.sections[0].id, false);
+  openSec((product.sections.find(s => !fixedSec(s)) || product.sections[0]).id, false);
 
   /* ---------------- 3D ---------------- */
   let api = null;
