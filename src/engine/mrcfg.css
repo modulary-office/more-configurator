@@ -26,13 +26,34 @@
 #mrcfg .mrc-toast.show{opacity:1;transform:translate(-50%,0)}
 #mrcfg .mrc-hint{position:absolute;bottom:18px;right:18px;z-index:3;font-size:12px;color:var(--mute);display:flex;gap:8px;align-items:center;transition:opacity .6s}
 #mrcfg .mrc-hint svg{width:18px;height:18px;stroke:var(--mute);fill:none;stroke-width:1.5}
-#mrcfg .mrc-hot{position:absolute;left:0;top:0;z-index:3;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;display:grid;place-items:center;transition:opacity .3s}
-#mrcfg .mrc-hot::before{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(248,220,85,.45);animation:mrcPulse 2.2s ease-out infinite}
-#mrcfg .mrc-hot::after{content:"";width:12px;height:12px;border-radius:50%;background:var(--y);border:2px solid var(--ink);position:relative}
-#mrcfg .mrc-hot span{position:absolute;right:34px;top:50%;transform:translateY(-50%) translateX(6px);opacity:0;white-space:nowrap;background:var(--ink);color:#fff;font-size:12px;padding:5px 10px;border-radius:8px;transition:all .25s;pointer-events:none}
-#mrcfg .mrc-hot:hover span{opacity:1;transform:translateY(-50%)}
+/* hotspots · a small bead of glass over the model (2.12.2026). The material is translucent and takes its colour from what lies behind it:
+   backdrop blur + saturation, a bright rim where light catches the top edge, a soft shadow for depth, and the brand yellow as a lit core.
+   44px touch target, feedback on press, the label materialises from the bead it belongs to. Solid fallbacks where transparency or motion is unwanted. */
+#mrcfg .mrc-hot{position:absolute;left:0;top:0;z-index:3;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:0;border-radius:50%;background:none;display:grid;place-items:center;cursor:pointer;transition:opacity .3s;-webkit-tap-highlight-color:transparent}
+#mrcfg .mrc-hot::before{content:"";position:absolute;inset:7px;border-radius:50%;
+  background:radial-gradient(120% 120% at 30% 20%,rgba(255,255,255,.82) 0,rgba(255,255,255,.2) 36%,rgba(248,220,85,.28) 100%);
+  -webkit-backdrop-filter:blur(8px) saturate(180%) brightness(1.06);backdrop-filter:blur(8px) saturate(180%) brightness(1.06);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.5),inset 0 -2px 3px rgba(28,28,26,.1),0 5px 14px rgba(28,28,26,.24),0 1px 2px rgba(28,28,26,.22);
+  transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .25s}
+#mrcfg .mrc-hot::after{content:"";position:relative;width:10px;height:10px;border-radius:50%;
+  background:radial-gradient(circle at 35% 28%,#fff8cf 0,var(--y) 52%,#dfba24 100%);
+  box-shadow:0 0 0 1.5px rgba(28,28,26,.82),0 0 0 0 rgba(248,220,85,.6);animation:mrcPulse 2.8s ease-out infinite;transition:transform .2s cubic-bezier(.2,.7,.2,1)}
+#mrcfg .mrc-hot:hover::before,#mrcfg .mrc-hot:focus-visible::before{transform:scale(1.14);box-shadow:inset 0 1px 0 #fff,inset 0 0 0 1px rgba(255,255,255,.65),inset 0 -2px 3px rgba(28,28,26,.1),0 8px 20px rgba(28,28,26,.26),0 1px 2px rgba(28,28,26,.22)}
+#mrcfg .mrc-hot:active::before{transform:scale(.9);transition-duration:.08s}
+#mrcfg .mrc-hot:active::after{transform:scale(.86);transition-duration:.08s}
+#mrcfg .mrc-hot:focus-visible{outline:2px solid var(--ink);outline-offset:-5px}
+#mrcfg .mrc-hot span{position:absolute;right:42px;top:50%;transform:translateY(-50%) scale(.9);transform-origin:100% 50%;opacity:0;filter:blur(3px);white-space:nowrap;
+  background:rgba(250,248,244,.66);color:var(--ink);font-size:12.5px;font-weight:600;letter-spacing:.01em;padding:6px 12px;border-radius:999px;pointer-events:none;
+  -webkit-backdrop-filter:blur(14px) saturate(180%);backdrop-filter:blur(14px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 0 0 1px rgba(255,255,255,.4),0 6px 18px rgba(28,28,26,.18),0 1px 2px rgba(28,28,26,.14);
+  transition:opacity .22s ease,transform .28s cubic-bezier(.2,.7,.2,1),filter .22s ease}
+#mrcfg .mrc-hot:hover span,#mrcfg .mrc-hot:focus-visible span{opacity:1;filter:none;transform:translateY(-50%)}
 #mrcfg .mrc-hot.off{opacity:0;pointer-events:none}
-@keyframes mrcPulse{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.7);opacity:0}}
+@keyframes mrcPulse{0%{box-shadow:0 0 0 1.5px rgba(28,28,26,.82),0 0 0 0 rgba(248,220,85,.6)}70%,100%{box-shadow:0 0 0 1.5px rgba(28,28,26,.82),0 0 0 9px rgba(248,220,85,0)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#mrcfg .mrc-hot::before{background:radial-gradient(120% 120% at 30% 20%,#fff 0,#f6f1e4 45%,#f1e3a4 100%)}#mrcfg .mrc-hot span{background:#faf8f4}}
+@media (prefers-reduced-transparency: reduce){#mrcfg .mrc-hot::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:radial-gradient(120% 120% at 30% 20%,#fff 0,#f6f1e4 45%,#f1e3a4 100%)}#mrcfg .mrc-hot span{-webkit-backdrop-filter:none;backdrop-filter:none;background:#faf8f4}}
+@media (prefers-contrast: more){#mrcfg .mrc-hot::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:#fff;box-shadow:0 0 0 2px var(--ink)}#mrcfg .mrc-hot span{-webkit-backdrop-filter:none;backdrop-filter:none;background:#fff;box-shadow:0 0 0 1.5px var(--ink)}}
+@media (prefers-reduced-motion: reduce){#mrcfg .mrc-hot::after{animation:none}#mrcfg .mrc-hot::before,#mrcfg .mrc-hot::after,#mrcfg .mrc-hot span{transition:opacity .2s}#mrcfg .mrc-hot span{filter:none;transform:translateY(-50%)}}
 #mrcfg .mrc-dlabel{position:absolute;left:0;top:0;z-index:3;transform:translate(-50%,-50%);background:#fff;border:1px solid var(--ink);font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums;transition:opacity .3s}
 #mrcfg .mrc-loading{position:absolute;inset:0;display:grid;place-items:center;z-index:6;background:inherit;transition:opacity .6s}
 #mrcfg .mrc-loading div{display:flex;flex-direction:column;align-items:center;gap:14px;font-size:14px;color:var(--mute)}
