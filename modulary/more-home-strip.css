@@ -1,16 +1,20 @@
-/* MORE home · category strip (2.12.2026): eight equal columns, every icon on the same baseline and every label on one line */
+/* MORE home · category strip (2.12.2026): equal columns, every icon on the same baseline and every label on one line */
 @media (min-width:768px){
 .elementor-element-6d76f650>.elementor-container{flex-wrap:nowrap!important;align-items:flex-start!important}
 .elementor-element-6d76f650>.elementor-container>.elementor-column{width:12.5%!important;flex:0 0 12.5%!important;max-width:12.5%!important}
+}
 .elementor-element-6d76f650 .elementor-column>.elementor-widget-wrap{padding:10px 6px!important;display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important;align-items:center!important;align-content:flex-start!important;justify-content:flex-start!important}
 .elementor-element-6d76f650 .elementor-widget-image{margin:0!important;padding:0!important;width:100%!important;height:88px!important;display:flex!important;align-items:flex-end!important;justify-content:center!important}
 .elementor-element-6d76f650 .elementor-widget-image>.elementor-widget-container{margin:0!important;padding:0!important;width:100%!important}
 .elementor-element-6d76f650 .elementor-widget-image a{display:block}
 .elementor-element-6d76f650 .elementor-widget-heading{margin:10px 0 0!important;padding:0!important;width:100%!important}
 .elementor-element-6d76f650 .elementor-widget-heading>.elementor-widget-container{margin:0!important;padding:0!important}
+.elementor-element-6d76f650 .elementor-heading-title{white-space:nowrap!important;margin:0!important}
+/* on a phone the columns are narrow: smaller icons and labels, and the longest label is shortened */
+@media (max-width:767px){
+.elementor-element-6d76f650>.elementor-container>.elementor-column{width:25%!important;flex:0 0 25%!important;max-width:25%!important}
+.elementor-element-6d76f650 .elementor-widget-image{height:60px!important}
+.elementor-element-6d76f650 .elementor-heading-title,.elementor-element-6d76f650 .elementor-heading-title a{font-size:13px!important;letter-spacing:0!important;line-height:1.4!important}
+.elementor-element-6258c266 .elementor-heading-title a{font-size:0!important}
+.elementor-element-6258c266 .elementor-heading-title a::after{content:"כ. פלסטיק";font-size:13px;line-height:1.4}
 }
-.elementor-element-6d76f650 .elementor-heading-title{white-space:nowrap!important}
-/* on a phone the columns are narrow: smaller labels, and the longest one is shortened */
-@media (max-width:767px){.elementor-element-6d76f650 .elementor-heading-title,.elementor-element-6d76f650 .elementor-heading-title a{font-size:13px!important;letter-spacing:0!important}
-.elementor-element-6258c266 .elementor-heading-title,.elementor-element-6258c266 .elementor-heading-title a{font-size:0!important}
-.elementor-element-6258c266 .elementor-heading-title::after{content:"כ. פלסטיק";font-size:13px}}

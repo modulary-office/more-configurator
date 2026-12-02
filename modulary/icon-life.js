@@ -23,7 +23,7 @@
 html.a11y-still .icl,html.a11y-still .icl *,html.mra-still .icl,html.mra-still .icl *{animation:none!important;transition:none!important;transform:none!important}
 @media (prefers-reduced-motion: reduce){.icl,.icl *{animation:none!important;transition:none!important;transform:none!important}}`;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
-  const SKIP = 'header,footer,button,[role=button],#wpadminbar,.main-navigation,.elementor-nav-menu,.mshr,.mrcfg,#mrcfg,#mb3d,.mb3d-art,.mr-plan,.mbf,.mbv,.mra,.pojo-a11y-toolbar-toggle,.elementor-social-icon,.elementor-icon-list-icon,.elementor-accordion-icon,.cart,.star-rating,.onsale,.elementor-shape,.swiper,.mc-sis,.mx-sis';
+  const SKIP = '.mcs-ic,header,footer,button,[role=button],#wpadminbar,.main-navigation,.elementor-nav-menu,.mshr,.mrcfg,#mrcfg,#mb3d,.mb3d-art,.mr-plan,.mbf,.mbv,.mra,.pojo-a11y-toolbar-toggle,.elementor-social-icon,.elementor-icon-list-icon,.elementor-accordion-icon,.cart,.star-rating,.onsale,.elementor-shape,.swiper,.mc-sis,.mx-sis';
   const SHAPES = 'path,line,polyline,polygon,rect,circle,ellipse';
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('icl-on', e.isIntersecting)), { threshold: .4 }) : null;
   let n = 0;
