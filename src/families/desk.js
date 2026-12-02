@@ -566,7 +566,7 @@ export const desk = {
     /* folding tables: the top tips up about its long axis, at the height of the columns (0 open … 1 folded). Shown as a demonstration, like the electric lift. */
     let fold = 0, foldT = null, exY = 0, topZ = 0;
     const foldGoal = () => (F().type === 'fold' && S.fold === 'folded' ? 1 : 0);
-    const applyFold = () => { const a = -fold * Math.PI / 2 * .96, yp = .73; G.top.rotation.x = a; G.top.position.y = exY + yp * (1 - Math.cos(a)); G.top.position.z = topZ - yp * Math.sin(a); };
+    const applyFold = () => { const a = -fold * Math.PI / 2 * .96, yp = .73; G.top.rotation.x = a; G.top.position.y = exY + yp * (1 - Math.cos(a)); G.top.position.z = topZ - yp * Math.sin(a) - fold * .09; };   /* the hinge is off-centre: folded, the top hangs beside the columns, clear of the hinge blocks, the beam and the release levers */
     function build() {
       castMats.forEach(m => m.dispose()); castMats = []; retPt = null; holePt = null;
       clear(G.top); clear(G.frame); clear(G.dims);
