@@ -56,3 +56,7 @@
   .mshr__stage .mshr__finline{min-height:0;font-size:13px}
   .mshr.is-picked .mshr__stage{aspect-ratio:1/1.3}
 }
+/* a host theme must not restyle the widget's buttons (letter-spacing, capitals, a filled background on the text button) */
+.mshr button{letter-spacing:0!important;text-transform:none!important}
+.mshr .mshr__back{background:none!important;color:var(--mshr-mute)!important;border:0!important;border-radius:6px!important;box-shadow:none!important;padding:6px!important}
+.mshr .mshr__back:hover,.mshr .mshr__back:focus{background:none!important;color:var(--mshr-ink)!important}
