@@ -80,13 +80,17 @@ function pickRing(items, n) {
 function boot(sec) {
   const DATA = sec.dataset.catalog || DEFAULT_DATA, CTA = sec.dataset.cta || '/contact/';
   sec.setAttribute('dir', 'rtl');
+  /* the words can be set per site: data-kicker, data-title ("|" breaks the line), data-body, and data-maker ("" leaves the maker out) */
+  const D = sec.dataset, MAKER = 'maker' in D ? D.maker.trim() : 'מקור הפורמייקה';
+  const KICK = D.kicker || 'MODULARY · גוונים', TITLE = esc(D.title || '126 גוונים.|4 גימורים.').replace(/\|/g, '<br>');
+  const BODY = D.body || 'כל הגוונים של מלמין מקור הפורמייקה, כפי שהם יוצאים לייצור. גררו את הטבעת, עצרו על גוון או הקישו עליו, והוא ייצא אליכם עם המספר שלו והגימור.';
   sec.innerHTML = `<div class="mshr__text">
-  <div class="mshr__kicker">MODULARY · גוונים</div>
-  <h2 class="mshr__title">126 גוונים.<br>4 גימורים.</h2>
-  <p class="mshr__body">כל הגוונים של מלמין מקור הפורמייקה, כפי שהם יוצאים לייצור. גררו את הטבעת, עצרו על גוון או הקישו עליו, והוא ייצא אליכם עם המספר שלו והגימור.</p>
+  <div class="mshr__kicker">${esc(KICK)}</div>
+  <h2 class="mshr__title">${TITLE}</h2>
+  <p class="mshr__body">${esc(BODY)}</p>
   <div class="mshr__card" aria-live="polite" hidden>
     <div class="mshr__chip"></div>
-    <div class="mshr__meta"><span class="mshr__maker">מקור הפורמייקה · מלמין</span><b class="mshr__code"></b><span class="mshr__fam"></span></div>
+    <div class="mshr__meta"><span class="mshr__maker">${esc(MAKER ? MAKER + ' · מלמין' : 'מלמין')}</span><b class="mshr__code"></b><span class="mshr__fam"></span></div>
     <div class="mshr__fins" role="radiogroup" aria-label="גימור">${Object.entries(FIN).map(([k, f]) => `<button type="button" role="radio" data-fin="${k}">${f.he}</button>`).join('')}</div>
     <p class="mshr__finline"></p>
     <div class="mshr__acts"><a class="mshr__cta" href="#">הגוון הזה לפרויקט שלי</a><button type="button" class="mshr__back">חזרה לטבעת</button></div>
@@ -184,7 +188,7 @@ function boot(sec) {
       card.querySelectorAll('[data-fin]').forEach(b => b.setAttribute('aria-checked', b.dataset.fin === k));
       $('.mshr__finline').textContent = FIN[k].line; updateCTA(); selT = Math.min(selT, performance.now() - 900);
     }
-    function updateCTA() { if (!sel) return; const subj = `גוון ${sel.code} (מקור הפורמייקה, מלמין) · גימור ${FIN[fin].he}`; $('.mshr__cta').href = CTA + (CTA.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent(subj); }
+    function updateCTA() { if (!sel) return; const subj = `גוון ${sel.code} (${MAKER ? MAKER + ', ' : ''}מלמין) · גימור ${FIN[fin].he}`; $('.mshr__cta').href = CTA + (CTA.includes('?') ? '&' : '?') + 'subject=' + encodeURIComponent(subj); }
     function pull(item, leafIdx) {
       if (!item) return;
       const same = sel === item;   /* the same shade again keeps the finish that was chosen for it */
