@@ -180,6 +180,7 @@ export const cabinet = {
     const metal = new THREE.MeshStandardMaterial({ color: 0xb9bcbe, roughness: .3, metalness: .9 }), metalNickel = metal;
     const handleBlack = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: .42, metalness: .6, envMapIntensity: 1 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x1b1b1c, roughness: .55 });
+    const steelBlack = new THREE.MeshStandardMaterial({ color: 0x1d1d1f, roughness: .42, metalness: .55 });   /* powder-coated tube */
     const stoneMats = {};
     const stoneMat = () => {
       const it = byId(STN, S.stoneColor) || { id: 'x', hex: '#e8e6e1', speck: '#d8d5cf', grain: 1 };
@@ -258,7 +259,17 @@ export const cabinet = {
     /* ---- base: plinth / legs / wheels ---- */
     function buildBase(W, D, len = W, depth = D, ox = 0, oz = 0) {
       const b = S.base || M.base || 'plinth';
-      if (b === 'plinth') { G.base.add(board(len - .05, .06, depth - .07, dark, ox, .03, oz - .02)); return .06; }
+      /* plinth: 6 cm, set back a little, always in the body shade */
+      if (b === 'plinth') { G.base.add(board(len - .05, .06, depth - .07, bodyMat(), ox, .03, oz - .02)); return .06; }
+      /* metal plinth: a frame of 20×20 mm steel tube that shows all round, on short legs of the same tube at the sides – 6 cm in all */
+      if (b === 'metal') {
+        const p = .02, hb = .06, L = len - .01, Dp = depth - .01, y = hb - p / 2;
+        G.base.add(board(L, p, p, steelBlack, ox, y, oz + Dp / 2 - p / 2), board(L, p, p, steelBlack, ox, y, oz - Dp / 2 + p / 2));
+        G.base.add(board(p, p, Dp - 2 * p, steelBlack, ox - L / 2 + p / 2, y, oz), board(p, p, Dp - 2 * p, steelBlack, ox + L / 2 - p / 2, y, oz));
+        [-1, 1].forEach(sx => [-1, 1].forEach(sz => G.base.add(board(p, hb - p, p, steelBlack, ox + sx * (L / 2 - p / 2), (hb - p) / 2, oz + sz * (Dp / 2 - p / 2)))));
+        if (L > 1.25) [-1, 1].forEach(sz => G.base.add(board(p, hb - p, p, steelBlack, ox, (hb - p) / 2, oz + sz * (Dp / 2 - p / 2))));   /* a middle pair under long runs */
+        return hb;
+      }
       if (b === 'legs') {
         const lh = .1; [-1, 1].forEach(sx => [-1, 1].forEach(sz => { G.base.add(cyl(.018, lh, metal, ox + sx * (len / 2 - .05), lh / 2, oz + sz * (depth / 2 - .05))); }));
         return lh;
