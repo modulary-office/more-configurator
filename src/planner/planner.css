@@ -62,3 +62,5 @@
 .mpl-cfg [data-act="add"],.mpl-cfg [data-act="quote"]{display:none!important}
 .mpl-steps{margin:0;padding:0 1.4em 0 0;text-align:start;display:flex;flex-direction:column;gap:6px;color:#3d372f;max-width:440px}
 .mpl-foot .mpl-b[data-a="new"]{margin-inline-start:auto}
+/* the configurator scrolls its own panels into view; keep the planner itself from being scrolled with them */
+.mpl,.mpl-main,.mpl-stage,.mpl-3d{overflow:hidden;overflow:clip}
