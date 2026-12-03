@@ -74,6 +74,10 @@ function boot() {
   <div class="mpl-toast" hidden></div>
   <input type="file" hidden data-f="plan" accept="image/*,application/pdf,.pdf"><input type="file" hidden data-f="proj" accept=".json,application/json">`;
   document.body.appendChild(el);
+  /* the planner fills the window: the site page behind it must not scroll, or it carries the planner with it (the configurator scrolls its panels into view) */
+  document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden';
+  function unscroll() { try { if (scrollX || scrollY) scrollTo(0, 0); } catch (e) {} [el, el.querySelector('.mpl-main'), el.querySelector('.mpl-stage'), el.querySelector('.mpl-3d')].forEach(n => { if (n) { n.scrollTop = 0; n.scrollLeft = 0; } }); }
+  addEventListener('scroll', () => { if ($('.mpl-cfg').hidden) unscroll(); }, { passive: true });
   const $ = s => el.querySelector(s), $$ = s => [...el.querySelectorAll(s)];
   const cv = $('.mpl-2d'), cx = cv.getContext('2d'), stage = $('.mpl-stage'), pop = $('.mpl-pop'), hint = $('.mpl-hint');
 
@@ -257,7 +261,7 @@ function boot() {
   }
   function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} refresh(); }
   /* show the plan again right away, whichever view is open, and once more after the layout settles */
-  function refresh() { const go = () => { if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); } else draw(); }; requestAnimationFrame(go); setTimeout(go, 350); }
+  function refresh() { const go = () => { unscroll(); if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); } else draw(); }; requestAnimationFrame(go); setTimeout(go, 350); }
   function okCfg() {
     const r = document.getElementById('mrcfg'); if (!r || !r.mrcfg || !r._state) { toast('הקונפיגורטור עדיין נטען'); return; }
     const state = r._state(), parts = String(r.mrcfg.summary()).split(' | '), name = (PRODUCTS.find(p => p[0] === ctx.product) || [0, parts[0]])[1];
