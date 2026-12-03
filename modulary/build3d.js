@@ -34,7 +34,8 @@ if (host) {
   const img = f => new URL('desks/' + f + '.webp', import.meta.url).href;
   /* every product is a card with its picture (from the 3D engine, transparent). A card switches the builder below in place; on the full builder
      page choosing a category also opens its first product, so the click visibly does something, and each category links to its own page. */
-  const pimg = pid => new URL('thumbs/' + pid + '.webp', import.meta.url).href;
+  /* pictures from a fixed version of this branch: the CDN stops serving new files once the branch is over 50 MB */
+  const pimg = pid => 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@39b5aa9ca2965f6abbf4ff8e4f818df4911d84a0/modulary/thumbs/' + pid + '.webp';
   const cards = ps => `<div class="mb3d-cards">${ps.map(([pid, he]) => `<a class="mb3d-card" data-pid="${pid}" href="?p=${pid}#mb3d-build"${pid === id && !desk ? ' aria-current="page"' : ''}><img src="${pimg(pid)}" alt="${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div>`;
   const CATPAGE = BRAND === 'מודולרי' && !want.length ? { 'שולחנות': '/שולחנות/', 'עמדות עבודה': '/open-space/', 'מחיצות Open Space': '/open-space/', 'ארונות ואחסון': '/פתרונות-אחסון/', 'קונסולות וספריות מתכת': '/פתרונות-אחסון/', 'נגרות': '/נגרות-אמן/', 'ספות וישיבה': '/המתנה-ואירוח/', 'כורסאות': '/המתנה-ואירוח/', 'הדומים': '/המתנה-ואירוח/' } : {};
   const more = g => CATPAGE[g] ? `<a class="mb3d-all" href="${CATPAGE[g]}">לעמוד ${g} המלא <span aria-hidden="true">←</span></a>` : '';
