@@ -59,3 +59,6 @@
 @media (prefers-reduced-motion:reduce){.mpl-b{transition:none}}
 .mpl a.mpl-b{color:#16130f}
 .mpl-cfg .mrc-ctas,.mpl-cfg .mrc-price,.mpl-cfg .mrc-ptxt{display:none!important}
+.mpl-cfg [data-act="add"],.mpl-cfg [data-act="quote"]{display:none!important}
+.mpl-steps{margin:0;padding:0 1.4em 0 0;text-align:start;display:flex;flex-direction:column;gap:6px;color:#3d372f;max-width:440px}
+.mpl-foot .mpl-b[data-a="new"]{margin-inline-start:auto}
