@@ -53,7 +53,7 @@ function boot() {
   const el = document.createElement('div'); el.className = 'mpl'; el.dir = 'rtl';
   el.innerHTML = `
   <header class="mpl-bar">
-    <b class="mpl-logo">תכנון חלל<i>בדיקה</i></b>
+    <b class="mpl-logo">תכנון חלל<i>בטא</i></b>
     <button class="mpl-b" data-a="upload">העלאת שרטוט</button>
     <button class="mpl-b" data-a="scale" disabled>קנה מידה</button>
     <button class="mpl-b mpl-pri" data-a="add" disabled>+ הוספת פריט</button>
@@ -64,11 +64,11 @@ function boot() {
   <div class="mpl-main">
     <div class="mpl-stage">
       <canvas class="mpl-2d"></canvas><div class="mpl-3d" hidden></div>
-      <div class="mpl-empty"><b>מתחילים משרטוט</b><span>גרור לכאן תמונה או PDF של תוכנית הקומה, או בחר קובץ. השרטוט נשאר בדפדפן הזה בלבד.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
+      <div class="mpl-empty"><b>מתחילים משרטוט</b><ol class="mpl-steps"><li>מעלים תמונה או PDF של תוכנית הקומה</li><li>מסמנים מידה אחת ידועה, כדי שהכול יהיה בקנה מידה אמיתי</li><li>לוחצים על מקום בשרטוט, בוחרים רהיט ומעצבים אותו</li><li>צופים בחלל בתלת מימד</li></ol><span>השרטוט נשאר בדפדפן שלכם בלבד ולא נשלח לשום מקום.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
       <div class="mpl-hint"></div><div class="mpl-pop" hidden></div>
     </div>
     <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
-      <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save">שמירת קובץ</button><button class="mpl-b" data-a="open">פתיחת קובץ</button></div></aside>
+      <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save" title="מוריד קובץ אחד עם השרטוט וכל הפריטים, כדי לפתוח את התכנון במחשב אחר או לשמור אותו בתיק הלקוח">שמירה כקובץ</button><button class="mpl-b" data-a="open" title="פותח תכנון שנשמר כקובץ">פתיחת קובץ</button><button class="mpl-b" data-a="new">תכנון חדש</button></div></aside>
   </div>
   <div class="mpl-cfg" hidden><div class="mpl-cfgbar"><b></b><span class="mpl-sp"></span><button class="mpl-b" data-a="cfg-cancel">ביטול</button><button class="mpl-b mpl-pri" data-a="cfg-ok">הצב בשרטוט</button></div><div class="mpl-cfgbody"></div></div>
   <div class="mpl-toast" hidden></div>
@@ -84,6 +84,8 @@ function boot() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   $('.mpl-3d').appendChild(renderer.domElement);
+  renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
+  renderer.domElement.addEventListener('webglcontextrestored', () => { D.items.forEach(build); });
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const scene = new THREE.Scene(), BG = new THREE.Color(0xebe6dc);
   const camera = new THREE.PerspectiveCamera(32, 1, .1, 400);
@@ -253,7 +255,9 @@ function boot() {
       await import(new URL('./mrcfg.min.js', import.meta.url).href);
     } else { const m = document.getElementById('mrcfg-mount'); delete m.dataset.name; window.MRCFG.load(pid); if (hash) { try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e) {} } }
   }
-  function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} refresh(); }
+  /* show the plan again right away, whichever view is open, and once more after the layout settles */
+  function refresh() { const go = () => { if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); } else draw(); }; requestAnimationFrame(go); setTimeout(go, 350); }
   function okCfg() {
     const r = document.getElementById('mrcfg'); if (!r || !r.mrcfg || !r._state) { toast('הקונפיגורטור עדיין נטען'); return; }
     const state = r._state(), parts = String(r.mrcfg.summary()).split(' | '), name = (PRODUCTS.find(p => p[0] === ctx.product) || [0, parts[0]])[1];
@@ -321,6 +325,7 @@ function boot() {
       case 'copy': { if (!D.items.length) { toast('אין עדיין פריטים'); break; } const tx = listText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => toast('הרשימה הועתקה'), () => { openPop(stage.clientWidth / 2, 60, `<h4>רשימת הפריטים</h4><textarea readonly style="width:320px;height:160px;font:inherit">${esc(tx)}</textarea>`); pop.querySelector('textarea').select(); }); break; }
       case 'save': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' })); a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
       case 'open': $('[data-f="proj"]').click(); break;
+      case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = true; }); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
     }
   });
   $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button')) select(D.items.find(i => i.id === c.dataset.id)); });
