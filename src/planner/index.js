@@ -105,15 +105,24 @@ function boot() {
     scene.environment = pm.fromScene(es, .04).texture; }
   scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc4b3, .45));
   const key = new THREE.DirectionalLight(0xfff3e2, 1.6); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0004; key.shadow.normalBias = .02; scene.add(key, key.target);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: BG })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.004; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: BG })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.03; scene.add(ground);
   const planMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  const plan = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), planMat); plan.rotation.x = -Math.PI / 2; plan.position.y = -.002; plan.visible = false; scene.add(plan);
-  const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: .22 })); shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
+  const plan = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), planMat); plan.rotation.x = -Math.PI / 2; plan.position.y = -.01; plan.visible = false; scene.add(plan);
+  const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: .22, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.position.y = .0005; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
   const cam = { th: .7, ph: .95, r: 14, tx: 0, tz: 0 };
   /* yellow frame on the floor around the selected item */
   const selFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0xf5c518, toneMapped: false, depthTest: false }));
   selFrame.rotation.x = -Math.PI / 2; selFrame.renderOrder = 5; selFrame.visible = false; const selG = new THREE.Group(); selG.add(selFrame); scene.add(selG);
-  function mark() { const it = sel; if (!it || !rt[it.id]) { selFrame.visible = false; return; } const h = rt[it.id].host; selG.position.set(h.position.x, .012, h.position.z); selG.rotation.y = h.rotation.y; selFrame.scale.set((it.w || 1) + .12, (it.d || 1) + .12, 1); selFrame.visible = true; }
+  /* rotate handle, as in the drawing: a yellow knob on a stem in front of the item */
+  const knobMat = new THREE.MeshBasicMaterial({ color: 0xf5c518, toneMapped: false, depthTest: false });
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), knobMat); knob.renderOrder = 6;
+  const knobRing = new THREE.Mesh(new THREE.TorusGeometry(1, .16, 8, 28), new THREE.MeshBasicMaterial({ color: 0x16130f, toneMapped: false, depthTest: false })); knobRing.rotation.x = -Math.PI / 2; knobRing.renderOrder = 7;
+  const stem = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0x16130f, toneMapped: false, depthTest: false })); stem.renderOrder = 6;
+  const knobG = new THREE.Group(); knobG.add(knob, knobRing, stem); knobG.visible = false; selG.add(knobG);
+  function mark() { const it = sel; if (!it || !rt[it.id]) { selFrame.visible = false; return; } const h = rt[it.id].host; selG.position.set(h.position.x, .012, h.position.z); selG.rotation.y = h.rotation.y; selFrame.scale.set((it.w || 1) + .12, (it.d || 1) + .12, 1); selFrame.visible = true;
+    const kr = Math.max(.07, Math.min(.2, cam.r * .012)), gap = Math.max(.25, cam.r * .04), z0 = -((it.d || 1) / 2 + .06);
+    knob.scale.setScalar(kr); knobRing.scale.setScalar(kr); knob.position.set(0, .02, z0 - gap); knobRing.position.copy(knob.position);
+    stem.position.set(0, .02, z0); stem.scale.set(1, 1, gap - kr); knobG.visible = view === '3d'; }
 
   function planTo3D() {
     if (!img) { plan.visible = false; return; }
@@ -155,21 +164,21 @@ function boot() {
     const vis = D.items.map(o => rt[o.id] && [rt[o.id].host, rt[o.id].host.visible]).filter(Boolean);
     vis.forEach(([h]) => { h.visible = h === r.host; });
     const keep = [plan.visible, ground.visible, shadowFloor.visible, r.host.position.clone(), r.host.rotation.y, renderer.getPixelRatio()];
-    const sfv = selFrame.visible; selFrame.visible = false; plan.visible = ground.visible = shadowFloor.visible = false; r.host.position.set(0, 0, 0); r.host.rotation.y = 0; scene.background = null;
+    const sfv = selFrame.visible, kgv = knobG.visible; selFrame.visible = knobG.visible = false; plan.visible = ground.visible = shadowFloor.visible = false; r.host.position.set(0, 0, 0); r.host.rotation.y = 0; scene.background = null;
     const oc = new THREE.OrthographicCamera(-W / 2, W / 2, Dp / 2, -Dp / 2, .1, 30); oc.position.set(0, 12, 0); oc.up.set(0, 0, -1); oc.lookAt(0, 0, 0);
     const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1); renderer.setSize(Math.round(W * ppm), Math.round(Dp * ppm), false); renderer.setClearColor(0x000000, 0); renderer.render(scene, oc);
     const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); r.thumb = c;
     renderer.shadowMap.enabled = sm; [plan.visible, ground.visible, shadowFloor.visible] = keep; r.host.position.copy(keep[3]); r.host.rotation.y = keep[4]; renderer.setPixelRatio(keep[5]);
-    vis.forEach(([h, v]) => { h.visible = v; }); selFrame.visible = sfv; size3();
+    vis.forEach(([h, v]) => { h.visible = v; }); selFrame.visible = sfv; knobG.visible = kgv; size3();
   }
   function size3() { const w = stage.clientWidth || 800, h = stage.clientHeight || 600; renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   let raf = 0;
   function loop() {
     raf = 0; if (view !== '3d') return;
     const sp = Math.sin(cam.ph), ty = .5;
-    camera.position.set(cam.tx + cam.r * sp * Math.sin(cam.th), ty + cam.r * Math.cos(cam.ph), cam.tz + cam.r * sp * Math.cos(cam.th)); camera.lookAt(cam.tx, ty, cam.tz);
-    scene.background = BG; renderer.render(scene, camera); raf = requestAnimationFrame(loop);
+    camera.position.set(cam.tx + cam.r * sp * Math.sin(cam.th), ty + cam.r * Math.cos(cam.ph), cam.tz + cam.r * sp * Math.cos(cam.th)); camera.lookAt(cam.tx, ty, cam.tz); const nr = Math.max(.03, Math.min(1, cam.r * .02)); if (Math.abs(camera.near - nr) > nr * .1) { camera.near = nr; camera.far = Math.max(60, cam.r * 25); camera.updateProjectionMatrix(); }
+    if (sel && knobG.visible) mark(); scene.background = BG; renderer.render(scene, camera); raf = requestAnimationFrame(loop);
   }
   { const c3 = renderer.domElement; let p0 = null;
     /* in 3D an item can be picked and dragged across the floor; anywhere else the drag turns the view */
@@ -182,17 +191,20 @@ function boot() {
       if (!h) return null; let o = h.object; while (o && !hosts.includes(o)) o = o.parent; return D.items.find(it => rt[it.id] && rt[it.id].host === o) || null;
     }
     c3.addEventListener('pointerdown', e => {
-      c3.setPointerCapture(e.pointerId); const pan = e.button === 2 || e.shiftKey, it = !pan && e.button === 0 ? pick3(e) : null;
+      c3.setPointerCapture(e.pointerId);
+      if (sel && knobG.visible && e.button === 0) { aim(e); if (ray.intersectObject(knob, false).length || ray.intersectObject(knobRing, false).length) { p0 = { x: e.clientX, y: e.clientY, rot: sel }; c3.style.cursor = 'grabbing'; return; } }
+      const pan = e.button === 2 || e.shiftKey, it = !pan && e.button === 0 ? pick3(e) : null;
       if (it) { select(it, true); const f = onFloor(e), x0 = (it.px - D.iw / 2) * mpp(), z0 = (it.py - D.ih / 2) * mpp(); p0 = { x: e.clientX, y: e.clientY, it, dx: f ? x0 - f.x : 0, dz: f ? z0 - f.z : 0 }; c3.style.cursor = 'grabbing'; return; }
       p0 = { x: e.clientX, y: e.clientY, pan, sx: e.clientX, sy: e.clientY };
     });
     c3.addEventListener('pointermove', e => {
-      if (!p0) { c3.style.cursor = pick3(e) ? 'grab' : ''; return; }
+      if (!p0) { let on = false; if (sel && knobG.visible) { aim(e); on = ray.intersectObject(knob, false).length > 0; } c3.style.cursor = on ? 'alias' : pick3(e) ? 'grab' : ''; return; }
+      if (p0.rot) { const f = onFloor(e), h = rt[p0.rot.id] && rt[p0.rot.id].host; if (f && h) { let a = Math.atan2(f.x - h.position.x, -(f.z - h.position.z)) * 180 / Math.PI; if (!e.shiftKey) a = Math.round(a / 15) * 15; p0.rot.rot = (a + 360) % 360; place(p0.rot); p0.moved = true; } return; }
       if (p0.it) { const f = onFloor(e); if (f) { p0.it.px = (f.x + p0.dx) / mpp() + D.iw / 2; p0.it.py = (f.z + p0.dz) / mpp() + D.ih / 2; place(p0.it); mark(); p0.moved = true; } return; }
       const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
       if (p0.pan) { const k = cam.r * .0014; cam.tx -= (dx * Math.cos(cam.th) + dy * Math.sin(cam.th)) * k; cam.tz -= (-dx * Math.sin(cam.th) + dy * Math.cos(cam.th)) * k; }
       else { cam.th -= dx * .006; cam.ph = Math.max(.12, Math.min(1.5, cam.ph - dy * .005)); } });
-    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { if (p0 && p0.it) { if (p0.moved) dirty(); c3.style.cursor = ''; } else if (p0 && !p0.pan && Math.hypot(e.clientX - p0.sx, e.clientY - p0.sy) < 4 && sel) { select(null); } p0 = null; }));
+    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { if (p0 && (p0.it || p0.rot)) { if (p0.moved) { dirty(); draw(); } c3.style.cursor = ''; } else if (p0 && !p0.pan && Math.hypot(e.clientX - p0.sx, e.clientY - p0.sy) < 4 && sel) { select(null); } p0 = null; }));
     c3.addEventListener('wheel', e => { e.preventDefault(); cam.r = Math.max(1.5, Math.min(250, cam.r * Math.exp(e.deltaY * .0012))); }, { passive: false });
     c3.addEventListener('contextmenu', e => e.preventDefault()); }
 
@@ -201,6 +213,7 @@ function boot() {
   let sc2 = [];                                    /* points of the scale line being measured */
   const toImg = (x, y) => [(x - V.ox) / V.z, (y - V.oy) / V.z];
   function fit() { const w = stage.clientWidth, h = stage.clientHeight; if (!D.iw) return; V.z = Math.min((w - 60) / D.iw, (h - 60) / D.ih); V.ox = (w - D.iw * V.z) / 2; V.oy = (h - D.ih * V.z) / 2; }
+  let drawQ = 0; function drawSoon() { if (!drawQ) drawQ = requestAnimationFrame(() => { drawQ = 0; draw(); }); }
   function draw() {
     const w = stage.clientWidth, h = stage.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
@@ -241,10 +254,10 @@ function boot() {
       if (g.t === 'pan') { V.ox += x - g.x; V.oy += y - g.y; g.x = x; g.y = y; }
       else if (g.t === 'move') { const [px, py] = toImg(x, y); g.it.px = px + g.dx; g.it.py = py + g.dy; g.moved = true; }
       else { let a = Math.atan2(x - (V.ox + g.it.px * V.z), -(y - (V.oy + g.it.py * V.z))) * 180 / Math.PI; if (!e.shiftKey) a = Math.round(a / 15) * 15; g.it.rot = (a + 360) % 360; g.moved = true; }
-      draw();
+      drawSoon();
     });
     ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { if (g && g.moved) { place(g.it); dirty(); } g = null; }));
-    cv.addEventListener('wheel', e => { if (!img) return; e.preventDefault(); const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, [ix, iy] = toImg(x, y); V.z = Math.max(.02, Math.min(40, V.z * Math.exp(-e.deltaY * .0015))); V.ox = x - ix * V.z; V.oy = y - iy * V.z; closePop(); draw(); }, { passive: false });
+    cv.addEventListener('wheel', e => { if (!img) return; e.preventDefault(); const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, [ix, iy] = toImg(x, y); V.z = Math.max(.02, Math.min(40, V.z * Math.exp(-e.deltaY * .0015))); V.ox = x - ix * V.z; V.oy = y - iy * V.z; closePop(); drawSoon(); }, { passive: false });
   }
   addEventListener('keydown', e => {
     if (!$('.mpl-cfg').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''))) return;
@@ -284,7 +297,7 @@ function boot() {
       await import(new URL('./mrcfg.min.js', import.meta.url).href);
     } else { const m = document.getElementById('mrcfg-mount'); delete m.dataset.name; window.MRCFG.load(pid); if (hash) { try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e) {} } }
   }
-  function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} refresh(); }
+  function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} watchUntil = performance.now() + 8000; refresh(); }
   /* show the plan again right away, whichever view is open, and once more after the layout settles */
   function refresh() { const go = () => { unscroll(); if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); } else draw(); }; requestAnimationFrame(go); setTimeout(go, 350); }
   function okCfg() {
@@ -308,7 +321,7 @@ function boot() {
   }
   function remove(it) { const i = D.items.indexOf(it); if (i < 0) return; D.items.splice(i, 1); dispose(it.id); if (sel === it) sel = null; undo = { it, i }; dirty(); list(); draw();
     toast(`פריט ${it.n} הוסר`, 'ביטול', () => { D.items.splice(Math.min(undo.i, D.items.length), 0, undo.it); build(undo.it); dirty(); }); }
-  function dup(it) { const o = JSON.parse(JSON.stringify(it)); o.id = uid(); o.n = ++D.seq; const off = ((it.w || 1.4) + .1) / mpp(); o.px += Math.cos(rad(it.rot)) * off; o.py += Math.sin(rad(it.rot)) * off; D.items.push(o); select(o); build(o); dirty(); return o; }
+  function dup(it) { const o = JSON.parse(JSON.stringify(it)); o.id = uid(); o.n = ++D.seq; const c = Math.cos(rad(it.rot)), sn = Math.sin(rad(it.rot)), a = ((it.w || 1.4) + .35) / mpp(), b = .35 / mpp(); o.px += c * a - sn * b; o.py += sn * a + c * b; D.items.push(o); select(o); build(o); dirty(); return o; }
   const pdata = {};                                 /* product + catalogs, once loaded */
   const shownC = (c, S) => !c.showWhen || Object.entries(c.showWhen).every(([k, v]) => Array.isArray(v) ? v.includes(S[k]) : S[k] === v);
   function quick(it) {
@@ -367,8 +380,8 @@ function boot() {
   /* ---------------- buttons ---------------- */
   el.addEventListener('click', e => {
     const t = e.target.closest('[data-a],[data-v],[data-p],[data-i]'); if (!t) return;
-    if (t.dataset.v) { view = t.dataset.v; $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
-      if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירת פריט: הזזה · גרירה ברקע: סיבוב · גלגלת: זום · קליק ימני: הזזת המבט' : ''; } else draw(); return; }
+    if (t.dataset.v) { view = t.dataset.v; mark(); $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
+      if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירת פריט: הזזה · העיגול הצהוב: סיבוב הפריט · גרירה ברקע: סיבוב המבט · גלגלת: זום' : ''; } else draw(); return; }
     if (t.dataset.p) { const c = { px: +pop.dataset.px, py: +pop.dataset.py }; closePop(); openCfg(t.dataset.p, c); return; }
     const it = t.closest('.mpl-it') && D.items.find(i => i.id === t.closest('.mpl-it').dataset.id);
     if (it && t.dataset.i) { if (t.dataset.i === 'edit') openCfg(it.product, { edit: it }); else if (t.dataset.i === 'dup') dup(it); else if (t.dataset.i === 'mirror') { const o = dup(it); setState(o, { ret: it.state.ret === 'right' ? 'left' : 'right' }); } else if (t.dataset.i === 'del') remove(it); else { it.rot = (it.rot + 90) % 360; place(it); dirty(); draw(); } return; }
@@ -396,14 +409,15 @@ function boot() {
   /* the browser may drop the drawing canvas while the configurator's 3D is open (graphics memory); draw it again whenever that happens */
   cv.addEventListener('contextlost', e => e.preventDefault()); cv.addEventListener('contextrestored', () => draw());
   addEventListener('focus', () => view === '2d' && draw()); document.addEventListener('visibilitychange', () => { if (!document.hidden && view === '2d') draw(); });
+  let watchUntil = 0;
   setInterval(() => {
-    if (view !== '2d' || !img || !$('.mpl-cfg').hidden || document.hidden) return;
+    if (view !== '2d' || !img || !$('.mpl-cfg').hidden || document.hidden || performance.now() > watchUntil) return;
     try { if (cx.isContextLost && cx.isContextLost()) return; const dpr = cv.width / Math.max(1, stage.clientWidth), x = Math.round((V.ox + D.iw * V.z / 2) * dpr), y = Math.round((V.oy + D.ih * V.z / 2) * dpr);
       if (x > 0 && y > 0 && x < cv.width && y < cv.height && cx.getImageData(x, y, 1, 1).data[3] === 0) draw(); } catch (e) {}
-  }, 1000);
+  }, 700);
 
   /* test hook */
-  el._mpl = { get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+  el._mpl = { knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
   idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d); });
   draw();
