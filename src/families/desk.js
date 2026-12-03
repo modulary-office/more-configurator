@@ -354,12 +354,12 @@ export const desk = {
           /* Venice: a closed loop of folded steel at each end. The two uprights are flat blades set on the diagonal
              (each turned 45° towards the middle of the desk), wide under the top and cut narrower towards the floor,
              standing with a slight outward lean; a flat strip lies on the floor between them. Under the top they are tied by a folded steel
-             fascia about 6.5 cm high whose face is chamfered: its lower edge is flush with the end of the desk and it slopes inwards up to the top.
+             fascia about 6.5 cm high whose face is chamfered: its upper edge is flush with the end of the desk and its face slopes inwards down to a rounded lower edge.
              The tie beams sit behind it, tight under the top, so nothing of them shows from the end. */
           const wt = .125, wb = .05, th = .014, leanZ = .035, r2 = Math.SQRT1_2;
           [-1, 1].forEach(s => {
             const u = V(-side * r2, 0, -s * r2), n = V(-s * r2, 0, side * r2);   /* u: along the blade towards the centre, n: its thickness */
-            const sh2 = new THREE.Shape(); sh2.moveTo(0, yt); sh2.lineTo(wt, yt); sh2.lineTo(wt - .012, yt - .03); sh2.lineTo(wb, .006); sh2.lineTo(wb, 0); sh2.lineTo(0, 0); sh2.closePath();
+            const sh2 = new THREE.Shape(); sh2.moveTo(0, yt - .001); sh2.lineTo(wt, yt - .001); sh2.lineTo(wt - .012, yt - .03); sh2.lineTo(wb, .006); sh2.lineTo(wb, 0); sh2.lineTo(0, 0); sh2.closePath();
             const geo = new THREE.ExtrudeGeometry(sh2, { depth: th, bevelEnabled: false }); geo.translate(0, 0, -th / 2);
             /* lean: shear the foot outwards along the depth of the desk */
             const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 - p.getY(i) / yt; p.setZ(i, p.getZ(i)); p.setX(i, p.getX(i) - k * .0); p.userK = 0; void k; }
@@ -367,10 +367,14 @@ export const desk = {
             const q = geo.attributes.position; for (let i = 0; i < q.count; i++) { const k = 1 - q.getY(i) / yt; q.setZ(i, q.getZ(i) + s * leanZ * k); } q.needsUpdate = true; geo.computeVertexNormals();
             const mesh = sh(new THREE.Mesh(geo, metal)); mesh.position.set(x, 0, z0 + s * zi); g.add(mesh);
           });
-          { const fh = .065, fd = .032, ft = .006, L = 2 * zi - .004, X = a => -side * a, fs = new THREE.Shape();   /* chamfered fascia: a = distance in from the end of the desk */
-            fs.moveTo(X(.003), yt - fh); fs.quadraticCurveTo(X(0), yt - fh, X(.002), yt - fh + .004); fs.lineTo(X(fd), yt - .003); fs.quadraticCurveTo(X(fd + .002), yt, X(fd + .006), yt);
-            fs.lineTo(X(fd + .05), yt); fs.lineTo(X(fd + .05), yt - ft); fs.lineTo(X(fd + .009), yt - ft); fs.lineTo(X(.009), yt - fh); fs.closePath();
-            const fm = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(fs, { depth: L, bevelEnabled: false, curveSegments: 6 }), metal)); fm.position.set(x, 0, z0 - L / 2); g.add(fm); }
+          { const fh = .065, fd = .03, ft = .005, yo = yt - .0015, L = 2 * zi - .004, X = a => -side * a, fs = new THREE.Shape();   /* fascia: a = distance in from the end of the desk. Its top edge is flush with the end, then the face folds and slopes inwards down to a rounded lower edge */
+            fs.moveTo(X(.003), yo); fs.quadraticCurveTo(X(0), yo, X(0), yo - .003); fs.lineTo(X(0), yt - .02); fs.quadraticCurveTo(X(0), yt - .026, X(.003), yt - .03);
+            fs.lineTo(X(fd - .002), yt - fh + .005); fs.quadraticCurveTo(X(fd + .001), yt - fh, X(fd + .005), yt - fh + .001); fs.lineTo(X(fd + .006), yt - fh + .006);
+            fs.lineTo(X(.008), yt - .031); fs.quadraticCurveTo(X(ft), yt - .027, X(ft), yt - .021); fs.lineTo(X(ft), yo - ft); fs.lineTo(X(fd + .05), yo - ft); fs.lineTo(X(fd + .05), yo); fs.closePath();
+            const fg = new THREE.ExtrudeGeometry(fs, { depth: L, bevelEnabled: false, curveSegments: 6 }), fp = fg.attributes.position;
+            /* mitre both ends along the diagonal blades, so the fascia dies into them instead of poking through */
+            for (let i = 0; i < fp.count; i++) { const e = Math.max(.02, zi - Math.abs(fp.getX(i)) - .005); fp.setZ(i, L / 2 + (fp.getZ(i) < L / 2 ? -e : e)); } fg.computeVertexNormals();
+            const fm = sh(new THREE.Mesh(fg, metal)); fm.position.set(x, 0, z0 - L / 2); g.add(fm); }
           g.add(box(.045, .008, 2 * (zi + leanZ) - .03, metal, x - side * .02, .004, z0));                 /* strip on the floor */
           break;
         }
@@ -477,7 +481,7 @@ export const desk = {
         let xa = Math.min(x0, x1), xb = Math.max(x0, x1);
         if (retOn() && !isAtt() && yt - .12 < retH()) { if (retSide() > 0) xb -= RET_D / 2 + .012; else xa += RET_D / 2 + .012; }
         [-1, 1].forEach(sg => G.frame.add(box(xb - xa, .055, .04, nk() ? nickel : metal, (xa + xb) / 2, yt - .12 + .0275, z0 + sg * Ds / 6))); return; }
-      if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len - .1, .025, .05, metal, cx, yt - .0125 - .006, z0 + sg * .12))); return; }   /* Venice: two flat beams tight under the top, ending behind the chamfered fascias – hidden from the end and from the side */
+      if (type === 'zigzag') { [-1, 1].forEach(sg => G.frame.add(box(len - .1, .025, .05, metal, cx, yt - .0125 - .009, z0 + sg * .12))); return; }   /* Venice: two flat beams tight under the top, ending behind the chamfered fascias – hidden from the end and from the side */
       if (type === 'bow' || type === 'splay' || type === 'kink' || type === 'cast') { G.frame.add(box(len, .03, .03, metal, cx, yt - .015, z0)); }
       [-1, 1].forEach(s => G.frame.add(box(len, .035, .02, metal, cx, yt - .02, z0 + s * (zi - .02))));
     }
