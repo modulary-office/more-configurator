@@ -70,7 +70,7 @@ function boot() {
     <div class="mpl-stage">
       <canvas class="mpl-2d"></canvas><div class="mpl-3d" hidden></div>
       <div class="mpl-empty"><b>מתחילים משרטוט</b><ol class="mpl-steps"><li>מעלים תמונה או PDF של תוכנית הקומה</li><li>מסמנים מידה אחת ידועה, כדי שהכול יהיה בקנה מידה אמיתי</li><li>לוחצים על מקום בשרטוט, בוחרים רהיט ומעצבים אותו</li><li>צופים בחלל בתלת מימד</li></ol><span>השרטוט נשאר בדפדפן שלכם בלבד ולא נשלח לשום מקום.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
-      <div class="mpl-hint"></div><div class="mpl-pop" hidden></div>
+      <div class="mpl-zoom" hidden><button type="button" data-z="in" aria-label="הגדלה">+</button><button type="button" data-z="out" aria-label="הקטנה">−</button><button type="button" data-z="fit" aria-label="כל השרטוט">⤢</button></div><div class="mpl-hint"></div><div class="mpl-pop" hidden></div>
     </div>
     <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
       <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save" title="מוריד קובץ אחד עם השרטוט וכל הפריטים, כדי לפתוח את התכנון במחשב אחר או לשמור אותו בתיק הלקוח">שמירה כקובץ</button><button class="mpl-b" data-a="open" title="פותח תכנון שנשמר כקובץ">פתיחת קובץ</button><button class="mpl-b" data-a="new">תכנון חדש</button></div></aside>
@@ -190,21 +190,29 @@ function boot() {
       const h = ray.intersectObjects(hosts, true).find(x => { let o = x.object; while (o && !(o.userData && o.userData.aux)) o = o.parent; return !o && x.object.visible; });
       if (!h) return null; let o = h.object; while (o && !hosts.includes(o)) o = o.parent; return D.items.find(it => rt[it.id] && rt[it.id].host === o) || null;
     }
+    /* two fingers in 3D: pinch to zoom, move both to shift the view */
+    const T3 = new Map(); let pin3 = null;
+    const two3 = () => { const [a, b] = [...T3.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
     c3.addEventListener('pointerdown', e => {
-      c3.setPointerCapture(e.pointerId);
+      c3.setPointerCapture(e.pointerId); T3.set(e.pointerId, [e.clientX, e.clientY]);
+      if (T3.size === 2) { if (p0 && p0.moved) dirty(); p0 = null; const t = two3(); pin3 = { d0: t.d, r0: cam.r, m: t.m }; return; }
+      if (T3.size > 2) return;
       if (sel && knobG.visible && e.button === 0) { aim(e); if (ray.intersectObject(knob, false).length || ray.intersectObject(knobRing, false).length) { p0 = { x: e.clientX, y: e.clientY, rot: sel }; c3.style.cursor = 'grabbing'; return; } }
       const pan = e.button === 2 || e.shiftKey, it = !pan && e.button === 0 ? pick3(e) : null;
       if (it) { select(it, true); const f = onFloor(e), x0 = (it.px - D.iw / 2) * mpp(), z0 = (it.py - D.ih / 2) * mpp(); p0 = { x: e.clientX, y: e.clientY, it, dx: f ? x0 - f.x : 0, dz: f ? z0 - f.z : 0 }; c3.style.cursor = 'grabbing'; return; }
       p0 = { x: e.clientX, y: e.clientY, pan, sx: e.clientX, sy: e.clientY };
     });
     c3.addEventListener('pointermove', e => {
+      if (T3.has(e.pointerId)) T3.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pin3 && T3.size >= 2) { const t = two3(), dx = t.m[0] - pin3.m[0], dy = t.m[1] - pin3.m[1], k = cam.r * .0014; pin3.m = t.m;
+        cam.r = Math.max(1.5, Math.min(250, pin3.r0 * pin3.d0 / t.d)); cam.tx -= (dx * Math.cos(cam.th) + dy * Math.sin(cam.th)) * k; cam.tz -= (-dx * Math.sin(cam.th) + dy * Math.cos(cam.th)) * k; return; }
       if (!p0) { let on = false; if (sel && knobG.visible) { aim(e); on = ray.intersectObject(knob, false).length > 0; } c3.style.cursor = on ? 'alias' : pick3(e) ? 'grab' : ''; return; }
       if (p0.rot) { const f = onFloor(e), h = rt[p0.rot.id] && rt[p0.rot.id].host; if (f && h) { let a = Math.atan2(f.x - h.position.x, -(f.z - h.position.z)) * 180 / Math.PI; if (!e.shiftKey) a = Math.round(a / 15) * 15; p0.rot.rot = (a + 360) % 360; place(p0.rot); p0.moved = true; } return; }
       if (p0.it) { const f = onFloor(e); if (f) { p0.it.px = (f.x + p0.dx) / mpp() + D.iw / 2; p0.it.py = (f.z + p0.dz) / mpp() + D.ih / 2; place(p0.it); mark(); p0.moved = true; } return; }
       const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
       if (p0.pan) { const k = cam.r * .0014; cam.tx -= (dx * Math.cos(cam.th) + dy * Math.sin(cam.th)) * k; cam.tz -= (-dx * Math.sin(cam.th) + dy * Math.cos(cam.th)) * k; }
       else { cam.th -= dx * .006; cam.ph = Math.max(.12, Math.min(1.5, cam.ph - dy * .005)); } });
-    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { if (p0 && (p0.it || p0.rot)) { if (p0.moved) { dirty(); draw(); } c3.style.cursor = ''; } else if (p0 && !p0.pan && Math.hypot(e.clientX - p0.sx, e.clientY - p0.sy) < 4 && sel) { select(null); } p0 = null; }));
+    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { T3.delete(e.pointerId); if (pin3) { if (T3.size < 2) pin3 = null; p0 = null; return; } if (p0 && (p0.it || p0.rot)) { if (p0.moved) { dirty(); draw(); } c3.style.cursor = ''; } else if (p0 && !p0.pan && Math.hypot(e.clientX - p0.sx, e.clientY - p0.sy) < 4 && sel) { select(null); } p0 = null; }));
     c3.addEventListener('wheel', e => { e.preventDefault(); cam.r = Math.max(1.5, Math.min(250, cam.r * Math.exp(e.deltaY * .0012))); }, { passive: false });
     c3.addEventListener('contextmenu', e => e.preventDefault()); }
 
@@ -241,22 +249,45 @@ function boot() {
     return null;
   }
   { let g = null;
+    /* touch: one finger pans or drags an item, two fingers pinch to zoom (and pan with the pinch).
+       In the measuring and placing modes a tap acts only when the finger lifts without moving, so a pinch never drops a point. */
+    const P = new Map(); let pinch = null, pinched = false;
+    const loc = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+    const two = () => { const [a, b] = [...P.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; };
     cv.addEventListener('pointerdown', e => {
-      if (!img) return; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; closePop();
-      if (mode === 'scale') { sc2.push(toImg(x, y)); if (sc2.length === 2) askScale(x, y); else hint.textContent = 'עכשיו לחץ על הנקודה השנייה של המידה'; draw(); return; }
-      if (mode === 'add') { const [px, py] = toImg(x, y); pick(x, y, px, py); return; }
-      cv.setPointerCapture(e.pointerId); const h = hit(x, y);
+      if (!img) return; const [x, y] = loc(e); closePop();
+      try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+      P.set(e.pointerId, [x, y]);
+      if (P.size === 2) { if (g && g.moved && g.it) { place(g.it); dirty(); } g = null; pinched = true; const t = two(); pinch = { d0: t.d, z0: V.z, im: toImg(...t.m) }; return; }
+      if (P.size > 2) return;
+      pinched = false;
+      if (mode === 'scale' || mode === 'add') { g = { t: 'pan', x, y, sx: x, sy: y, tap: true }; return; }
+      const h = hit(x, y);
       if (h) { select(h.it, true); g = h.rot ? { t: 'rot', it: h.it } : { t: 'move', it: h.it, dx: h.it.px - toImg(x, y)[0], dy: h.it.py - toImg(x, y)[1] }; }
-      else { select(null); g = { t: 'pan', x, y }; }
+      else { select(null); g = { t: 'pan', x, y, sx: x, sy: y }; }
     });
     cv.addEventListener('pointermove', e => {
-      if (!g) return; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-      if (g.t === 'pan') { V.ox += x - g.x; V.oy += y - g.y; g.x = x; g.y = y; }
+      if (!P.has(e.pointerId)) return; const [x, y] = loc(e); P.set(e.pointerId, [x, y]);
+      if (pinch && P.size >= 2) { const t = two(); V.z = Math.max(.02, Math.min(40, pinch.z0 * t.d / pinch.d0)); V.ox = t.m[0] - pinch.im[0] * V.z; V.oy = t.m[1] - pinch.im[1] * V.z; drawSoon(); return; }
+      if (!g) return;
+      if (g.t === 'pan') { V.ox += x - g.x; V.oy += y - g.y; g.x = x; g.y = y; if (Math.hypot(x - g.sx, y - g.sy) > 8) g.moved = true; }
       else if (g.t === 'move') { const [px, py] = toImg(x, y); g.it.px = px + g.dx; g.it.py = py + g.dy; g.moved = true; }
       else { let a = Math.atan2(x - (V.ox + g.it.px * V.z), -(y - (V.oy + g.it.py * V.z))) * 180 / Math.PI; if (!e.shiftKey) a = Math.round(a / 15) * 15; g.it.rot = (a + 360) % 360; g.moved = true; }
       drawSoon();
     });
-    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { if (g && g.moved) { place(g.it); dirty(); } g = null; }));
+    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, e => {
+      P.delete(e.pointerId);
+      if (pinch) { if (P.size < 2) pinch = null; if (!P.size) pinched = false; g = null; return; }
+      if (g && g.tap && !g.moved && !pinched && t === 'pointerup') {
+        const x = g.sx, y = g.sy; g = null;
+        if (mode === 'scale') { sc2.push(toImg(x, y)); if (sc2.length === 2) askScale(x, y); else hint.textContent = 'עכשיו לחץ על הנקודה השנייה של המידה'; draw(); }
+        else if (mode === 'add') { const [px, py] = toImg(x, y); pick(x, y, px, py); }
+        return;
+      }
+      if (g && g.moved && g.it) { place(g.it); dirty(); } g = null;
+    }));
+    /* Safari's own page zoom would fight the pinch */
+    ['gesturestart', 'gesturechange'].forEach(t => stage.addEventListener(t, e => e.preventDefault()));
     cv.addEventListener('wheel', e => { if (!img) return; e.preventDefault(); const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, [ix, iy] = toImg(x, y); V.z = Math.max(.02, Math.min(40, V.z * Math.exp(-e.deltaY * .0015))); V.ox = x - ix * V.z; V.oy = y - iy * V.z; closePop(); drawSoon(); }, { passive: false });
   }
   addEventListener('keydown', e => {
@@ -364,7 +395,7 @@ function boot() {
   /* ---------------- drawing in ---------------- */
   function setPlan(url, iw, ih, ptpp, fresh) {
     return new Promise(res => { const im = new Image(); im.onload = () => { img = im; D.img = url; D.iw = iw || im.naturalWidth; D.ih = ih || im.naturalHeight; if (fresh) { D.mpp = 0; D.ptpp = ptpp || 0; }
-      $('.mpl-empty').hidden = true; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
+      $('.mpl-empty').hidden = true; $('.mpl-zoom').hidden = false; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
   }
   async function loadFile(f) {
     if (!f) return;
@@ -388,6 +419,11 @@ function boot() {
 
   /* ---------------- buttons ---------------- */
   el.addEventListener('click', e => {
+    const zb = e.target.closest('[data-z]');
+    if (zb) { const f = zb.dataset.z;
+      if (view === '3d') { if (f === 'fit') { cam.r = Math.max(D.iw, D.ih) * mpp() * 1.5 + 3; cam.tx = cam.tz = 0; } else cam.r = Math.max(1.5, Math.min(250, cam.r * (f === 'in' ? .8 : 1.25))); return; }
+      if (f === 'fit') fit(); else { const k = f === 'in' ? 1.25 : .8, cx2 = stage.clientWidth / 2, cy2 = stage.clientHeight / 2, [ix, iy] = toImg(cx2, cy2); V.z = Math.max(.02, Math.min(40, V.z * k)); V.ox = cx2 - ix * V.z; V.oy = cy2 - iy * V.z; }
+      draw(); return; }
     const t = e.target.closest('[data-a],[data-v],[data-p],[data-i]'); if (!t) return;
     if (t.dataset.v) { view = t.dataset.v; mark(); $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
       if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירת פריט: הזזה · העיגול הצהוב: סיבוב הפריט · גרירה ברקע: סיבוב המבט · גלגלת: זום' : ''; } else draw(); return; }
@@ -405,7 +441,7 @@ function boot() {
       case 'copy': { if (!D.items.length) { toast('אין עדיין פריטים'); break; } const tx = listText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => toast('הרשימה הועתקה'), () => { openPop(stage.clientWidth / 2, 60, `<h4>רשימת הפריטים</h4><textarea readonly style="width:320px;height:160px;font:inherit">${esc(tx)}</textarea>`); pop.querySelector('textarea').select(); }); break; }
       case 'save': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' })); a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
       case 'open': $('[data-f="proj"]').click(); break;
-      case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = true; }); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
+      case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $('.mpl-zoom').hidden = true; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = true; }); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
     }
   });
   $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button,select,label')) select(D.items.find(i => i.id === c.dataset.id)); });
