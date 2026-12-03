@@ -84,9 +84,10 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
   const P = family.create({ THREE, scene, renderer, maxAniso: renderer.capabilities.getMaxAnisotropy(), ao, S, product, cat, tweenColor, showDims: () => showDims });
 
   /* overlays */
+  let fontsIn = 0; if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fontsIn = 1; });
   const hotEls = {};
   (P.hotspots || []).forEach(([k, t]) => {
-    const b = document.createElement('button'); b.className = 'mrc-hot'; b.type = 'button'; b.innerHTML = `<span>${t}</span>`; b.setAttribute('aria-label', t);
+    const b = document.createElement('button'); b.className = 'mrc-hot'; b.type = 'button'; b.innerHTML = `<i class="mrc-hot__g"><b>${t}</b><em></em></i>`; b.setAttribute('aria-label', t); b._em = b.querySelector('em');
     b.addEventListener('click', () => { const s = $(`.mrc-sec[data-sec="${k}"]`); if (!s.classList.contains('open')) ui.openSec(k); else focus(k); s.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
     stage.appendChild(b); hotEls[k] = b;
   });
@@ -338,6 +339,11 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     for (const k2 in hotEls) {
       const p = hotPts[k2]; if (!p) { hotEls[k2].classList.add('off'); continue; }
       const on = place(hotEls[k2], p, P.hotOffset(k2, ex)); hotEls[k2].classList.toggle('off', !(on && hotOn));
+      /* the bead is one glass surface that grows: to its name under the pointer, and to name + current choice while its section is open */
+      const h = hotEls[k2]; h.classList.toggle('flip', (v3.x * .5 + .5) * W < 260);
+      const sec = h._sec || (h._sec = $(`.mrc-sec[data-sec="${k2}"]`)), val = h._val || (h._val = $(`em[data-val="${k2}"]`));
+      const open = !!sec && sec.classList.contains('open'); if (open !== h._on) { h._on = open; h.classList.toggle('on', open); h.setAttribute('aria-expanded', open); }
+      const tx = val ? val.textContent.trim() : ''; if (tx !== h._tx || h._fw !== fontsIn) { h._tx = tx; h._fw = fontsIn; h._em.textContent = tx; const g = h.firstChild, wl = 44 + g.firstChild.offsetWidth; h.style.setProperty('--wl', wl + 'px'); h.style.setProperty('--wf', (tx ? wl + 13 + h._em.offsetWidth : wl) + 'px'); }
     }
     const dimLabels = P.dimLabels();
     dimEls.forEach((d, i) => { const L2 = dimLabels[i]; if (!L2 || !showDims) { d.style.opacity = 0; return; } d.textContent = L2[1]; d.style.opacity = place(d, L2[0]) ? 1 : 0; d.style.transform += ' translate(-50%,-50%)'; });
