@@ -19,7 +19,7 @@ import { metalshelf } from '../families/metalshelf.js';
 import { pod } from '../families/pod.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod };
-const VERSION = "1.41.3";
+const VERSION = "1.42.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 

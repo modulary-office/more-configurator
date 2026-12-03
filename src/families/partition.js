@@ -1,6 +1,6 @@
 import { easeBox } from '../engine/geo.js';
 /* Family: partition – open-space partitions.
-   product.kind: 'frameless' (35 mm upholstered slab), 'thin' (32 mm, aluminium frame), 'thick' (65 mm, metal body with
+   product.kind: 'frameless' (35 mm upholstered slab), 'thin' (32 mm, aluminium frame), 'thick' (60 mm, metal body with
    aluminium profiles), 'mobile' (upholstered slab on castor feet).
    Layouts: straight run, L, U, cross (four stations). Framed kinds take fabric, melamine boards (the decor catalogue)
    or melamine below + fabric above, and an optional glass band on top.
@@ -12,7 +12,7 @@ const byId = (arr, id) => arr.find(x => x.id === id) || arr[0] || FALLBACK;
 const KIND = {
   frameless: { he: 'מחיצה פריימלס', t: .035, framed: false },
   thin: { he: 'מחיצה דקה', t: .032, framed: true, post: .034, rail: .028, glassH: .3 },
-  thick: { he: 'מחיצה עבה', t: .065, framed: true, post: .065, rail: .03, glassH: .4, plinth: .1 },
+  thick: { he: 'מחיצה עבה', t: .06, framed: true, post: .06, rail: .03, glassH: .4, plinth: .1 },
   mobile: { he: 'מחיצה ניידת', t: .04, framed: false }
 };
 const SHAPES = { I: 'ישרה', L: 'פינה (ר)', U: 'ח', E: 'תאים בשורה', X: 'צלב, ארבע עמדות', H: 'תאים משני הצדדים' };

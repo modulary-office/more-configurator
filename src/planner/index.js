@@ -12,11 +12,14 @@ import { partition } from '../families/partition.js';
 import { meeting } from '../families/meeting.js';
 import { metalshelf } from '../families/metalshelf.js';
 import { pod } from '../families/pod.js';
-import { controlsOf } from '../engine/state.js';
+import { controlsOf, sanitize, optionList } from '../engine/state.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod };
 const ROOT = new URL('../', import.meta.url);
-const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון']];
+const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
+/* settings that can be changed straight from the list, without opening the configurator */
+const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
+const encHash = S => { try { return '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -120,7 +123,7 @@ function boot() {
   function dispose(id) { const r = rt[id]; if (!r) return; scene.remove(r.host); r.host.traverse(o => { if (o.geometry) o.geometry.dispose(); }); delete rt[id]; }
   async function build(it) {
     try {
-      const { product, cat, family } = await prod(it.product);
+      const { product, cat, family } = await prod(it.product); pdata[it.product] = { product, cat, family };
       dispose(it.id);
       const host = new THREE.Group(), inner = new THREE.Group(); host.add(inner);
       const S = JSON.parse(JSON.stringify(it.state));
@@ -276,10 +279,32 @@ function boot() {
   function select(it) { sel = it; list(); draw(); }
   function remove(it) { const i = D.items.indexOf(it); if (i < 0) return; D.items.splice(i, 1); dispose(it.id); if (sel === it) sel = null; undo = { it, i }; dirty(); list(); draw();
     toast(`פריט ${it.n} הוסר`, 'ביטול', () => { D.items.splice(Math.min(undo.i, D.items.length), 0, undo.it); build(undo.it); dirty(); }); }
-  function dup(it) { const o = JSON.parse(JSON.stringify(it)); o.id = uid(); o.n = ++D.seq; const off = ((it.w || 1.4) + .1) / mpp(); o.px += Math.cos(rad(it.rot)) * off; o.py += Math.sin(rad(it.rot)) * off; D.items.push(o); select(o); build(o); dirty(); }
+  function dup(it) { const o = JSON.parse(JSON.stringify(it)); o.id = uid(); o.n = ++D.seq; const off = ((it.w || 1.4) + .1) / mpp(); o.px += Math.cos(rad(it.rot)) * off; o.py += Math.sin(rad(it.rot)) * off; D.items.push(o); select(o); build(o); dirty(); return o; }
+  const pdata = {};                                 /* product + catalogs, once loaded */
+  const shownC = (c, S) => !c.showWhen || Object.entries(c.showWhen).every(([k, v]) => Array.isArray(v) ? v.includes(S[k]) : S[k] === v);
+  function quick(it) {
+    const pd = pdata[it.product]; if (!pd) return '';
+    const S = it.state, ctrls = controlsOf(pd.product);
+    return QUICK.map(k => ctrls.find(c => c.key === k && (c.type === 'seg' || c.type === 'stepper') && shownC(c, S))).filter(Boolean).map(c => {
+      let opts = c.type === 'stepper' ? Array.from({ length: c.max - c.min + 1 }, (_, i) => ({ v: c.min + i, label: String(c.min + i) })) : optionList(c, S);
+      if (!opts.some(o => o.v === S[c.key])) opts = [{ v: S[c.key], label: String(S[c.key]) }, ...opts];
+      if (opts.length < 2) return '';
+      const unit = c.num && c.key !== 'n' && !/ס״מ/.test(c.label) ? ' ס״מ' : '';
+      return `<label>${esc(c.label)}<select data-q="${c.key}">${opts.map(o => `<option value="${esc(JSON.stringify(o.v))}"${o.v === S[c.key] ? ' selected' : ''}>${esc(o.label)}${/^\d+$/.test(o.label) ? unit : ''}</option>`).join('')}</select></label>`;
+    }).join('');
+  }
   function list() {
-    $('.mpl-list').innerHTML = D.items.map(it => `<div class="mpl-it${it === sel ? ' sel' : ''}" data-id="${it.id}"><h5><i>${it.n}</i>${esc(it.name)}</h5><p>${esc(it.sum || '')}</p>
-      <div class="acts"><button data-i="edit">עריכה</button><button data-i="dup">שכפול</button><button data-i="rot">סיבוב 90°</button><button data-i="del">הסרה</button></div></div>`).join('');
+    $('.mpl-list').innerHTML = D.items.map(it => { const side = it.state && (it.state.ret === 'right' || it.state.ret === 'left'), q = quick(it);
+      return `<div class="mpl-it${it === sel ? ' sel' : ''}" data-id="${it.id}"><h5><i>${it.n}</i>${esc(it.name)}</h5>${q ? `<div class="mpl-q">${q}</div>` : ''}<p>${esc(it.sum || '')}</p>
+      <div class="acts"><button data-i="edit">עריכה</button><button data-i="dup">שכפול</button>${side ? `<button data-i="mirror" title="עותק נוסף עם השלוחה בצד השני">שכפול, שלוחה ${it.state.ret === 'right' ? 'משמאל' : 'מימין'}</button>` : ''}<button data-i="rot">סיבוב 90°</button><button data-i="del">הסרה</button></div></div>`; }).join('');
+  }
+  /* change one setting of an item: checked against the product's rules, the summary rewritten, the model rebuilt */
+  function setState(it, patch) {
+    const pd = pdata[it.product]; if (!pd) return;
+    const S = sanitize(pd.product, pd.cat, { ...it.state, ...patch });
+    it.state = S; it.hash = encHash(S);
+    try { const u = pd.family.ui(pd.product, pd.cat, S); it.sum = u.summary().map(x => String(x).replace(/<[^>]+>/g, '').trim()).filter(x => x && !/^[·\s]+$/.test(x)).join(' · '); if (u.code) it.code = u.code(); } catch (e) { console.error(e); }
+    build(it); dirty();
   }
   function warn() { $('.mpl-warn').textContent = img && !D.mpp ? 'עדיין לא נקבע קנה מידה, ולכן גודל הרהיטים ביחס לשרטוט אינו נכון. לחץ על ״קנה מידה״.' : ''; }
   function groups() { const g = new Map(); D.items.forEach(it => { const k = it.product + '|' + JSON.stringify(it.state); const e = g.get(k) || { it, q: 0, ns: [] }; e.q++; e.ns.push(it.n); g.set(k, e); }); return [...g.values()]; }
@@ -317,7 +342,7 @@ function boot() {
       if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירה: סיבוב · גלגלת: זום · קליק ימני: הזזה' : ''; } else draw(); return; }
     if (t.dataset.p) { const c = { px: +pop.dataset.px, py: +pop.dataset.py }; closePop(); openCfg(t.dataset.p, c); return; }
     const it = t.closest('.mpl-it') && D.items.find(i => i.id === t.closest('.mpl-it').dataset.id);
-    if (it && t.dataset.i) { if (t.dataset.i === 'edit') openCfg(it.product, { edit: it }); else if (t.dataset.i === 'dup') dup(it); else if (t.dataset.i === 'del') remove(it); else { it.rot = (it.rot + 90) % 360; place(it); dirty(); draw(); } return; }
+    if (it && t.dataset.i) { if (t.dataset.i === 'edit') openCfg(it.product, { edit: it }); else if (t.dataset.i === 'dup') dup(it); else if (t.dataset.i === 'mirror') { const o = dup(it); setState(o, { ret: it.state.ret === 'right' ? 'left' : 'right' }); } else if (t.dataset.i === 'del') remove(it); else { it.rot = (it.rot + 90) % 360; place(it); dirty(); draw(); } return; }
     switch (t.dataset.a) {
       case 'upload': $('[data-f="plan"]').click(); break;
       case 'scale': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'scale' ? '' : 'scale'); break;
@@ -332,12 +357,21 @@ function boot() {
       case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = true; }); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
     }
   });
-  $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button')) select(D.items.find(i => i.id === c.dataset.id)); });
+  $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button,select,label')) select(D.items.find(i => i.id === c.dataset.id)); });
+  $('.mpl-list').addEventListener('change', e => { const q = e.target.closest('select[data-q]'); if (!q) return; const it = D.items.find(i => i.id === q.closest('.mpl-it').dataset.id); if (!it) return; let v; try { v = JSON.parse(q.value); } catch (er) { v = q.value; } sel = it; setState(it, { [q.dataset.q]: v }); });
   $('[data-f="plan"]').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
   $('[data-f="proj"]').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await loadProject(JSON.parse(await f.text())); dirty(); } catch (er) { toast('לא הצלחתי לקרוא את הקובץ'); } });
   ['dragover', 'dragenter'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); $('.mpl-empty').classList.add('drag'); }));
   ['dragleave', 'drop'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); $('.mpl-empty').classList.remove('drag'); if (t === 'drop') loadFile(e.dataTransfer.files[0]); }));
   new ResizeObserver(() => { if (view === '3d') size3(); else draw(); }).observe(stage);
+  /* the browser may drop the drawing canvas while the configurator's 3D is open (graphics memory); draw it again whenever that happens */
+  cv.addEventListener('contextlost', e => e.preventDefault()); cv.addEventListener('contextrestored', () => draw());
+  addEventListener('focus', () => view === '2d' && draw()); document.addEventListener('visibilitychange', () => { if (!document.hidden && view === '2d') draw(); });
+  setInterval(() => {
+    if (view !== '2d' || !img || !$('.mpl-cfg').hidden || document.hidden) return;
+    try { if (cx.isContextLost && cx.isContextLost()) return; const dpr = cv.width / Math.max(1, stage.clientWidth), x = Math.round((V.ox + D.iw * V.z / 2) * dpr), y = Math.round((V.oy + D.ih * V.z / 2) * dpr);
+      if (x > 0 && y > 0 && x < cv.width && y < cv.height && cx.getImageData(x, y, 1, 1).data[3] === 0) draw(); } catch (e) {}
+  }, 1000);
 
   /* test hook */
   el._mpl = { get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
