@@ -536,7 +536,8 @@ export const desk = {
         roundBase(rbase, xc, z0, z1, D, rad, pl);
       } else {
       /* carcass */
-      g.add(board(D, tt, rl, bm, xc, H - tt / 2, zc));                                                     /* top */
+      { const ov = inset ? .006 : .018 + .006, oe = .003;   /* top: stands proud of the fronts so it covers their top edge, overlay or inset; a hair over the ends */
+        g.add(board(D + ov, tt, rl + 2 * oe, bm, xc - rs * ov / 2, H - tt / 2, zc)); }
       [z0 + t / 2, z1 - t / 2].forEach(z => g.add(board(D, H - tt, t, bm, xc, (H - tt) / 2, z)));          /* ends, to the floor */
       g.add(board(t, H - tt - pl, rl - 2 * t, bm, xo - rs * t / 2, pl + (H - tt - pl) / 2, zc));            /* back (outer side) */
       g.add(board(D - t, t, rl - 2 * t, bm, xc - rs * t / 2, pl + t / 2, zc));                              /* bottom */
@@ -551,9 +552,11 @@ export const desk = {
       const hBar = (zA, zB, yA, yB) => {   /* ח handle: bar on two posts, standing off the front */
         const vert = Math.abs(yB - yA) > Math.abs(zB - zA), len = vert ? yB - yA : zB - zA, cy = (yA + yB) / 2, cz = (zA + zB) / 2;
         if (own) { [-1, 1].forEach(k => g.add(board(.002, .007, .007, dark, fx - rs * (fT / 2 + .0012), vert ? cy + k * len * .42 : cy, vert ? cz : cz + k * len * .42))); return; }   /* the customer's own handles: we only drill, to their spacing */
-        /* handles are never silver: they take the frame colour */
-        g.add(board(.012, vert ? len : .012, vert ? .012 : len, metal, hx, cy, cz));
-        [-1, 1].forEach(k => g.add(board(.022, .01, .01, metal, (hx + fx) / 2 - rs * .002, vert ? cy + k * len * .42 : cy, vert ? cz : cz + k * len * .42)));
+        /* handles are never silver: they take the frame colour. One bent piece of 10 mm bar, 96 mm between the holes:
+           the grip and its two legs run into each other with no rosettes */
+        const C = .096, p = .01, L = C + p, ff = fx - rs * fT / 2, legX = (hx + ff) / 2 - rs * p / 4, legL = Math.abs(hx - ff) + p / 2;   /* legs run from the face of the front into the grip */
+        g.add(board(p, vert ? L : p, vert ? p : L, metal, hx, cy, cz));
+        [-1, 1].forEach(k => g.add(board(legL, p, p, metal, legX, vert ? cy + k * C / 2 : cy, vert ? cz : cz + k * C / 2)));
       };
       /* riding handle (ידית רוכבת): a short quarter-round shell that hooks over the top edge of a front and curls out and down.
          10 cm by default, longer on request; white, black, silver or gold only. zc2: its middle, yT: the top edge of the front. */
