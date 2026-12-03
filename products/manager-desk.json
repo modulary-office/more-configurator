@@ -1268,6 +1268,85 @@
         },
         {
           "type": "seg",
+          "key": "rshape",
+          "label": "צורת השלוחה",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rtype": "ride"
+          },
+          "options": [
+            {
+              "v": "straight",
+              "label": "ישרה"
+            },
+            {
+              "v": "round",
+              "label": "מעוגלת"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "rbase",
+          "label": "בסיס השלוחה",
+          "layout": "list",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rtype": "ride",
+            "rshape": "round"
+          },
+          "optionsBy": {
+            "key": "frame",
+            "map": {
+              "spider": [
+                {
+                  "v": "spider",
+                  "label": "רגלי ספיידר"
+                },
+                {
+                  "v": "barcelona",
+                  "label": "רגלי ברצלונה"
+                },
+                {
+                  "v": "plinth",
+                  "label": "צוקל"
+                },
+                {
+                  "v": "posts",
+                  "label": "רגליים ישרות"
+                }
+              ],
+              "*": [
+                {
+                  "v": "barcelona",
+                  "label": "רגלי ברצלונה"
+                },
+                {
+                  "v": "plinth",
+                  "label": "צוקל"
+                },
+                {
+                  "v": "spider",
+                  "label": "רגלי ספיידר"
+                },
+                {
+                  "v": "posts",
+                  "label": "רגליים ישרות"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "seg",
           "key": "rw",
           "label": "אורך השלוחה",
           "num": true,
