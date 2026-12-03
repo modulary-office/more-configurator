@@ -20,6 +20,8 @@ const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'ש
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
 const encHash = S => { try { return '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
+/* the same small product pictures as the builder's category strip on the site (site-assets branch) */
+const THUMBS = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@39b5aa9ca2965f6abbf4ff8e4f818df4911d84a0/modulary/thumbs/';
 const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -108,6 +110,10 @@ function boot() {
   const plan = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), planMat); plan.rotation.x = -Math.PI / 2; plan.position.y = -.002; plan.visible = false; scene.add(plan);
   const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: .22 })); shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
   const cam = { th: .7, ph: .95, r: 14, tx: 0, tz: 0 };
+  /* yellow frame on the floor around the selected item */
+  const selFrame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1)), new THREE.LineBasicMaterial({ color: 0xf5c518, toneMapped: false, depthTest: false }));
+  selFrame.rotation.x = -Math.PI / 2; selFrame.renderOrder = 5; selFrame.visible = false; const selG = new THREE.Group(); selG.add(selFrame); scene.add(selG);
+  function mark() { const it = sel; if (!it || !rt[it.id]) { selFrame.visible = false; return; } const h = rt[it.id].host; selG.position.set(h.position.x, .012, h.position.z); selG.rotation.y = h.rotation.y; selFrame.scale.set((it.w || 1) + .12, (it.d || 1) + .12, 1); selFrame.visible = true; }
 
   function planTo3D() {
     if (!img) { plan.visible = false; return; }
@@ -118,7 +124,7 @@ function boot() {
     const sc = key.shadow.camera, e = span * .62 + 2; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = .5; sc.far = span * 2.4 + 12; sc.updateProjectionMatrix();
     cam.r = span * 1.5 + 3; cam.tx = 0; cam.tz = 0;
   }
-  const place = it => { const r = rt[it.id]; if (!r) return; r.host.position.set((it.px - D.iw / 2) * mpp(), 0, (it.py - D.ih / 2) * mpp()); r.host.rotation.y = -rad(it.rot); };
+  const place = it => { const r = rt[it.id]; if (!r) return; r.host.position.set((it.px - D.iw / 2) * mpp(), 0, (it.py - D.ih / 2) * mpp()); r.host.rotation.y = -rad(it.rot); if (it === sel) mark(); };
 
   function dispose(id) { const r = rt[id]; if (!r) return; scene.remove(r.host); r.host.traverse(o => { if (o.geometry) o.geometry.dispose(); }); delete rt[id]; }
   async function build(it) {
@@ -149,13 +155,13 @@ function boot() {
     const vis = D.items.map(o => rt[o.id] && [rt[o.id].host, rt[o.id].host.visible]).filter(Boolean);
     vis.forEach(([h]) => { h.visible = h === r.host; });
     const keep = [plan.visible, ground.visible, shadowFloor.visible, r.host.position.clone(), r.host.rotation.y, renderer.getPixelRatio()];
-    plan.visible = ground.visible = shadowFloor.visible = false; r.host.position.set(0, 0, 0); r.host.rotation.y = 0; scene.background = null;
+    const sfv = selFrame.visible; selFrame.visible = false; plan.visible = ground.visible = shadowFloor.visible = false; r.host.position.set(0, 0, 0); r.host.rotation.y = 0; scene.background = null;
     const oc = new THREE.OrthographicCamera(-W / 2, W / 2, Dp / 2, -Dp / 2, .1, 30); oc.position.set(0, 12, 0); oc.up.set(0, 0, -1); oc.lookAt(0, 0, 0);
     const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1); renderer.setSize(Math.round(W * ppm), Math.round(Dp * ppm), false); renderer.setClearColor(0x000000, 0); renderer.render(scene, oc);
     const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); r.thumb = c;
     renderer.shadowMap.enabled = sm; [plan.visible, ground.visible, shadowFloor.visible] = keep; r.host.position.copy(keep[3]); r.host.rotation.y = keep[4]; renderer.setPixelRatio(keep[5]);
-    vis.forEach(([h, v]) => { h.visible = v; }); size3();
+    vis.forEach(([h, v]) => { h.visible = v; }); selFrame.visible = sfv; size3();
   }
   function size3() { const w = stage.clientWidth || 800, h = stage.clientHeight || 600; renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
   let raf = 0;
@@ -166,11 +172,27 @@ function boot() {
     scene.background = BG; renderer.render(scene, camera); raf = requestAnimationFrame(loop);
   }
   { const c3 = renderer.domElement; let p0 = null;
-    c3.addEventListener('pointerdown', e => { c3.setPointerCapture(e.pointerId); p0 = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; });
-    c3.addEventListener('pointermove', e => { if (!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
+    /* in 3D an item can be picked and dragged across the floor; anywhere else the drag turns the view */
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorP = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitP = new THREE.Vector3();
+    const aim = e => { const b = c3.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, camera); };
+    const onFloor = e => { aim(e); return ray.ray.intersectPlane(floorP, hitP) ? hitP.clone() : null; };
+    function pick3(e) {
+      aim(e); const hosts = D.items.map(it => rt[it.id] && rt[it.id].host).filter(Boolean);
+      const h = ray.intersectObjects(hosts, true).find(x => { let o = x.object; while (o && !(o.userData && o.userData.aux)) o = o.parent; return !o && x.object.visible; });
+      if (!h) return null; let o = h.object; while (o && !hosts.includes(o)) o = o.parent; return D.items.find(it => rt[it.id] && rt[it.id].host === o) || null;
+    }
+    c3.addEventListener('pointerdown', e => {
+      c3.setPointerCapture(e.pointerId); const pan = e.button === 2 || e.shiftKey, it = !pan && e.button === 0 ? pick3(e) : null;
+      if (it) { select(it, true); const f = onFloor(e), x0 = (it.px - D.iw / 2) * mpp(), z0 = (it.py - D.ih / 2) * mpp(); p0 = { x: e.clientX, y: e.clientY, it, dx: f ? x0 - f.x : 0, dz: f ? z0 - f.z : 0 }; c3.style.cursor = 'grabbing'; return; }
+      p0 = { x: e.clientX, y: e.clientY, pan, sx: e.clientX, sy: e.clientY };
+    });
+    c3.addEventListener('pointermove', e => {
+      if (!p0) { c3.style.cursor = pick3(e) ? 'grab' : ''; return; }
+      if (p0.it) { const f = onFloor(e); if (f) { p0.it.px = (f.x + p0.dx) / mpp() + D.iw / 2; p0.it.py = (f.z + p0.dz) / mpp() + D.ih / 2; place(p0.it); mark(); p0.moved = true; } return; }
+      const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
       if (p0.pan) { const k = cam.r * .0014; cam.tx -= (dx * Math.cos(cam.th) + dy * Math.sin(cam.th)) * k; cam.tz -= (-dx * Math.sin(cam.th) + dy * Math.cos(cam.th)) * k; }
       else { cam.th -= dx * .006; cam.ph = Math.max(.12, Math.min(1.5, cam.ph - dy * .005)); } });
-    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, () => { p0 = null; }));
+    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, e => { if (p0 && p0.it) { if (p0.moved) dirty(); c3.style.cursor = ''; } else if (p0 && !p0.pan && Math.hypot(e.clientX - p0.sx, e.clientY - p0.sy) < 4 && sel) { select(null); } p0 = null; }));
     c3.addEventListener('wheel', e => { e.preventDefault(); cam.r = Math.max(1.5, Math.min(250, cam.r * Math.exp(e.deltaY * .0012))); }, { passive: false });
     c3.addEventListener('contextmenu', e => e.preventDefault()); }
 
@@ -227,12 +249,12 @@ function boot() {
   addEventListener('keydown', e => {
     if (!$('.mpl-cfg').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''))) return;
     if (e.key === 'Escape') { setMode(''); closePop(); return; }
-    if (!sel || view !== '2d') return; const st = (e.shiftKey ? .01 : .05) / mpp();
+    if (!sel) return; const st = (e.shiftKey ? .01 : .05) / mpp();
     if (e.key === 'Delete' || e.key === 'Backspace') { remove(sel); e.preventDefault(); }
     else if (e.key === 'r' || e.key === 'R' || e.key === 'ר') { sel.rot = (sel.rot + 90) % 360; }
     else if (e.key === 'ArrowLeft') sel.px -= st; else if (e.key === 'ArrowRight') sel.px += st; else if (e.key === 'ArrowUp') sel.py -= st; else if (e.key === 'ArrowDown') sel.py += st;
     else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'ג')) { e.preventDefault(); dup(sel); return; } else return;
-    if (/^Arrow/.test(e.key)) e.preventDefault(); if (sel) place(sel); dirty(); draw();
+    if (/^Arrow/.test(e.key)) e.preventDefault(); if (sel) place(sel); mark(); dirty(); draw();
   });
 
   /* ---------------- small dialogs ---------------- */
@@ -246,7 +268,7 @@ function boot() {
     pop.querySelector('input').focus();
   }
   function scaleSet(v) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); toast(`קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
-  function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4>' + PRODUCTS.map(([id, n]) => `<button class="mpl-pick" data-p="${id}">${esc(n)}</button>`).join('')); pop.dataset.px = px; pop.dataset.py = py; }
+  function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-p="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async"><span>${esc(n)}</span></button>`).join('') + '</div>'); pop.dataset.px = px; pop.dataset.py = py; }
   pop.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = e.target.dataset.i === 'ratio' ? '[data-a="ratio-ok"]' : '[data-a="scale-ok"]'; pop.querySelector(b) && pop.querySelector(b).click(); } });
 
   /* ---------------- the regular configurator, opened for one item ---------------- */
@@ -276,7 +298,7 @@ function boot() {
   }
 
   /* ---------------- items ---------------- */
-  function select(it, reveal) { sel = it; list(); draw(); if (it && reveal) showCard(it); }
+  function select(it, reveal) { sel = it; list(); draw(); mark(); if (it && reveal) showCard(it); }
   /* bring the item's card into view in the list, scrolling only the list itself */
   function showCard(it) {
     const box = $('.mpl-list'), card = box.querySelector(`.mpl-it[data-id="${it.id}"]`); if (!card) return;
@@ -346,7 +368,7 @@ function boot() {
   el.addEventListener('click', e => {
     const t = e.target.closest('[data-a],[data-v],[data-p],[data-i]'); if (!t) return;
     if (t.dataset.v) { view = t.dataset.v; $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
-      if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירה: סיבוב · גלגלת: זום · קליק ימני: הזזה' : ''; } else draw(); return; }
+      if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירת פריט: הזזה · גרירה ברקע: סיבוב · גלגלת: זום · קליק ימני: הזזת המבט' : ''; } else draw(); return; }
     if (t.dataset.p) { const c = { px: +pop.dataset.px, py: +pop.dataset.py }; closePop(); openCfg(t.dataset.p, c); return; }
     const it = t.closest('.mpl-it') && D.items.find(i => i.id === t.closest('.mpl-it').dataset.id);
     if (it && t.dataset.i) { if (t.dataset.i === 'edit') openCfg(it.product, { edit: it }); else if (t.dataset.i === 'dup') dup(it); else if (t.dataset.i === 'mirror') { const o = dup(it); setState(o, { ret: it.state.ret === 'right' ? 'left' : 'right' }); } else if (t.dataset.i === 'del') remove(it); else { it.rot = (it.rot + 90) % 360; place(it); dirty(); draw(); } return; }

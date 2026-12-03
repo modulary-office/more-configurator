@@ -72,3 +72,10 @@
 .mpl-it.flash{animation:mplFlash .9s ease-out}
 @keyframes mplFlash{0%{background:#fff6cf}100%{background:#fff}}
 @media (prefers-reduced-motion:reduce){.mpl-it.flash{animation:none}}
+.mpl-grid{display:grid;grid-template-columns:repeat(4,96px);gap:8px;max-height:min(70vh,520px);overflow:auto;padding:2px}
+.mpl-tile{display:flex;flex-direction:column;align-items:center;gap:5px;border:1px solid #e4ddd0;background:#fff;border-radius:12px;padding:8px 6px 7px;text-align:center;transition:border-color .15s,background .15s,transform .1s}
+.mpl-tile:hover{border-color:#16130f;background:#f7f3ec}
+.mpl-tile:active{transform:scale(.96)}
+.mpl-tile img{width:72px;height:56px;object-fit:contain;display:block}
+.mpl-tile span{font-size:12px;line-height:1.25}
+@media (max-width:520px){.mpl-grid{grid-template-columns:repeat(3,86px)}}
