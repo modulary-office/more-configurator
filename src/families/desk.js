@@ -179,7 +179,7 @@ export const desk = {
 
     const G = { top: new THREE.Group(), frame: new THREE.Group(), dims: new THREE.Group() };
     Object.values(G).forEach(g => scene.add(g));
-    const chairsG = new THREE.Group(); scene.add(chairsG);   /* chairs for scale only */
+    const chairsG = new THREE.Group(); chairsG.userData.aux = true; scene.add(chairsG);   /* chairs for scale only */
     const sh = m => { m.castShadow = m.receiveShadow = true; return m; };
     const UP = new THREE.Vector3(0, 1, 0);
     /* rectangular tube between two points; sx across, sz depth of profile */

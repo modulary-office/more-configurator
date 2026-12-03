@@ -226,7 +226,7 @@ export const cabinet = {
 
     const G = { body: new THREE.Group(), fronts: new THREE.Group(), base: new THREE.Group(), top: new THREE.Group(), dims: new THREE.Group() };
     Object.values(G).forEach(g => scene.add(g));
-    const chairsG = new THREE.Group(); scene.add(chairsG);   /* chairs for scale only */
+    const chairsG = new THREE.Group(); chairsG.userData.aux = true; scene.add(chairsG);   /* chairs for scale only */
     let hotPts = {}, dimLabels = [], dims = null, dimT = null;
     const target = () => ({ W: S.w / 100, H: (S.h || M.h || 75) / 100, D: (S.d || M.d || 40) / 100, W2: (S.w2 || 0) / 100 });
     dims = target();

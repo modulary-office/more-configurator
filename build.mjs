@@ -9,5 +9,11 @@ await build({
   outfile: `${OUT}/mrcfg.min.js`, legalComments: 'none',
   plugins: [{ name: 'three-external', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: THREE_URL, external: true })); } }]
 });
+await build({
+  entryPoints: ['src/planner/index.js'], bundle: true, minify: true, format: 'esm', target: 'es2020',
+  outfile: `${OUT}/planner.min.js`, legalComments: 'none',
+  plugins: [{ name: 'three-external', setup(b) { b.onResolve({ filter: /^three$/ }, () => ({ path: THREE_URL, external: true })); } }]
+});
+await build({ entryPoints: ['src/planner/planner.css'], bundle: true, minify: true, outfile: `${OUT}/planner.min.css` });
 await build({ entryPoints: ['src/engine/mrcfg.css'], bundle: true, minify: true, outfile: `${OUT}/mrcfg.min.css` });
 console.log('built', OUT);
