@@ -88,7 +88,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
   const hotEls = {};
   (P.hotspots || []).forEach(([k, t]) => {
     const b = document.createElement('button'); b.className = 'mrc-hot'; b.type = 'button'; b.innerHTML = `<i class="mrc-hot__g"><b>${t}</b><em></em></i>`; b.setAttribute('aria-label', t); b._em = b.querySelector('em');
-    b.addEventListener('click', () => { const s = $(`.mrc-sec[data-sec="${k}"]`); if (!s.classList.contains('open')) ui.openSec(k); else focus(k); s.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
+    b.addEventListener('click', () => { const s = $(`.mrc-sec[data-sec="${k}"]`); if (!s) return; if (!s.classList.contains('open')) ui.openSec(k); else focus(k); s.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
     stage.appendChild(b); hotEls[k] = b;
   });
   const dimEls = [0, 1, 2].map(() => { const d = document.createElement('div'); d.className = 'mrc-dlabel'; stage.appendChild(d); return d; });
@@ -338,10 +338,12 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     const hotPts = P.hotPts();
     for (const k2 in hotEls) {
       const p = hotPts[k2]; if (!p) { hotEls[k2].classList.add('off'); continue; }
+      if (hotEls[k2]._sec === undefined) hotEls[k2]._sec = $(`.mrc-sec[data-sec="${k2}"]`) || null;
+      if (!hotEls[k2]._sec) { hotEls[k2].classList.add('off'); continue; }   /* a part this product gives no choice about gets no bead */
       const on = place(hotEls[k2], p, P.hotOffset(k2, ex)); hotEls[k2].classList.toggle('off', !(on && hotOn));
       /* the bead is one glass surface that grows: to its name under the pointer, and to name + current choice while its section is open */
       const h = hotEls[k2]; h.classList.toggle('flip', (v3.x * .5 + .5) * W < 260);
-      const sec = h._sec || (h._sec = $(`.mrc-sec[data-sec="${k2}"]`)), val = h._val || (h._val = $(`em[data-val="${k2}"]`));
+      const sec = h._sec, val = h._val || (h._val = $(`em[data-val="${k2}"]`));
       const open = !!sec && sec.classList.contains('open'); if (open !== h._on) { h._on = open; h.classList.toggle('on', open); h.setAttribute('aria-expanded', open); }
       const tx = val ? val.textContent.trim() : ''; if (tx !== h._tx || h._fw !== fontsIn) { h._tx = tx; h._fw = fontsIn; h._em.textContent = tx; const g = h.firstChild, wl = 44 + g.firstChild.offsetWidth; h.style.setProperty('--wl', wl + 'px'); h.style.setProperty('--wf', (tx ? wl + 13 + h._em.offsetWidth : wl) + 'px'); }
     }
