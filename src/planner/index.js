@@ -299,6 +299,15 @@ function boot() {
   }
   function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} watchUntil = performance.now() + 8000; refresh(); }
   /* show the plan again right away, whichever view is open, and once more after the layout settles */
+  /* after the configurator: open a view exactly as its button does (that is what reliably brings the picture back), now and once more after a moment */
+  function showView(v) { const go = () => { const b = $(`[data-v="${v}"]`); b && b.click(); }; requestAnimationFrame(go); setTimeout(go, 400); }
+  /* bring an item into view in both the drawing and 3D */
+  function focusOn(it) {
+    const w = stage.clientWidth, h = stage.clientHeight, k = V.z / mpp(), size = Math.max(it.w || 1.4, it.d || .8);
+    if (size * k < 90) V.z = Math.min(40, 90 / size * mpp());
+    V.ox = w / 2 - it.px * V.z; V.oy = h / 2 - it.py * V.z;
+    cam.tx = (it.px - D.iw / 2) * mpp(); cam.tz = (it.py - D.ih / 2) * mpp(); cam.r = Math.max(3.5, size * 2.6); cam.ph = Math.min(cam.ph, 1.05);
+  }
   function refresh() { const go = () => { unscroll(); if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); } else draw(); }; requestAnimationFrame(go); setTimeout(go, 350); }
   function okCfg() {
     const r = document.getElementById('mrcfg'); if (!r || !r.mrcfg || !r._state) { toast('הקונפיגורטור עדיין נטען'); return; }
@@ -307,7 +316,7 @@ function boot() {
     let it;
     if (ctx.edit) { it = ctx.edit; Object.assign(it, data); }
     else { it = { id: uid(), n: ++D.seq, px: ctx.px, py: ctx.py, rot: 0, w: 0, d: 0, ...data }; D.items.push(it); }
-    closeCfg(); setMode(''); select(it); build(it); dirty();
+    closeCfg(); setMode(''); select(it); build(it); dirty(); focusOn(it); showView('3d');
   }
 
   /* ---------------- items ---------------- */
@@ -392,7 +401,7 @@ function boot() {
       case 'scale-ok': { const cm = parseFloat(pop.querySelector('[data-i="cm"]').value.replace(',', '.')), dpx = Math.hypot(sc2[1][0] - sc2[0][0], sc2[1][1] - sc2[0][1]); scaleSet(cm / 100 / dpx); break; }
       case 'ratio-ok': scaleSet(.0254 / 72 * D.ptpp * parseFloat(pop.querySelector('[data-i="ratio"]').value)); break;
       case 'cfg-ok': okCfg(); break;
-      case 'cfg-cancel': closeCfg(); break;
+      case 'cfg-cancel': closeCfg(); showView(view); break;
       case 'copy': { if (!D.items.length) { toast('אין עדיין פריטים'); break; } const tx = listText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => toast('הרשימה הועתקה'), () => { openPop(stage.clientWidth / 2, 60, `<h4>רשימת הפריטים</h4><textarea readonly style="width:320px;height:160px;font:inherit">${esc(tx)}</textarea>`); pop.querySelector('textarea').select(); }); break; }
       case 'save': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' })); a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
       case 'open': $('[data-f="proj"]').click(); break;
