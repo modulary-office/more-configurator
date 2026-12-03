@@ -1,0 +1,339 @@
+/* MODULARY space planner – a first test.
+   A customer's drawing (picture or PDF) lies on the floor at its real scale. Products are placed on it: each one goes through
+   the regular configurator, then stands on the drawing in 2D (a top view rendered from its own 3D model) and in a 3D view of the whole space.
+   Everything stays in this browser (IndexedDB) or in a project file the user saves – nothing is uploaded. */
+import * as THREE from 'three';
+import { bench } from '../families/bench.js';
+import { cabinet } from '../families/cabinet.js';
+import { desk } from '../families/desk.js';
+import { lounge } from '../families/lounge.js';
+import { sofa } from '../families/sofa.js';
+import { partition } from '../families/partition.js';
+import { meeting } from '../families/meeting.js';
+import { metalshelf } from '../families/metalshelf.js';
+import { pod } from '../families/pod.js';
+import { controlsOf } from '../engine/state.js';
+
+const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod };
+const ROOT = new URL('../', import.meta.url);
+const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות']];
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const rad = d => d * Math.PI / 180;
+
+/* ---------------- data ---------------- */
+async function getJSON(path) { const r = await fetch(new URL(path, ROOT), { cache: 'force-cache' }); if (!r.ok) throw new Error('planner: cannot load ' + path); return r.json(); }
+const pcache = {};
+function prod(id) {
+  return pcache[id] || (pcache[id] = (async () => {
+    const product = await getJSON(`products/${id}.json`), cat = {};
+    await Promise.all([...new Set(controlsOf(product).filter(c => c.catalog).map(c => c.catalog))].map(async n => { cat[n] = await getJSON(`catalogs/${n}.json`); }));
+    return { product, cat, family: FAMILIES[product.family] };
+  })());
+}
+const idb = {
+  db: null,
+  open() { return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('mplan', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async get(k) { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); } catch (e) { return null; } },
+  async set(k, v) { try { const d = await this.open(); d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); } catch (e) {} }
+};
+
+function boot() {
+  const mount = document.getElementById('mplan-mount');
+  if (!mount || mount.dataset.on) return; mount.dataset.on = '1';
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('./planner.min.css', import.meta.url).href; document.head.appendChild(css);
+
+  /* the project: positions are kept in pixels of the drawing, so they stay in place when the scale is set again */
+  let D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] };
+  const rt = {};                                  /* runtime per item: { host, inner, P, thumb, m } */
+  let img = null, sel = null, mode = '', view = '2d', undo = null;
+  const mpp = () => D.mpp || (D.iw ? 12 / D.iw : .01);      /* without a scale the drawing is taken as 12 m wide */
+
+  const el = document.createElement('div'); el.className = 'mpl'; el.dir = 'rtl';
+  el.innerHTML = `
+  <header class="mpl-bar">
+    <b class="mpl-logo">תכנון חלל<i>בדיקה</i></b>
+    <button class="mpl-b" data-a="upload">העלאת שרטוט</button>
+    <button class="mpl-b" data-a="scale" disabled>קנה מידה</button>
+    <button class="mpl-b mpl-pri" data-a="add" disabled>+ הוספת פריט</button>
+    <span class="mpl-sp"></span>
+    <div class="mpl-seg"><button data-v="2d" class="on">שרטוט</button><button data-v="3d">תלת מימד</button></div>
+    <a class="mpl-b" href="/" style="text-decoration:none">חזרה לאתר</a>
+  </header>
+  <div class="mpl-main">
+    <div class="mpl-stage">
+      <canvas class="mpl-2d"></canvas><div class="mpl-3d" hidden></div>
+      <div class="mpl-empty"><b>מתחילים משרטוט</b><span>גרור לכאן תמונה או PDF של תוכנית הקומה, או בחר קובץ. השרטוט נשאר בדפדפן הזה בלבד.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
+      <div class="mpl-hint"></div><div class="mpl-pop" hidden></div>
+    </div>
+    <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
+      <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save">שמירת קובץ</button><button class="mpl-b" data-a="open">פתיחת קובץ</button></div></aside>
+  </div>
+  <div class="mpl-cfg" hidden><div class="mpl-cfgbar"><b></b><span class="mpl-sp"></span><button class="mpl-b" data-a="cfg-cancel">ביטול</button><button class="mpl-b mpl-pri" data-a="cfg-ok">הצב בשרטוט</button></div><div class="mpl-cfgbody"></div></div>
+  <div class="mpl-toast" hidden></div>
+  <input type="file" hidden data-f="plan" accept="image/*,application/pdf,.pdf"><input type="file" hidden data-f="proj" accept=".json,application/json">`;
+  document.body.appendChild(el);
+  const $ = s => el.querySelector(s), $$ = s => [...el.querySelectorAll(s)];
+  const cv = $('.mpl-2d'), cx = cv.getContext('2d'), stage = $('.mpl-stage'), pop = $('.mpl-pop'), hint = $('.mpl-hint');
+
+  let toastT; function toast(t, act, fn) { const b = $('.mpl-toast'); b.innerHTML = esc(t) + (act ? `<button type="button">${esc(act)}</button>` : ''); b.hidden = false; if (act) b.querySelector('button').onclick = () => { b.hidden = true; fn(); }; clearTimeout(toastT); toastT = setTimeout(() => { b.hidden = true; }, act ? 7000 : 2600); }
+  let saveT; function dirty() { clearTimeout(saveT); saveT = setTimeout(() => idb.set('current', D), 500); }
+
+  /* ---------------- 3D scene (also renders the top views used in 2D) ---------------- */
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  $('.mpl-3d').appendChild(renderer.domElement);
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const scene = new THREE.Scene(), BG = new THREE.Color(0xebe6dc);
+  const camera = new THREE.PerspectiveCamera(32, 1, .1, 400);
+  { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+    const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, .29, .27), side: THREE.BackSide })); room.position.y = 3.4; es.add(room);
+    const panel = (w, h, p, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(i, i * .98, i * .95), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 1, 0); es.add(m); };
+    panel(8, 6, [0, 7.2, .5], 3.6); panel(4.5, 4, [6.4, 3.4, 2.6], 4); panel(4, 3.2, [-6.6, 2.6, 1.2], 1.4); panel(6, 1.6, [-1.5, 4.6, -6.6], 2.4);
+    scene.environment = pm.fromScene(es, .04).texture; }
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc4b3, .45));
+  const key = new THREE.DirectionalLight(0xfff3e2, 1.6); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -.0004; key.shadow.normalBias = .02; scene.add(key, key.target);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: BG })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.004; scene.add(ground);
+  const planMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const plan = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), planMat); plan.rotation.x = -Math.PI / 2; plan.position.y = -.002; plan.visible = false; scene.add(plan);
+  const shadowFloor = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShadowMaterial({ opacity: .22 })); shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.receiveShadow = true; scene.add(shadowFloor);
+  const cam = { th: .7, ph: .95, r: 14, tx: 0, tz: 0 };
+
+  function planTo3D() {
+    if (!img) { plan.visible = false; return; }
+    const w = D.iw * mpp(), h = D.ih * mpp(), span = Math.max(w, h);
+    if (planMat.map) planMat.map.dispose(); const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; t.needsUpdate = true; planMat.map = t; planMat.needsUpdate = true;
+    plan.scale.set(w, h, 1); plan.visible = true; shadowFloor.scale.set(w + 6, h + 6, 1);
+    key.position.set(span * .35, span * .9 + 4, span * .3); key.target.position.set(0, 0, 0);
+    const sc = key.shadow.camera, e = span * .62 + 2; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = .5; sc.far = span * 2.4 + 12; sc.updateProjectionMatrix();
+    cam.r = span * 1.5 + 3; cam.tx = 0; cam.tz = 0;
+  }
+  const place = it => { const r = rt[it.id]; if (!r) return; r.host.position.set((it.px - D.iw / 2) * mpp(), 0, (it.py - D.ih / 2) * mpp()); r.host.rotation.y = -rad(it.rot); };
+
+  function dispose(id) { const r = rt[id]; if (!r) return; scene.remove(r.host); r.host.traverse(o => { if (o.geometry) o.geometry.dispose(); }); delete rt[id]; }
+  async function build(it) {
+    try {
+      const { product, cat, family } = await prod(it.product);
+      dispose(it.id);
+      const host = new THREE.Group(), inner = new THREE.Group(); host.add(inner);
+      const S = JSON.parse(JSON.stringify(it.state));
+      const P = family.create({ THREE, scene: inner, renderer, maxAniso, ao: new THREE.Mesh(), S, product, cat, tweenColor: (m, hex) => m.color.set(hex), showDims: () => false });
+      P.build(); for (let i = 0; i < 30; i++) P.tick && P.tick(.1, x => x);
+      if (P.dimsGroup) P.dimsGroup.visible = false;
+      inner.traverse(o => { if (o.userData && o.userData.aux && !/^(desk|meeting)$/.test(product.family)) o.visible = false; });
+      /* footprint: the visible furniture itself, without the chairs that only show scale */
+      inner.updateMatrixWorld(true); const box = new THREE.Box3();
+      (function walk(o) { if (!o.visible || (o.userData && o.userData.aux)) return; if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } o.children.forEach(walk); })(inner);
+      if (box.isEmpty()) box.set(new THREE.Vector3(-.5, 0, -.5), new THREE.Vector3(.5, 1, .5));
+      inner.position.set(-(box.min.x + box.max.x) / 2, 0, -(box.min.z + box.max.z) / 2);
+      it.w = +(box.max.x - box.min.x).toFixed(3); it.d = +(box.max.z - box.min.z).toFixed(3);
+      rt[it.id] = { host, inner, P, thumb: null, m: .75 }; scene.add(host); place(it);
+      shoot(it); [1200, 3500].forEach(ms => setTimeout(() => { if (rt[it.id] && rt[it.id].host === host) { shoot(it); draw(); } }, ms));   /* decor pictures arrive a little later */
+      draw(); list();
+    } catch (e) { console.error(e); toast('לא הצלחתי לבנות את הפריט'); }
+  }
+  /* top view of one item, straight down, on a transparent ground */
+  function shoot(it) {
+    const r = rt[it.id]; if (!r) return;
+    const W = it.w + 2 * r.m, Dp = it.d + 2 * r.m, ppm = Math.min(240, 1600 / Math.max(W, Dp));
+    const vis = D.items.map(o => rt[o.id] && [rt[o.id].host, rt[o.id].host.visible]).filter(Boolean);
+    vis.forEach(([h]) => { h.visible = h === r.host; });
+    const keep = [plan.visible, ground.visible, shadowFloor.visible, r.host.position.clone(), r.host.rotation.y, renderer.getPixelRatio()];
+    plan.visible = ground.visible = shadowFloor.visible = false; r.host.position.set(0, 0, 0); r.host.rotation.y = 0; scene.background = null;
+    const oc = new THREE.OrthographicCamera(-W / 2, W / 2, Dp / 2, -Dp / 2, .1, 30); oc.position.set(0, 12, 0); oc.up.set(0, 0, -1); oc.lookAt(0, 0, 0);
+    const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
+    renderer.setPixelRatio(1); renderer.setSize(Math.round(W * ppm), Math.round(Dp * ppm), false); renderer.setClearColor(0x000000, 0); renderer.render(scene, oc);
+    const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); r.thumb = c;
+    renderer.shadowMap.enabled = sm; [plan.visible, ground.visible, shadowFloor.visible] = keep; r.host.position.copy(keep[3]); r.host.rotation.y = keep[4]; renderer.setPixelRatio(keep[5]);
+    vis.forEach(([h, v]) => { h.visible = v; }); size3();
+  }
+  function size3() { const w = stage.clientWidth || 800, h = stage.clientHeight || 600; renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  let raf = 0;
+  function loop() {
+    raf = 0; if (view !== '3d') return;
+    const sp = Math.sin(cam.ph), ty = .5;
+    camera.position.set(cam.tx + cam.r * sp * Math.sin(cam.th), ty + cam.r * Math.cos(cam.ph), cam.tz + cam.r * sp * Math.cos(cam.th)); camera.lookAt(cam.tx, ty, cam.tz);
+    scene.background = BG; renderer.render(scene, camera); raf = requestAnimationFrame(loop);
+  }
+  { const c3 = renderer.domElement; let p0 = null;
+    c3.addEventListener('pointerdown', e => { c3.setPointerCapture(e.pointerId); p0 = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; });
+    c3.addEventListener('pointermove', e => { if (!p0) return; const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0.x = e.clientX; p0.y = e.clientY;
+      if (p0.pan) { const k = cam.r * .0014; cam.tx -= (dx * Math.cos(cam.th) + dy * Math.sin(cam.th)) * k; cam.tz -= (-dx * Math.sin(cam.th) + dy * Math.cos(cam.th)) * k; }
+      else { cam.th -= dx * .006; cam.ph = Math.max(.12, Math.min(1.5, cam.ph - dy * .005)); } });
+    ['pointerup', 'pointercancel'].forEach(t => c3.addEventListener(t, () => { p0 = null; }));
+    c3.addEventListener('wheel', e => { e.preventDefault(); cam.r = Math.max(1.5, Math.min(250, cam.r * Math.exp(e.deltaY * .0012))); }, { passive: false });
+    c3.addEventListener('contextmenu', e => e.preventDefault()); }
+
+  /* ---------------- 2D view ---------------- */
+  const V = { z: 1, ox: 0, oy: 0 };               /* screen = image px × z + offset (CSS px) */
+  let sc2 = [];                                    /* points of the scale line being measured */
+  const toImg = (x, y) => [(x - V.ox) / V.z, (y - V.oy) / V.z];
+  function fit() { const w = stage.clientWidth, h = stage.clientHeight; if (!D.iw) return; V.z = Math.min((w - 60) / D.iw, (h - 60) / D.ih); V.ox = (w - D.iw * V.z) / 2; V.oy = (h - D.ih * V.z) / 2; }
+  function draw() {
+    const w = stage.clientWidth, h = stage.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, w, h);
+    if (!img) return;
+    cx.fillStyle = '#fff'; cx.fillRect(V.ox, V.oy, D.iw * V.z, D.ih * V.z); cx.imageSmoothingQuality = 'high'; cx.drawImage(img, V.ox, V.oy, D.iw * V.z, D.ih * V.z);
+    const k = V.z / mpp();                         /* CSS px per metre */
+    D.items.forEach(it => {
+      const r = rt[it.id]; cx.save(); cx.translate(V.ox + it.px * V.z, V.oy + it.py * V.z); cx.rotate(rad(it.rot));
+      const w2 = (it.w || 1.4) * k, d2 = (it.d || .7) * k;
+      if (r && r.thumb) { const m = r.m * k; cx.drawImage(r.thumb, -w2 / 2 - m, -d2 / 2 - m, w2 + 2 * m, d2 + 2 * m); }
+      else { cx.fillStyle = 'rgba(22,19,15,.18)'; cx.fillRect(-w2 / 2, -d2 / 2, w2, d2); }
+      if (it === sel) { cx.lineWidth = 2; cx.strokeStyle = '#f5c518'; cx.strokeRect(-w2 / 2 - 3, -d2 / 2 - 3, w2 + 6, d2 + 6); cx.lineWidth = 1; cx.strokeStyle = '#16130f'; cx.strokeRect(-w2 / 2 - 4.5, -d2 / 2 - 4.5, w2 + 9, d2 + 9);
+        cx.beginPath(); cx.moveTo(0, -d2 / 2 - 5); cx.lineTo(0, -d2 / 2 - 26); cx.stroke(); cx.beginPath(); cx.arc(0, -d2 / 2 - 32, 7, 0, 7); cx.fillStyle = '#f5c518'; cx.fill(); cx.stroke(); }
+      cx.rotate(-rad(it.rot)); cx.beginPath(); cx.arc(0, 0, 10, 0, 7); cx.fillStyle = '#16130f'; cx.fill(); cx.fillStyle = '#fff'; cx.font = '600 11px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(it.n, 0, .5);
+      cx.restore();
+    });
+    if (sc2.length) { cx.strokeStyle = '#d4380d'; cx.fillStyle = '#d4380d'; cx.lineWidth = 2; cx.beginPath(); sc2.forEach(([x, y], i) => { const X = V.ox + x * V.z, Y = V.oy + y * V.z; i ? cx.lineTo(X, Y) : cx.moveTo(X, Y); }); cx.stroke(); sc2.forEach(([x, y]) => { cx.beginPath(); cx.arc(V.ox + x * V.z, V.oy + y * V.z, 4, 0, 7); cx.fill(); }); }
+  }
+  function hit(x, y) {
+    const k = V.z / mpp();
+    for (let i = D.items.length - 1; i >= 0; i--) { const it = D.items[i], dx = x - (V.ox + it.px * V.z), dy = y - (V.oy + it.py * V.z), c = Math.cos(-rad(it.rot)), s = Math.sin(-rad(it.rot)), lx = dx * c - dy * s, ly = dx * s + dy * c, w2 = (it.w || 1.4) * k / 2, d2 = (it.d || .7) * k / 2;
+      if (it === sel && Math.hypot(lx, ly + d2 + 32) < 12) return { it, rot: true };
+      if (Math.abs(lx) <= w2 + 4 && Math.abs(ly) <= d2 + 4) return { it }; }
+    return null;
+  }
+  { let g = null;
+    cv.addEventListener('pointerdown', e => {
+      if (!img) return; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; closePop();
+      if (mode === 'scale') { sc2.push(toImg(x, y)); if (sc2.length === 2) askScale(x, y); else hint.textContent = 'עכשיו לחץ על הנקודה השנייה של המידה'; draw(); return; }
+      if (mode === 'add') { const [px, py] = toImg(x, y); pick(x, y, px, py); return; }
+      cv.setPointerCapture(e.pointerId); const h = hit(x, y);
+      if (h) { select(h.it); g = h.rot ? { t: 'rot', it: h.it } : { t: 'move', it: h.it, dx: h.it.px - toImg(x, y)[0], dy: h.it.py - toImg(x, y)[1] }; }
+      else { select(null); g = { t: 'pan', x, y }; }
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!g) return; const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+      if (g.t === 'pan') { V.ox += x - g.x; V.oy += y - g.y; g.x = x; g.y = y; }
+      else if (g.t === 'move') { const [px, py] = toImg(x, y); g.it.px = px + g.dx; g.it.py = py + g.dy; g.moved = true; }
+      else { let a = Math.atan2(x - (V.ox + g.it.px * V.z), -(y - (V.oy + g.it.py * V.z))) * 180 / Math.PI; if (!e.shiftKey) a = Math.round(a / 15) * 15; g.it.rot = (a + 360) % 360; g.moved = true; }
+      draw();
+    });
+    ['pointerup', 'pointercancel'].forEach(t => cv.addEventListener(t, () => { if (g && g.moved) { place(g.it); dirty(); } g = null; }));
+    cv.addEventListener('wheel', e => { if (!img) return; e.preventDefault(); const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, [ix, iy] = toImg(x, y); V.z = Math.max(.02, Math.min(40, V.z * Math.exp(-e.deltaY * .0015))); V.ox = x - ix * V.z; V.oy = y - iy * V.z; closePop(); draw(); }, { passive: false });
+  }
+  addEventListener('keydown', e => {
+    if (!$('.mpl-cfg').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''))) return;
+    if (e.key === 'Escape') { setMode(''); closePop(); return; }
+    if (!sel || view !== '2d') return; const st = (e.shiftKey ? .01 : .05) / mpp();
+    if (e.key === 'Delete' || e.key === 'Backspace') { remove(sel); e.preventDefault(); }
+    else if (e.key === 'r' || e.key === 'R' || e.key === 'ר') { sel.rot = (sel.rot + 90) % 360; }
+    else if (e.key === 'ArrowLeft') sel.px -= st; else if (e.key === 'ArrowRight') sel.px += st; else if (e.key === 'ArrowUp') sel.py -= st; else if (e.key === 'ArrowDown') sel.py += st;
+    else if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'ג')) { e.preventDefault(); dup(sel); return; } else return;
+    if (/^Arrow/.test(e.key)) e.preventDefault(); if (sel) place(sel); dirty(); draw();
+  });
+
+  /* ---------------- small dialogs ---------------- */
+  function openPop(x, y, html) { pop.innerHTML = html; pop.hidden = false; const w = stage.clientWidth, h = stage.clientHeight; pop.style.left = Math.max(8, Math.min(w - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px'; pop.style.top = Math.max(8, Math.min(h - pop.offsetHeight - 8, y + 14)) + 'px'; }
+  function closePop() { pop.hidden = true; pop.innerHTML = ''; }
+  function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
+    hint.textContent = m === 'add' ? 'לחץ על השרטוט במקום שבו יעמוד הפריט' : m === 'scale' ? 'לחץ על שתי נקודות בשרטוט שהמרחק ביניהן ידוע (למשל קצוות של קיר)' : ''; draw(); }
+  function askScale(x, y) {
+    hint.textContent = '';
+    openPop(x, y, `<h4>מה המרחק האמיתי בין שתי הנקודות?</h4><div class="row"><input data-i="cm" inputmode="decimal" placeholder="350"><span>ס״מ</span><button class="mpl-b mpl-pri" data-a="scale-ok">אישור</button></div>${D.ptpp ? '<small>או לפי קנה המידה של הדף:</small><div class="row"><span>1:</span><input data-i="ratio" inputmode="numeric" placeholder="50"><button class="mpl-b" data-a="ratio-ok">אישור</button></div>' : ''}`);
+    pop.querySelector('input').focus();
+  }
+  function scaleSet(v) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); toast(`קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
+  function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4>' + PRODUCTS.map(([id, n]) => `<button class="mpl-pick" data-p="${id}">${esc(n)}</button>`).join('')); pop.dataset.px = px; pop.dataset.py = py; }
+  pop.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = e.target.dataset.i === 'ratio' ? '[data-a="ratio-ok"]' : '[data-a="scale-ok"]'; pop.querySelector(b) && pop.querySelector(b).click(); } });
+
+  /* ---------------- the regular configurator, opened for one item ---------------- */
+  let ctx = null;
+  async function openCfg(pid, c) {
+    ctx = { ...c, product: pid }; const box = $('.mpl-cfg'), body = $('.mpl-cfgbody'); box.hidden = false;
+    $('.mpl-cfgbar b').textContent = (PRODUCTS.find(p => p[0] === pid) || [0, ''])[1]; $('[data-a="cfg-ok"]').textContent = c.edit ? 'עדכון בשרטוט' : 'הצב בשרטוט';
+    const hash = c.edit ? c.edit.hash : '';
+    if (!window.MRCFG) {
+      body.innerHTML = `<div id="mrcfg-mount" data-product="${pid}" data-quote="/contact/"></div>`;
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./mrcfg.min.css', import.meta.url).href; document.head.appendChild(l);
+      try { history.replaceState(null, '', location.pathname + location.search + (hash || '')); } catch (e) {}
+      await import(new URL('./mrcfg.min.js', import.meta.url).href);
+    } else { const m = document.getElementById('mrcfg-mount'); delete m.dataset.name; window.MRCFG.load(pid); if (hash) { try { history.replaceState(null, '', location.pathname + location.search + hash); } catch (e) {} } }
+  }
+  function closeCfg() { const r = document.getElementById('mrcfg'); try { r && r.mrcfg && r.mrcfg.destroy(); } catch (e) {} $('.mpl-cfg').hidden = true; ctx = null; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  function okCfg() {
+    const r = document.getElementById('mrcfg'); if (!r || !r.mrcfg || !r._state) { toast('הקונפיגורטור עדיין נטען'); return; }
+    const state = r._state(), parts = String(r.mrcfg.summary()).split(' | '), name = (PRODUCTS.find(p => p[0] === ctx.product) || [0, parts[0]])[1];
+    const data = { product: ctx.product, name, state, hash: location.hash, sum: parts.slice(1).filter(p => !/^קוד:|₪/.test(p)).join(' · '), code: (parts.find(p => /^קוד:/.test(p)) || '').replace('קוד: ', '') };
+    let it;
+    if (ctx.edit) { it = ctx.edit; Object.assign(it, data); }
+    else { it = { id: uid(), n: ++D.seq, px: ctx.px, py: ctx.py, rot: 0, w: 0, d: 0, ...data }; D.items.push(it); }
+    closeCfg(); setMode(''); select(it); build(it); dirty();
+  }
+
+  /* ---------------- items ---------------- */
+  function select(it) { sel = it; list(); draw(); }
+  function remove(it) { const i = D.items.indexOf(it); if (i < 0) return; D.items.splice(i, 1); dispose(it.id); if (sel === it) sel = null; undo = { it, i }; dirty(); list(); draw();
+    toast(`פריט ${it.n} הוסר`, 'ביטול', () => { D.items.splice(Math.min(undo.i, D.items.length), 0, undo.it); build(undo.it); dirty(); }); }
+  function dup(it) { const o = JSON.parse(JSON.stringify(it)); o.id = uid(); o.n = ++D.seq; const off = ((it.w || 1.4) + .1) / mpp(); o.px += Math.cos(rad(it.rot)) * off; o.py += Math.sin(rad(it.rot)) * off; D.items.push(o); select(o); build(o); dirty(); }
+  function list() {
+    $('.mpl-list').innerHTML = D.items.map(it => `<div class="mpl-it${it === sel ? ' sel' : ''}" data-id="${it.id}"><h5><i>${it.n}</i>${esc(it.name)}</h5><p>${esc(it.sum || '')}</p>
+      <div class="acts"><button data-i="edit">עריכה</button><button data-i="dup">שכפול</button><button data-i="rot">סיבוב 90°</button><button data-i="del">הסרה</button></div></div>`).join('');
+  }
+  function warn() { $('.mpl-warn').textContent = img && !D.mpp ? 'עדיין לא נקבע קנה מידה, ולכן גודל הרהיטים ביחס לשרטוט אינו נכון. לחץ על ״קנה מידה״.' : ''; }
+  function groups() { const g = new Map(); D.items.forEach(it => { const k = it.product + '|' + JSON.stringify(it.state); const e = g.get(k) || { it, q: 0, ns: [] }; e.q++; e.ns.push(it.n); g.set(k, e); }); return [...g.values()]; }
+  function listText() { return groups().map(g => `${g.q} × ${g.it.name} (${g.it.sum})${g.it.code ? ' · קוד ' + g.it.code : ''} · מס׳ בשרטוט: ${g.ns.join(', ')}`).join('\n'); }
+
+  /* ---------------- drawing in ---------------- */
+  function setPlan(url, iw, ih, ptpp, fresh) {
+    return new Promise(res => { const im = new Image(); im.onload = () => { img = im; D.img = url; D.iw = iw || im.naturalWidth; D.ih = ih || im.naturalHeight; if (fresh) { D.mpp = 0; D.ptpp = ptpp || 0; }
+      $('.mpl-empty').hidden = true; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
+  }
+  async function loadFile(f) {
+    if (!f) return;
+    try {
+      let c = document.createElement('canvas'), ptpp = 0;
+      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+        hint.textContent = 'פותח את ה-PDF…';
+        const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+        const doc = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 }), s = Math.min(4, 3200 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: s });
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
+        if (doc.numPages > 1) toast(`ב-PDF יש ${doc.numPages} עמודים. נפתח העמוד הראשון`);
+      } else {
+        const bmp = await createImageBitmap(f), s = Math.min(1, 3200 / Math.max(bmp.width, bmp.height)); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      }
+      hint.textContent = '';
+      const keepPos = D.items.length && D.iw ? [c.width / D.iw, c.height / D.ih] : null; if (keepPos) D.items.forEach(it => { it.px *= keepPos[0]; it.py *= keepPos[1]; });
+      await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty(); setMode('scale');
+    } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
+  }
+  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); list(); for (const it of D.items) await build(it); }
+
+  /* ---------------- buttons ---------------- */
+  el.addEventListener('click', e => {
+    const t = e.target.closest('[data-a],[data-v],[data-p],[data-i]'); if (!t) return;
+    if (t.dataset.v) { view = t.dataset.v; $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
+      if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירה: סיבוב · גלגלת: זום · קליק ימני: הזזה' : ''; } else draw(); return; }
+    if (t.dataset.p) { const c = { px: +pop.dataset.px, py: +pop.dataset.py }; closePop(); openCfg(t.dataset.p, c); return; }
+    const it = t.closest('.mpl-it') && D.items.find(i => i.id === t.closest('.mpl-it').dataset.id);
+    if (it && t.dataset.i) { if (t.dataset.i === 'edit') openCfg(it.product, { edit: it }); else if (t.dataset.i === 'dup') dup(it); else if (t.dataset.i === 'del') remove(it); else { it.rot = (it.rot + 90) % 360; place(it); dirty(); draw(); } return; }
+    switch (t.dataset.a) {
+      case 'upload': $('[data-f="plan"]').click(); break;
+      case 'scale': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'scale' ? '' : 'scale'); break;
+      case 'add': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'add' ? '' : 'add'); break;
+      case 'scale-ok': { const cm = parseFloat(pop.querySelector('[data-i="cm"]').value.replace(',', '.')), dpx = Math.hypot(sc2[1][0] - sc2[0][0], sc2[1][1] - sc2[0][1]); scaleSet(cm / 100 / dpx); break; }
+      case 'ratio-ok': scaleSet(.0254 / 72 * D.ptpp * parseFloat(pop.querySelector('[data-i="ratio"]').value)); break;
+      case 'cfg-ok': okCfg(); break;
+      case 'cfg-cancel': closeCfg(); break;
+      case 'copy': { if (!D.items.length) { toast('אין עדיין פריטים'); break; } const tx = listText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => toast('הרשימה הועתקה'), () => { openPop(stage.clientWidth / 2, 60, `<h4>רשימת הפריטים</h4><textarea readonly style="width:320px;height:160px;font:inherit">${esc(tx)}</textarea>`); pop.querySelector('textarea').select(); }); break; }
+      case 'save': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' })); a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
+      case 'open': $('[data-f="proj"]').click(); break;
+    }
+  });
+  $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button')) select(D.items.find(i => i.id === c.dataset.id)); });
+  $('[data-f="plan"]').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+  $('[data-f="proj"]').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await loadProject(JSON.parse(await f.text())); dirty(); } catch (er) { toast('לא הצלחתי לקרוא את הקובץ'); } });
+  ['dragover', 'dragenter'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); $('.mpl-empty').classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); $('.mpl-empty').classList.remove('drag'); if (t === 'drop') loadFile(e.dataTransfer.files[0]); }));
+  new ResizeObserver(() => { if (view === '3d') size3(); else draw(); }).observe(stage);
+
+  /* test hook */
+  el._mpl = { get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+
+  idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d); });
+  draw();
+}
+boot();
