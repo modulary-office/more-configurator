@@ -211,7 +211,7 @@ function boot() {
       if (mode === 'scale') { sc2.push(toImg(x, y)); if (sc2.length === 2) askScale(x, y); else hint.textContent = 'עכשיו לחץ על הנקודה השנייה של המידה'; draw(); return; }
       if (mode === 'add') { const [px, py] = toImg(x, y); pick(x, y, px, py); return; }
       cv.setPointerCapture(e.pointerId); const h = hit(x, y);
-      if (h) { select(h.it); g = h.rot ? { t: 'rot', it: h.it } : { t: 'move', it: h.it, dx: h.it.px - toImg(x, y)[0], dy: h.it.py - toImg(x, y)[1] }; }
+      if (h) { select(h.it, true); g = h.rot ? { t: 'rot', it: h.it } : { t: 'move', it: h.it, dx: h.it.px - toImg(x, y)[0], dy: h.it.py - toImg(x, y)[1] }; }
       else { select(null); g = { t: 'pan', x, y }; }
     });
     cv.addEventListener('pointermove', e => {
@@ -276,7 +276,14 @@ function boot() {
   }
 
   /* ---------------- items ---------------- */
-  function select(it) { sel = it; list(); draw(); }
+  function select(it, reveal) { sel = it; list(); draw(); if (it && reveal) showCard(it); }
+  /* bring the item's card into view in the list, scrolling only the list itself */
+  function showCard(it) {
+    const box = $('.mpl-list'), card = box.querySelector(`.mpl-it[data-id="${it.id}"]`); if (!card) return;
+    const top = card.offsetTop, bot = top + card.offsetHeight;
+    if (top < box.scrollTop || bot > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, top - 8), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+  }
   function remove(it) { const i = D.items.indexOf(it); if (i < 0) return; D.items.splice(i, 1); dispose(it.id); if (sel === it) sel = null; undo = { it, i }; dirty(); list(); draw();
     toast(`פריט ${it.n} הוסר`, 'ביטול', () => { D.items.splice(Math.min(undo.i, D.items.length), 0, undo.it); build(undo.it); dirty(); }); }
   function dup(it) { const o = JSON.parse(JSON.stringify(it)); o.id = uid(); o.n = ++D.seq; const off = ((it.w || 1.4) + .1) / mpp(); o.px += Math.cos(rad(it.rot)) * off; o.py += Math.sin(rad(it.rot)) * off; D.items.push(o); select(o); build(o); dirty(); return o; }
