@@ -11,12 +11,14 @@ import { sofa } from '../families/sofa.js';
 import { partition } from '../families/partition.js';
 import { meeting } from '../families/meeting.js';
 import { metalshelf } from '../families/metalshelf.js';
+import { taskchair } from '../families/taskchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers } from './detect.js';
 
-const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod };
+const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair };
 const ROOT = new URL('../', import.meta.url);
-const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
+const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
 const encHash = S => { try { return '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
@@ -53,6 +55,8 @@ function boot() {
   let D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] };
   const rt = {};                                  /* runtime per item: { host, inner, P, thumb, m } */
   let img = null, sel = null, mode = '', view = '2d', undo = null;
+  let pdfBytes = null, pdfS = 0;                  /* the PDF itself, kept for reading its walls */
+  const DET = { stage: '', drag: null, rect: null, cand: [], thr: .7, kind: '' };
   const mpp = () => D.mpp || (D.iw ? 12 / D.iw : .01);      /* without a scale the drawing is taken as 12 m wide */
 
   const el = document.createElement('div'); el.className = 'mpl'; el.dir = 'rtl';
@@ -62,6 +66,8 @@ function boot() {
     <button class="mpl-b" data-a="upload">העלאת שרטוט</button>
     <button class="mpl-b" data-a="scale" disabled>קנה מידה</button>
     <button class="mpl-b mpl-pri" data-a="add" disabled>+ הוספת פריט</button>
+    <button class="mpl-b" data-a="detect" disabled title="מסמנים רהיט אחד בשרטוט, והכלי מוצא את כל הדומים. גם ארונות, מחיצות וקירות">זיהוי מהשרטוט</button>
+    <button class="mpl-b" data-a="look" disabled title="רצפה, קירות וצילום תמונה של החלל">הדמיה</button>
     <span class="mpl-sp"></span>
     <div class="mpl-seg"><button data-v="2d" class="on">שרטוט</button><button data-v="3d">תלת מימד</button></div>
     <a class="mpl-b" href="/" style="text-decoration:none">חזרה לאתר</a>
@@ -70,7 +76,7 @@ function boot() {
     <div class="mpl-stage">
       <canvas class="mpl-2d"></canvas><div class="mpl-3d" hidden></div>
       <div class="mpl-empty"><b>מתחילים משרטוט</b><ol class="mpl-steps"><li>מעלים תמונה או PDF של תוכנית הקומה</li><li>מסמנים מידה אחת ידועה, כדי שהכול יהיה בקנה מידה אמיתי</li><li>לוחצים על מקום בשרטוט, בוחרים רהיט ומעצבים אותו</li><li>צופים בחלל בתלת מימד</li></ol><span>השרטוט נשאר בדפדפן שלכם בלבד ולא נשלח לשום מקום.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
-      <div class="mpl-zoom" hidden><button type="button" data-z="in" aria-label="הגדלה">+</button><button type="button" data-z="out" aria-label="הקטנה">−</button><button type="button" data-z="fit" aria-label="כל השרטוט">⤢</button></div><div class="mpl-hint"></div><div class="mpl-pop" hidden></div>
+      <div class="mpl-zoom" hidden><button type="button" data-z="in" aria-label="הגדלה">+</button><button type="button" data-z="out" aria-label="הקטנה">−</button><button type="button" data-z="fit" aria-label="כל השרטוט">⤢</button></div><div class="mpl-hint"></div><div class="mpl-pop" hidden></div><div class="mpl-det" hidden></div>
     </div>
     <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
       <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save" title="מוריד קובץ אחד עם השרטוט וכל הפריטים, כדי לפתוח את התכנון במחשב אחר או לשמור אותו בתיק הלקוח">שמירה כקובץ</button><button class="mpl-b" data-a="open" title="פותח תכנון שנשמר כקובץ">פתיחת קובץ</button><button class="mpl-b" data-a="new">תכנון חדש</button></div></aside>
@@ -132,6 +138,7 @@ function boot() {
     key.position.set(span * .35, span * .9 + 4, span * .3); key.target.position.set(0, 0, 0);
     const sc = key.shadow.camera, e = span * .62 + 2; sc.left = -e; sc.right = e; sc.top = e; sc.bottom = -e; sc.near = .5; sc.far = span * 2.4 + 12; sc.updateProjectionMatrix();
     cam.r = span * 1.5 + 3; cam.tx = 0; cam.tz = 0;
+    buildArch();
   }
   const place = it => { const r = rt[it.id]; if (!r) return; r.host.position.set((it.px - D.iw / 2) * mpp(), 0, (it.py - D.ih / 2) * mpp()); r.host.rotation.y = -rad(it.rot); if (it === sel) mark(); };
 
@@ -239,6 +246,7 @@ function boot() {
       cx.rotate(-rad(it.rot)); cx.beginPath(); cx.arc(0, 0, 10, 0, 7); cx.fillStyle = '#16130f'; cx.fill(); cx.fillStyle = '#fff'; cx.font = '600 11px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(it.n, 0, .5);
       cx.restore();
     });
+    detDraw();
     if (sc2.length) { cx.strokeStyle = '#d4380d'; cx.fillStyle = '#d4380d'; cx.lineWidth = 2; cx.beginPath(); sc2.forEach(([x, y], i) => { const X = V.ox + x * V.z, Y = V.oy + y * V.z; i ? cx.lineTo(X, Y) : cx.moveTo(X, Y); }); cx.stroke(); sc2.forEach(([x, y]) => { cx.beginPath(); cx.arc(V.ox + x * V.z, V.oy + y * V.z, 4, 0, 7); cx.fill(); }); }
   }
   function hit(x, y) {
@@ -261,7 +269,8 @@ function boot() {
       if (P.size === 2) { if (g && g.moved && g.it) { place(g.it); dirty(); } g = null; pinched = true; const t = two(); pinch = { d0: t.d, z0: V.z, im: toImg(...t.m) }; return; }
       if (P.size > 2) return;
       pinched = false;
-      if (mode === 'scale' || mode === 'add') { g = { t: 'pan', x, y, sx: x, sy: y, tap: true }; return; }
+      if (mode === 'dsel') { const p = toImg(x, y); g = { t: 'rect', x0: p[0], y0: p[1] }; DET.drag = [p[0], p[1], p[0], p[1]]; return; }
+      if (mode === 'scale' || mode === 'add' || DET.stage === 'review') { g = { t: 'pan', x, y, sx: x, sy: y, tap: true }; return; }
       const h = hit(x, y);
       if (h) { select(h.it, true); g = h.rot ? { t: 'rot', it: h.it } : { t: 'move', it: h.it, dx: h.it.px - toImg(x, y)[0], dy: h.it.py - toImg(x, y)[1] }; }
       else { select(null); g = { t: 'pan', x, y, sx: x, sy: y }; }
@@ -270,7 +279,8 @@ function boot() {
       if (!P.has(e.pointerId)) return; const [x, y] = loc(e); P.set(e.pointerId, [x, y]);
       if (pinch && P.size >= 2) { const t = two(); V.z = Math.max(.02, Math.min(40, pinch.z0 * t.d / pinch.d0)); V.ox = t.m[0] - pinch.im[0] * V.z; V.oy = t.m[1] - pinch.im[1] * V.z; drawSoon(); return; }
       if (!g) return;
-      if (g.t === 'pan') { V.ox += x - g.x; V.oy += y - g.y; g.x = x; g.y = y; if (Math.hypot(x - g.sx, y - g.sy) > 8) g.moved = true; }
+      if (g.t === 'rect') { const p = toImg(x, y); DET.drag[2] = p[0]; DET.drag[3] = p[1]; }
+      else if (g.t === 'pan') { V.ox += x - g.x; V.oy += y - g.y; g.x = x; g.y = y; if (Math.hypot(x - g.sx, y - g.sy) > 8) g.moved = true; }
       else if (g.t === 'move') { const [px, py] = toImg(x, y); g.it.px = px + g.dx; g.it.py = py + g.dy; g.moved = true; }
       else { let a = Math.atan2(x - (V.ox + g.it.px * V.z), -(y - (V.oy + g.it.py * V.z))) * 180 / Math.PI; if (!e.shiftKey) a = Math.round(a / 15) * 15; g.it.rot = (a + 360) % 360; g.moved = true; }
       drawSoon();
@@ -282,8 +292,10 @@ function boot() {
         const x = g.sx, y = g.sy; g = null;
         if (mode === 'scale') { sc2.push(toImg(x, y)); if (sc2.length === 2) askScale(x, y); else hint.textContent = 'עכשיו לחץ על הנקודה השנייה של המידה'; draw(); }
         else if (mode === 'add') { const [px, py] = toImg(x, y); pick(x, y, px, py); }
+        else if (DET.stage === 'review') detTap(...toImg(x, y));
         return;
       }
+      if (g && g.t === 'rect') { g = null; detRect(); return; }
       if (g && g.moved && g.it) { place(g.it); dirty(); } g = null;
     }));
     /* Safari's own page zoom would fight the pinch */
@@ -292,7 +304,7 @@ function boot() {
   }
   addEventListener('keydown', e => {
     if (!$('.mpl-cfg').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''))) return;
-    if (e.key === 'Escape') { setMode(''); closePop(); return; }
+    if (e.key === 'Escape') { setMode(''); closePop(); detEnd(); return; }
     if (!sel) return; const st = (e.shiftKey ? .01 : .05) / mpp();
     if (e.key === 'Delete' || e.key === 'Backspace') { remove(sel); e.preventDefault(); }
     else if (e.key === 'r' || e.key === 'R' || e.key === 'ר') { sel.rot = (sel.rot + 90) % 360; }
@@ -304,7 +316,7 @@ function boot() {
   /* ---------------- small dialogs ---------------- */
   function openPop(x, y, html) { pop.innerHTML = html; pop.hidden = false; const w = stage.clientWidth, h = stage.clientHeight; pop.style.left = Math.max(8, Math.min(w - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px'; pop.style.top = Math.max(8, Math.min(h - pop.offsetHeight - 8, y + 14)) + 'px'; }
   function closePop() { pop.hidden = true; pop.innerHTML = ''; }
-  function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
+  function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); cv.classList.toggle('dsel', m === 'dsel'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
     hint.textContent = m === 'add' ? 'לחץ על השרטוט במקום שבו יעמוד הפריט' : m === 'scale' ? 'לחץ על שתי נקודות בשרטוט שהמרחק ביניהן ידוע (למשל קצוות של קיר)' : ''; draw(); }
   function askScale(x, y) {
     hint.textContent = '';
@@ -312,7 +324,7 @@ function boot() {
     pop.querySelector('input').focus();
   }
   function scaleSet(v) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); toast(`קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
-  function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-p="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async"><span>${esc(n)}</span></button>`).join('') + '</div>'); pop.dataset.px = px; pop.dataset.py = py; }
+  function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-p="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"><span>${esc(n)}</span></button>`).join('') + '</div>'); pop.dataset.px = px; pop.dataset.py = py; }
   pop.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = e.target.dataset.i === 'ratio' ? '[data-a="ratio-ok"]' : '[data-a="scale-ok"]'; pop.querySelector(b) && pop.querySelector(b).click(); } });
 
   /* ---------------- the regular configurator, opened for one item ---------------- */
@@ -347,7 +359,9 @@ function boot() {
     let it;
     if (ctx.edit) { it = ctx.edit; Object.assign(it, data); }
     else { it = { id: uid(), n: ++D.seq, px: ctx.px, py: ctx.py, rot: 0, w: 0, d: 0, ...data }; D.items.push(it); }
-    closeCfg(); setMode(''); select(it); build(it); dirty(); focusOn(it); showView('3d');
+    const det = ctx.detect; closeCfg(); setMode(''); select(it); build(it); dirty();
+    if (det) { detAlign(it); showView('2d'); return; }
+    focusOn(it); showView('3d');
   }
 
   /* ---------------- items ---------------- */
@@ -395,7 +409,7 @@ function boot() {
   /* ---------------- drawing in ---------------- */
   function setPlan(url, iw, ih, ptpp, fresh) {
     return new Promise(res => { const im = new Image(); im.onload = () => { img = im; D.img = url; D.iw = iw || im.naturalWidth; D.ih = ih || im.naturalHeight; if (fresh) { D.mpp = 0; D.ptpp = ptpp || 0; }
-      $('.mpl-empty').hidden = true; $('.mpl-zoom').hidden = false; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
+      $('.mpl-empty').hidden = true; $('.mpl-zoom').hidden = false; $$('[data-a="scale"],[data-a="add"],[data-a="detect"],[data-a="look"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
   }
   async function loadFile(f) {
     if (!f) return;
@@ -404,10 +418,12 @@ function boot() {
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
         hint.textContent = 'פותח את ה-PDF…';
         const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
-        const doc = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 }), s = Math.min(4, 3200 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: s });
-        c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
+        const buf = await f.arrayBuffer(); pdfBytes = buf.slice(0); idb.set('pdf', pdfBytes); D.walls = null; buildArch();
+        const doc = await pdfjs.getDocument({ data: buf }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 }), s = Math.min(4, 3200 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: s });
+        pdfS = s; D.pdfS = s; c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
         if (doc.numPages > 1) toast(`ב-PDF יש ${doc.numPages} עמודים. נפתח העמוד הראשון`);
       } else {
+        pdfBytes = null; D.pdfS = 0; D.walls = null; buildArch();
         const bmp = await createImageBitmap(f), s = Math.min(1, 3200 / Math.max(bmp.width, bmp.height)); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
       }
       hint.textContent = '';
@@ -415,7 +431,7 @@ function boot() {
       await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty(); setMode('scale');
     } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
   }
-  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); list(); for (const it of D.items) await build(it); }
+  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); pdfS = D.pdfS || 0; buildArch(); list(); for (const it of D.items) await build(it); }
 
   /* ---------------- buttons ---------------- */
   el.addEventListener('click', e => {
@@ -432,6 +448,8 @@ function boot() {
     if (it && t.dataset.i) { if (t.dataset.i === 'edit') openCfg(it.product, { edit: it }); else if (t.dataset.i === 'dup') dup(it); else if (t.dataset.i === 'mirror') { const o = dup(it); setState(o, { ret: it.state.ret === 'right' ? 'left' : 'right' }); } else if (t.dataset.i === 'del') remove(it); else { it.rot = (it.rot + 90) % 360; place(it); dirty(); draw(); } return; }
     switch (t.dataset.a) {
       case 'upload': $('[data-f="plan"]').click(); break;
+      case 'detect': if (view !== '2d') $('[data-v="2d"]').click(); detMenu(t); break;
+      case 'look': lookMenu(t); break;
       case 'scale': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'scale' ? '' : 'scale'); break;
       case 'add': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'add' ? '' : 'add'); break;
       case 'scale-ok': { const cm = parseFloat(pop.querySelector('[data-i="cm"]').value.replace(',', '.')), dpx = Math.hypot(sc2[1][0] - sc2[0][0], sc2[1][1] - sc2[0][1]); scaleSet(cm / 100 / dpx); break; }
@@ -441,7 +459,7 @@ function boot() {
       case 'copy': { if (!D.items.length) { toast('אין עדיין פריטים'); break; } const tx = listText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => toast('הרשימה הועתקה'), () => { openPop(stage.clientWidth / 2, 60, `<h4>רשימת הפריטים</h4><textarea readonly style="width:320px;height:160px;font:inherit">${esc(tx)}</textarea>`); pop.querySelector('textarea').select(); }); break; }
       case 'save': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' })); a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
       case 'open': $('[data-f="proj"]').click(); break;
-      case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $('.mpl-zoom').hidden = true; $$('[data-a="scale"],[data-a="add"]').forEach(b => { b.disabled = true; }); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
+      case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $('.mpl-zoom').hidden = true; $$('[data-a="scale"],[data-a="add"],[data-a="detect"],[data-a="look"]').forEach(b => { b.disabled = true; }); pdfBytes = null; detEnd(); buildArch(); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
     }
   });
   $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button,select,label')) select(D.items.find(i => i.id === c.dataset.id)); });
@@ -461,10 +479,246 @@ function boot() {
       if (x > 0 && y > 0 && x < cv.width && y < cv.height && cx.getImageData(x, y, 1, 1).data[3] === 0) draw(); } catch (e) {}
   }, 700);
 
-  /* test hook */
-  el._mpl = { knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
-  idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d); });
+  /* ---------------- reading the drawing: furniture by example, X cabinets, coloured partitions, walls ---------------- */
+  const CHAIR_FOR = ['office-desk', 'manager-desk'];
+  const detBar = $('.mpl-det');
+  function needScale() { if (D.mpp) return false; toast('קודם מגדירים קנה מידה, כדי שהזיהוי יידע מה הגודל האמיתי'); setMode('scale'); return true; }
+  function detMenu(btn) {
+    if (needScale()) return;
+    const b = btn.getBoundingClientRect(), s0 = stage.getBoundingClientRect();
+    openPop(b.left - s0.left + b.width / 2, 0, `<h4>זיהוי מהשרטוט</h4>
+      <button class="mpl-opt" data-dx="sample"><b>רהיט לפי דוגמה</b><small>מסמנים מלבן סביב רהיט אחד, בוחרים את המוצר שלנו, והכלי מוצא את כל הדומים לו</small></button>
+      <button class="mpl-opt" data-dx="cabs"><b>ארונות שמסומנים ב-X</b><small>ארון נמוך בכל מלבן עם אלכסונים</small></button>
+      <button class="mpl-opt" data-dx="parts"><b>מחיצות שמסומנות באדום או בכחול</b><small>מחיצה דקה בגובה 150 לאורך כל קו צבעוני</small></button>
+      <button class="mpl-opt" data-dx="walls"${pdfBytes ? '' : ' disabled'}><b>קירות וחזית זכוכית</b><small>${pdfBytes ? 'קירות עם פתחים בדלתות, וחלונות בחזית. רואים אותם בתלת מימד' : 'רק מקובץ PDF של האדריכל'}</small></button>`);
+  }
+  function detBarSet(html) { detBar.innerHTML = html; detBar.hidden = !html; }
+  function detEnd() { DET.stage = ''; DET.drag = DET.rect = null; DET.cand = []; DET.kind = ''; if (mode === 'dsel') setMode(''); detBarSet(''); draw(); }
+  let cvBusy = false;
+  async function withCV(msg, fn) {
+    if (cvBusy) return; cvBusy = true; detBarSet(`<span class="mpl-spin"></span><span>${esc(msg)}</span>`);
+    try { const cvm = await loadCV(); await new Promise(r => setTimeout(r, 30)); return await fn(cvm); }
+    catch (e) { console.error(e); toast('הזיהוי לא הצליח. אפשר לנסות שוב'); detBarSet(''); }
+    finally { cvBusy = false; }
+  }
+  /* the example: a rectangle dragged around one piece of furniture */
+  function detSample() { detEnd(); DET.kind = 'sample'; setMode('dsel'); hint.textContent = 'גוררים מלבן סביב רהיט אחד לדוגמה, למשל שולחן עם הכיסא שלו'; loadCV().catch(() => {}); }
+  function detRect() {
+    const [a, b, c, d] = DET.drag; DET.drag = null; const r = { x: Math.min(a, c), y: Math.min(b, d), w: Math.abs(c - a), h: Math.abs(d - b) };
+    if (r.w * mpp() < .25 || r.h * mpp() < .25) { draw(); return; }
+    DET.rect = r; setMode(''); const inside = D.items.filter(it => it.px > r.x && it.px < r.x + r.w && it.py > r.y && it.py < r.y + r.h);
+    if (inside.length) { DET.stage = 'align'; detAlignBar(); draw(); return; }
+    const sx = V.ox + (r.x + r.w / 2) * V.z, sy = V.oy + (r.y + r.h) * V.z;
+    openPop(sx, sy, '<h4>מה מסומן כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-dp="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"><span>${esc(n)}</span></button>`).join('') + '</div>');
+    draw();
+  }
+  function detAlign(it) {
+    const r = DET.rect; if (!r) return;
+    if (it.w && it.d) { const horiz = r.w >= r.h, long = Math.max(it.w, it.d) === it.w; if (horiz !== long) { it.rot = 90; place(it); } }
+    DET.stage = 'align'; detAlignBar(); draw();
+  }
+  function detAlignBar() {
+    const desk = D.items.some(it => inRect(it) && CHAIR_FOR.includes(it.product)), chair = D.items.some(it => inRect(it) && it.product === 'task-chair');
+    detBarSet(`<span>מיישרים את הדוגמה על השרטוט: גוררים, ומסובבים בעיגול הצהוב</span>${desk && !chair ? '<button class="mpl-b" data-dx="chair">+ כיסא לדוגמה</button>' : ''}<button class="mpl-b mpl-pri" data-dx="find">חיפוש כל הדומים</button><button class="mpl-b" data-dx="end">סגירה</button>`);
+  }
+  const inRect = it => { const r = DET.rect; return r && it.px > r.x && it.px < r.x + r.w && it.py > r.y && it.py < r.y + r.h; };
+  function detChair() {
+    const desk = D.items.find(it => inRect(it) && CHAIR_FOR.includes(it.product)); if (!desk) return;
+    const dd = ((desk.state && desk.state.d) || 80) / 100, oz = (-(desk.d || dd) / 2 + dd + .32) / mpp(), c = Math.cos(rad(desk.rot)), sn = Math.sin(rad(desk.rot));
+    const it = { id: uid(), n: ++D.seq, px: desk.px - sn * oz, py: desk.py + c * oz, rot: (desk.rot + 180) % 360, w: .62, d: .62, product: 'task-chair', name: 'כיסא עובד', state: null, hash: '', sum: '', code: '' };
+    prod('task-chair').then(pd => { pdata['task-chair'] = pd; it.state = sanitize(pd.product, pd.cat, JSON.parse(JSON.stringify(pd.product.defaults || {}))); D.items.push(it); setState(it, {}); select(it); detAlignBar(); list(); draw(); });
+  }
+  let grayC = null;
+  function grayAt(cvm, f) { if (grayC && grayC.f === f && grayC.img === img) return grayC.m; if (grayC) grayC.m.delete(); grayC = { f, img, m: grayOf(cvm, img, f) }; return grayC.m; }
+  function detFind() {
+    const r = DET.rect, group = D.items.filter(inRect); if (!r || !group.length) { toast('אין פריט בתוך המלבן'); return; }
+    withCV('מחפש בשרטוט…', cvm => {
+      const f = Math.min(1, mpp() / .02), gray = grayAt(cvm, f);
+      const hits = matchAll(cvm, gray, { x: r.x * f, y: r.y * f, w: r.w * f, h: r.h * f }, .5);
+      const rc = [r.x + r.w / 2, r.y + r.h / 2], minD = Math.min(r.w, r.h) * .4;
+      DET.cand = hits.map(h => ({ s: h.s, k: h.k, flip: h.flip, cx: h.cx / f, cy: h.cy / f })).filter(h => Math.hypot(h.cx - rc[0], h.cy - rc[1]) > minD).map(h => {
+        const th = rad(90 * h.k), c = Math.cos(th), sn = Math.sin(th);
+        return { s: h.s, off: false, items: group.map(g => { let ox = g.px - rc[0], oy = g.py - rc[1], rot = g.rot, state = g.state;
+          if (h.flip) { ox = -ox; rot = (360 - rot) % 360; if (state && (state.ret === 'right' || state.ret === 'left')) state = { ...state, ret: state.ret === 'right' ? 'left' : 'right' }; }
+          return { src: g, px: h.cx + ox * c - oy * sn, py: h.cy + ox * sn + oy * c, rot: (rot + 90 * h.k) % 360, state, swap: state !== g.state, w: g.w, d: g.d }; }) };
+      });
+      /* the threshold sits in the widest gap between the scores: real copies above it, look-alikes below */
+      const sc = DET.cand.map(c => c.s).slice(0, 200); let gi = -1, gw = 0; for (let i = 0; i < sc.length - 1; i++) if (sc[i] <= .97 && sc[i + 1] >= .45 && sc[i] - sc[i + 1] > gw) { gw = sc[i] - sc[i + 1]; gi = i; }
+      DET.thr = gi >= 0 ? Math.max(.55, Math.min(.85, (sc[gi] + sc[gi + 1]) / 2)) : .7; DET.stage = 'review'; select(null); detReviewBar(); draw();
+    });
+  }
+  const live = () => DET.cand.filter(c => !c.off && c.s >= DET.thr);
+  function detReviewBar() {
+    const n = live().length, what = DET.kind === 'cabs' ? 'ארונות' : DET.kind === 'parts' ? 'מחיצות' : 'מקומות';
+    detBarSet(`<span>נמצאו <b>${n}</b> ${what}. לחיצה על סימון מבטלת אותו</span>${DET.kind === 'sample' && DET.cand.length ? `<label class="mpl-thr">רגישות<input type="range" min="0.5" max="0.95" step="0.01" value="${DET.thr}" dir="ltr"></label>` : ''}<button class="mpl-b mpl-pri" data-dx="place"${n ? '' : ' disabled'}>הצבה של ${n}</button><button class="mpl-b" data-dx="end">ביטול</button>`);
+    const sl = detBar.querySelector('input[type=range]'); if (sl) sl.oninput = () => { DET.thr = 1.45 - +sl.value; const b = detBar.querySelector('[data-dx=place]'), m = live().length; b.textContent = `הצבה של ${m}`; b.disabled = !m; detBar.querySelector('span b').textContent = m; draw(); };
+    if (sl) sl.value = 1.45 - DET.thr;
+  }
+  function detTap(px, py) {
+    const c = DET.cand.filter(c => c.s >= DET.thr).find(c => c.items.some(i => Math.abs(i.px - px) * mpp() < Math.max(i.w || .6, i.d || .6) / 2 && Math.abs(i.py - py) * mpp() < Math.max(i.w || .6, i.d || .6) / 2));
+    if (c) { c.off = !c.off; detReviewBar(); draw(); }
+  }
+  async function detPlace() {
+    const todo = live(); let n = 0;
+    for (const c of todo) for (const i of c.items) {
+      if (D.items.some(o => o.product === i.src.product && Math.hypot(o.px - i.px, o.py - i.py) * mpp() < .25)) continue;
+      const it = JSON.parse(JSON.stringify(i.src)); Object.assign(it, { id: uid(), n: ++D.seq, px: i.px, py: i.py, rot: i.rot, state: JSON.parse(JSON.stringify(i.state)) });
+      if (!it.name) it.name = (PRODUCTS.find(p => p[0] === it.product) || [0, it.product])[1];
+      D.items.push(it); n++;
+      if (!pdata[it.product]) pdata[it.product] = await prod(it.product);
+      if (i.swap || !it.sum) setState(it, {}); else build(it);
+    }
+    detEnd(); list(); dirty(); draw(); toast(n ? `נוספו ${n} פריטים` : 'כל הפריטים כבר היו בשרטוט');
+  }
+  function detDraw() {
+    const k = V.z / mpp(), S = (x, y) => [V.ox + x * V.z, V.oy + y * V.z];
+    if (DET.drag || (DET.rect && DET.stage === 'align')) { const [a, b, c, d] = DET.drag || [DET.rect.x, DET.rect.y, DET.rect.x + DET.rect.w, DET.rect.y + DET.rect.h], p = S(Math.min(a, c), Math.min(b, d));
+      cx.save(); cx.setLineDash([6, 4]); cx.lineWidth = 2; cx.strokeStyle = '#d4380d'; cx.fillStyle = 'rgba(212,56,13,.06)'; cx.fillRect(p[0], p[1], Math.abs(c - a) * V.z, Math.abs(d - b) * V.z); cx.strokeRect(p[0], p[1], Math.abs(c - a) * V.z, Math.abs(d - b) * V.z); cx.restore(); }
+    if (DET.stage !== 'review') return;
+    DET.cand.forEach(c => { if (c.s < DET.thr) return;
+      c.items.forEach(i => { const [x, y] = S(i.px, i.py); cx.save(); cx.translate(x, y); cx.rotate(rad(i.rot)); const w = (i.w || .6) * k, d = (i.d || .6) * k;
+        cx.fillStyle = c.off ? 'rgba(120,120,120,.10)' : 'rgba(245,197,24,.32)'; cx.strokeStyle = c.off ? '#9a948a' : '#b8860b'; cx.lineWidth = 1.5; if (c.off) cx.setLineDash([4, 3]);
+        cx.fillRect(-w / 2, -d / 2, w, d); cx.strokeRect(-w / 2, -d / 2, w, d); if (!c.off) { cx.beginPath(); cx.moveTo(-w / 4, d / 2 - 2); cx.lineTo(0, d / 2 + 5); cx.lineTo(w / 4, d / 2 - 2); cx.stroke(); } cx.restore(); });
+    });
+  }
+  /* cabinets drawn as a box with an X */
+  const snap = (v, arr) => arr.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
+  function detCabs() {
+    detEnd(); DET.kind = 'cabs';
+    withCV('מחפש ארונות…', async cvm => {
+      const pd = pdata['cabinet-low'] = await prod('cabinet-low'), f = Math.min(1, mpp() / .012), gray = grayAt(cvm, f);
+      const skip = D.items.filter(it => !/^cabinet/.test(it.product)).map(it => ({ px: it.px, py: it.py, r: Math.max(it.w || 1, it.d || 1) / 2 / mpp() }));
+      const found = findCabinets(cvm, gray, f, mpp(), skip), base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
+      /* same colours as the desks already placed, when there are any */
+      const dk = D.items.find(i => CHAIR_FOR.includes(i.product) && i.state && i.state.decor); if (dk) Object.assign(base, { body: dk.state.rbody || dk.state.decor, face: dk.state.decor });
+      DET.cand = found.map(c => { const st = sanitize(pd.product, pd.cat, { ...base, w: snap(c.w * 100, [80, 120, 160, 200, 240]), d: snap(c.d * 100, [40, 50, 60]) });
+        return { s: 1, off: false, items: [{ src: { product: 'cabinet-low', name: 'ארון נמוך', state: st, w: st.w / 100, d: st.d / 100 + .04 }, px: c.cx, py: c.cy, rot: c.rot, state: st, swap: false, w: st.w / 100, d: st.d / 100 + .04 }] }; });
+      DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
+      if (!found.length) toast('לא מצאתי מלבנים עם X בשרטוט');
+    });
+  }
+  /* partitions marked in red or blue: 150 cm, fabric above a melamine half */
+  const PART = { shape: 'I', h: 150, fill: 'combo', fab: 'rm002', dec: 'm3207', ral: '9016', top: 'none' };
+  function detParts() {
+    detEnd(); DET.kind = 'parts';
+    withCV('מחפש קווים צבעוניים…', async cvm => {
+      const pd = pdata['partition-thin'] = await prod('partition-thin'), f = Math.min(1, mpp() / .01);
+      const c = document.createElement('canvas'); c.width = Math.round(D.iw * f); c.height = Math.round(D.ih * f); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const rgba = cvm.imread(c), bars = findColorBars(cvm, rgba, f, mpp()); rgba.delete();
+      const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
+      DET.cand = bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
+        const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
+        return { s: 1, off: false, items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; });
+      DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
+      if (!bars.length) toast('לא מצאתי קווים אדומים או כחולים');
+    });
+  }
+  /* walls and facade, from the PDF's own lines */
+  function detWalls() {
+    detEnd(); if (!pdfBytes) { toast('קירות מזוהים רק מקובץ PDF'); return; }
+    withCV('קורא את הקירות מה-PDF…', async cvm => {
+      const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
+      const L = await pdfLayers(pdfjs, pdfBytes, pdfS || D.pdfS || 1), toM = c => { const m = cvm.imread(c), g = new cvm.Mat(); cvm.cvtColor(m, g, cvm.COLOR_RGBA2GRAY); cvm.threshold(g, g, 60, 255, cvm.THRESH_BINARY); m.delete(); return g; };
+      const heavy = toM(L.heavy), struct = toM(L.struct), res = findWalls(cvm, heavy, struct, mpp()); heavy.delete(); struct.delete();
+      D.walls = res; D.look = { wallH: 'full', ...(D.look || {}) }; if (!D.look.floor) D.look.floor = 'oak';
+      detBarSet(''); buildArch(); dirty();
+      if (!res.walls.length && !res.glass.length) { toast('לא מצאתי קווי קירות בשרטוט'); return; }
+      toast('הקירות נבנו. אפשר לשנות רצפה וקירות ב״הדמיה״'); $('[data-v="3d"]').click(); cam.r = Math.max(D.iw, D.ih) * mpp() * 1.1; cam.tx = cam.tz = 0; cam.ph = .8;
+    });
+  }
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-dx],[data-dp],[data-lk]'); if (!b || !el.contains(b)) return;
+    if (b.dataset.dp) { const r = DET.rect; closePop(); openCfg(b.dataset.dp, { px: r.x + r.w / 2, py: r.y + r.h / 2, detect: true }); return; }
+    if (b.dataset.lk) { lookSet(b.dataset.lk, b.dataset.v); return; }
+    closePop();
+    ({ sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: detPlace, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
+  });
+
+  /* ---------------- the room: walls, glass facade, a real floor ---------------- */
+  const arch = new THREE.Group(); scene.add(arch);
+  const FLOORS = { plan: 'השרטוט', oak: 'אלון', walnut: 'אגוז', concrete: 'בטון אפור', tile: 'אריחים אפורים' };
+  const WALLC = { white: ['לבן', 0xf2efe9], cream: ['שמנת', 0xe9e0cf], grey: ['אפור', 0xc9c8c4] };
+  const texC = {};
+  function floorTex(kind) {
+    if (texC[kind]) return texC[kind];
+    const N = 2048, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    let span = 4.8;                                                        /* metres covered by one picture */
+    if (kind === 'oak' || kind === 'walnut') {
+      const tone = kind === 'oak' ? [198, 168, 128] : [112, 78, 54], rows = 24, rh = N / rows;          /* 20 cm planks, 1–2 m long */
+      for (let r = 0; r < rows; r++) { let x = -rnd() * N * .25;
+        while (x < N) { const len = N * (.25 + rnd() * .17), k = .92 + rnd() * .14, warm = rnd() * 6 - 3;
+          const grd = g.createLinearGradient(0, r * rh, 0, r * rh + rh); const col = t => `rgb(${(tone[0] * k * t + warm) | 0},${(tone[1] * k * t) | 0},${(tone[2] * k * t - warm) | 0})`;
+          grd.addColorStop(0, col(1.02)); grd.addColorStop(.5, col(.97)); grd.addColorStop(1, col(1.01)); g.fillStyle = grd; g.fillRect(x, r * rh, len, rh);
+          for (let i = 0; i < 22; i++) { g.strokeStyle = `rgba(${kind === 'oak' ? '90,58,28' : '40,24,14'},${.025 + rnd() * .05})`; g.lineWidth = .6 + rnd() * 1.6; const yy = r * rh + rnd() * rh, a = rnd() * 4 - 2;
+            g.beginPath(); g.moveTo(x, yy); g.bezierCurveTo(x + len * .3, yy + a, x + len * .65, yy - a, x + len, yy + a * .5); g.stroke(); }
+          if (rnd() < .25) { g.fillStyle = `rgba(70,40,20,${.08 + rnd() * .1})`; g.beginPath(); g.ellipse(x + len * rnd(), r * rh + rh * (.3 + rnd() * .4), 6 + rnd() * 8, 3 + rnd() * 3, 0, 0, 7); g.fill(); }
+          g.fillStyle = 'rgba(30,18,8,.2)'; g.fillRect(x, r * rh, 2, rh); x += len; }
+        g.fillStyle = 'rgba(30,18,8,.16)'; g.fillRect(0, r * rh, N, 2); }
+    } else if (kind === 'concrete') {
+      g.fillStyle = '#b9b7b2'; g.fillRect(0, 0, N, N);
+      for (let i = 0; i < 2600; i++) { const r = 20 + rnd() * 160, l = rnd() < .5 ? 255 : 60; const grd = g.createRadialGradient(0, 0, 0, 0, 0, r); grd.addColorStop(0, `rgba(${l},${l},${l},${.025 + rnd() * .03})`); grd.addColorStop(1, `rgba(${l},${l},${l},0)`);
+        g.save(); g.translate(rnd() * N, rnd() * N); g.fillStyle = grd; g.fillRect(-r, -r, 2 * r, 2 * r); g.restore(); }
+      for (let i = 0; i < 26000; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '255,255,255' : '40,40,40'},${.05 + rnd() * .08})`; g.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 2, 1 + rnd() * 2); }
+      span = 6;
+    } else {                                                                /* 60 × 60 grey tiles */
+      const n = 8, t = N / n; span = 4.8;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const k = .95 + rnd() * .08; g.fillStyle = `rgb(${(196 * k) | 0},${(195 * k) | 0},${(191 * k) | 0})`; g.fillRect(x * t, y * t, t, t);
+        for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '255,255,255' : '60,60,60'},${.04 + rnd() * .05})`; g.fillRect(x * t + rnd() * t, y * t + rnd() * t, 2 + rnd() * 4, 2 + rnd() * 4); } }
+      g.fillStyle = 'rgba(80,78,74,.55)'; for (let i = 0; i <= n; i++) { g.fillRect(i * t - 1.5, 0, 3, N); g.fillRect(0, i * t - 1.5, N, 3); }
+    }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = maxAniso; tx.userData.span = span;
+    return (texC[kind] = tx);
+  }
+  const wallMat = new THREE.MeshStandardMaterial({ color: WALLC.white[1], roughness: .92 }), capMat = new THREE.MeshStandardMaterial({ color: 0x8a857d, roughness: .9 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0xbcd6dd, roughness: .04, metalness: .1, transparent: true, opacity: .22, depthWrite: false }), frameMat = new THREE.MeshStandardMaterial({ color: 0x2f3033, roughness: .5, metalness: .45 });
+  const floorMat = new THREE.MeshStandardMaterial({ roughness: .6 });
+  function buildArch() {
+    arch.children.slice().forEach(o => { arch.remove(o); o.traverse(q => q.geometry && q.geometry.dispose()); });
+    const L = D.look || {}; if (!img) return;
+    const m = mpp(), X = x => (x - D.iw / 2) * m, Z = y => (y - D.ih / 2) * m;
+    let bb = [0, 0, D.iw, D.ih];
+    if (D.walls && (D.walls.walls.length || D.walls.glass.length)) { const pts = [...D.walls.walls, ...D.walls.glass].flatMap(p => p.o); bb = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
+    const fk = L.floor || 'plan'; plan.visible = fk === 'plan';
+    if (fk !== 'plan') { const tx = floorTex(fk); tx.repeat.set(1 / tx.userData.span, 1 / tx.userData.span); floorMat.map = tx; floorMat.needsUpdate = true;
+      const fp = D.walls && D.walls.foot && D.walls.foot.length > 2 ? D.walls.foot : [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]];
+      const geo = new THREE.ShapeGeometry(new THREE.Shape(fp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))); geo.rotateX(-Math.PI / 2);   /* uv = metres, so the texture keeps its real size */
+      const fl = new THREE.Mesh(geo, floorMat); fl.position.y = -.006; fl.receiveShadow = true; arch.add(fl); }
+    wallMat.color.setHex((WALLC[L.wallC] || WALLC.white)[1]);
+    if (!D.walls || L.wallH === 'none') return;
+    const H = L.wallH === 'low' ? 1.1 : 2.7;
+    const ext = (poly, h, mats, y0 = 0) => { const sh = new THREE.Shape(poly.o.map(([x, y]) => new THREE.Vector2(X(x), -Z(y)))); poly.h.forEach(hp => sh.holes.push(new THREE.Path(hp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))));
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 1 }); geo.rotateX(-Math.PI / 2); const me = new THREE.Mesh(geo, mats); me.position.y = y0; me.castShadow = me.receiveShadow = true; arch.add(me); return me; };
+    D.walls.walls.forEach(p => ext(p, H, [capMat, wallMat]));
+    D.walls.glass.forEach(p => { ext(p, .1, [frameMat, frameMat]); const gm = ext(p, H - .18, [glassMat, glassMat], .1); gm.castShadow = false; gm.renderOrder = 2; ext(p, .08, [frameMat, frameMat], H - .08); });
+  }
+  function lookMenu(btn) {
+    const b = btn.getBoundingClientRect(), s0 = stage.getBoundingClientRect(), L = D.look || {}, on = (k, v, d) => (L[k] || d) === v ? ' on' : '';
+    const row = (k, opts, d) => `<div class="mpl-chips">${Object.entries(opts).map(([v, n]) => `<button type="button" class="mpl-chip${on(k, v, d)}" data-lk="${k}" data-v="${v}">${esc(Array.isArray(n) ? n[0] : n)}</button>`).join('')}</div>`;
+    openPop(b.left - s0.left + b.width / 2, 0, `<h4>הדמיה</h4><small>רצפה</small>${row('floor', FLOORS, 'plan')}
+      ${D.walls ? `<small>קירות</small>${row('wallH', { full: 'גובה מלא', low: 'נמוכים, לראות פנימה', none: 'בלי' }, 'full')}<small>צבע הקירות</small>${row('wallC', WALLC, 'white')}` : '<small>קירות וחלונות: ״זיהוי מהשרטוט״ ← ״קירות וחזית זכוכית״ (מ-PDF)</small>'}
+      <button class="mpl-b mpl-pri" data-dx="shot">צילום הדמיה</button>`);
+    if (view !== '3d') $('[data-v="3d"]').click();
+  }
+  function lookSet(k, v) { D.look = { ...(D.look || {}), [k]: v }; buildArch(); dirty(); pop.querySelectorAll(`[data-lk="${k}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+  /* a picture of the 3D view, twice the screen's sharpness, without the selection marks */
+  function shoot3() {
+    if (view !== '3d') $('[data-v="3d"]').click();
+    requestAnimationFrame(() => {
+      const pr = renderer.getPixelRatio(), sv = [selFrame.visible, knobG.visible]; selFrame.visible = knobG.visible = false;
+      renderer.setPixelRatio(Math.min(3, pr * 2)); size3(); renderer.setPixelRatio(Math.min(3, pr * 2)); const w0 = stage.clientWidth, h0 = stage.clientHeight; renderer.setSize(w0, h0, false);
+      scene.background = BG; renderer.render(scene, camera); const url = renderer.domElement.toDataURL('image/jpeg', .93);
+      renderer.setPixelRatio(pr); renderer.setSize(w0, h0, false); [selFrame.visible, knobG.visible] = sv;
+      const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); const href = URL.createObjectURL(new Blob([u8], { type: 'image/jpeg' })); setTimeout(() => URL.revokeObjectURL(href), 8000);
+      const a = document.createElement('a'); a.href = href; a.download = 'הדמיה-' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.jpg'; document.body.appendChild(a); a.click(); a.remove();
+      toast('ההדמיה נשמרה בתיקיית ההורדות');
+    });
+  }
+
+  /* test hook */
+  el._mpl = { det: DET, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+
+  idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d).then(() => { if (D.pdfS) idb.get('pdf').then(b => { if (b) pdfBytes = b; }); }); });
   draw();
 }
 boot();

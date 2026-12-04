@@ -1,0 +1,60 @@
+{
+  "id": "task-chair",
+  "name": "כיסא עובד",
+  "family": "taskchair",
+  "codePrefix": "TC",
+  "subtitle": "כיסא העבודה היומיומי במשרד: גב גבוה, ריפוד בד, ידיות T מתכווננות ובסיס ניילון עם 5 גלגלים.",
+  "note": "הגוונים במסך להמחשה.",
+  "defaults": {
+    "color": "black",
+    "arms": "t"
+  },
+  "sections": [
+    {
+      "id": "color",
+      "title": "ריפוד",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "color",
+          "label": "צבע הבד",
+          "options": [
+            {
+              "v": "black",
+              "label": "שחור"
+            },
+            {
+              "v": "grey",
+              "label": "אפור כהה"
+            },
+            {
+              "v": "navy",
+              "label": "כחול כהה"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arms",
+      "title": "ידיות",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "arms",
+          "label": "ידיות",
+          "options": [
+            {
+              "v": "t",
+              "label": "ידיות T מתכווננות"
+            },
+            {
+              "v": "none",
+              "label": "בלי ידיות"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
