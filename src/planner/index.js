@@ -323,7 +323,7 @@ function boot() {
     openPop(x, y, `<h4>מה המרחק האמיתי בין שתי הנקודות?</h4><div class="row"><input data-i="cm" inputmode="decimal" placeholder="350"><span>ס״מ</span><button class="mpl-b mpl-pri" data-a="scale-ok">אישור</button></div>${D.ptpp ? '<small>או לפי קנה המידה של הדף:</small><div class="row"><span>1:</span><input data-i="ratio" inputmode="numeric" placeholder="50"><button class="mpl-b" data-a="ratio-ok">אישור</button></div>' : ''}`);
     pop.querySelector('input').focus();
   }
-  function scaleSet(v) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); toast(`קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
+  function scaleSet(v, msg) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); toast(msg || `קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
   function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-p="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"><span>${esc(n)}</span></button>`).join('') + '</div>'); pop.dataset.px = px; pop.dataset.py = py; }
   pop.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = e.target.dataset.i === 'ratio' ? '[data-a="ratio-ok"]' : '[data-a="scale-ok"]'; pop.querySelector(b) && pop.querySelector(b).click(); } });
 
@@ -414,13 +414,13 @@ function boot() {
   async function loadFile(f) {
     if (!f) return;
     try {
-      let c = document.createElement('canvas'), ptpp = 0;
+      let c = document.createElement('canvas'), ptpp = 0, ratio = -1;
       if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
         hint.textContent = 'פותח את ה-PDF…';
         const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
         const buf = await f.arrayBuffer(); pdfBytes = buf.slice(0); idb.set('pdf', pdfBytes); D.walls = null; buildArch();
         const doc = await pdfjs.getDocument({ data: buf }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 }), s = Math.min(4, 3200 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: s });
-        pdfS = s; D.pdfS = s; c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
+        pdfS = s; D.pdfS = s; try { const tc = await page.getTextContent(), m = tc.items.map(i => i.str).join(' ').match(/1\s*[:׃]\s*(20|25|50|75|100|200)(?!\d)/); ratio = m ? +m[1] : 0; } catch (e) { ratio = 0; } c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
         if (doc.numPages > 1) toast(`ב-PDF יש ${doc.numPages} עמודים. נפתח העמוד הראשון`);
       } else {
         pdfBytes = null; D.pdfS = 0; D.walls = null; buildArch();
@@ -428,7 +428,9 @@ function boot() {
       }
       hint.textContent = '';
       const keepPos = D.items.length && D.iw ? [c.width / D.iw, c.height / D.ih] : null; if (keepPos) D.items.forEach(it => { it.px *= keepPos[0]; it.py *= keepPos[1]; });
-      await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty(); setMode('scale');
+      await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty();
+      if (ratio >= 0 && ptpp) { const r = ratio || 50; scaleSet(.0254 / 72 * ptpp * r, ratio ? `קנה המידה 1:${r} נקרא מה-PDF` : `קנה המידה נקבע ל-1:${r}, הנפוץ בתוכניות. אם השרטוט בקנה מידה אחר, לוחצים ״קנה מידה״`); detMenu($('[data-a="detect"]')); }
+      else setMode('scale');
     } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
   }
   async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); pdfS = D.pdfS || 0; buildArch(); list(); for (const it of D.items) await build(it); }
@@ -483,11 +485,12 @@ function boot() {
   /* ---------------- reading the drawing: furniture by example, X cabinets, coloured partitions, walls ---------------- */
   const CHAIR_FOR = ['office-desk', 'manager-desk'];
   const detBar = $('.mpl-det');
-  function needScale() { if (D.mpp) return false; toast('קודם מגדירים קנה מידה, כדי שהזיהוי יידע מה הגודל האמיתי'); setMode('scale'); return true; }
+  function needScale() { if (D.mpp) return false; if (D.ptpp) { scaleSet(.0254 / 72 * D.ptpp * 50, 'קנה המידה נקבע ל-1:50. אם השרטוט בקנה מידה אחר, לוחצים ״קנה מידה״'); return false; } toast('קודם מגדירים קנה מידה, כדי שהזיהוי יידע מה הגודל האמיתי'); setMode('scale'); return true; }
   function detMenu(btn) {
     if (needScale()) return;
     const b = btn.getBoundingClientRect(), s0 = stage.getBoundingClientRect();
     openPop(b.left - s0.left + b.width / 2, 0, `<h4>זיהוי מהשרטוט</h4>
+      <button class="mpl-opt" data-dx="all"><b>זיהוי אוטומטי</b><small>${pdfBytes ? 'קירות וחלונות, ' : ''}ארונות עם X ומחיצות בצבע, בלחיצה אחת. בסוף מאשרים מה להציב</small></button>
       <button class="mpl-opt" data-dx="sample"><b>רהיט לפי דוגמה</b><small>מסמנים מלבן סביב רהיט אחד, בוחרים את המוצר שלנו, והכלי מוצא את כל הדומים לו</small></button>
       <button class="mpl-opt" data-dx="cabs"><b>ארונות שמסומנים ב-X</b><small>ארון נמוך בכל מלבן עם אלכסונים</small></button>
       <button class="mpl-opt" data-dx="parts"><b>מחיצות שמסומנות באדום או בכחול</b><small>מחיצה דקה בגובה 150 לאורך כל קו צבעוני</small></button>
@@ -550,7 +553,7 @@ function boot() {
   }
   const live = () => DET.cand.filter(c => !c.off && c.s >= DET.thr);
   function detReviewBar() {
-    const n = live().length, what = DET.kind === 'cabs' ? 'ארונות' : DET.kind === 'parts' ? 'מחיצות' : 'מקומות';
+    const n = live().length, what = DET.kind === 'cabs' ? 'ארונות' : DET.kind === 'parts' ? 'מחיצות' : DET.kind === 'all' ? 'ארונות ומחיצות' : 'מקומות';
     detBarSet(`<span>נמצאו <b>${n}</b> ${what}. לחיצה על סימון מבטלת אותו</span>${DET.kind === 'sample' && DET.cand.length ? `<label class="mpl-thr">רגישות<input type="range" min="0.5" max="0.95" step="0.01" value="${DET.thr}" dir="ltr"></label>` : ''}<button class="mpl-b mpl-pri" data-dx="place"${n ? '' : ' disabled'}>הצבה של ${n}</button><button class="mpl-b" data-dx="end">ביטול</button>`);
     const sl = detBar.querySelector('input[type=range]'); if (sl) sl.oninput = () => { DET.thr = 1.45 - +sl.value; const b = detBar.querySelector('[data-dx=place]'), m = live().length; b.textContent = `הצבה של ${m}`; b.disabled = !m; detBar.querySelector('span b').textContent = m; draw(); };
     if (sl) sl.value = 1.45 - DET.thr;
@@ -584,55 +587,62 @@ function boot() {
   }
   /* cabinets drawn as a box with an X */
   const snap = (v, arr) => arr.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
-  function detCabs() {
-    detEnd(); DET.kind = 'cabs';
-    withCV('מחפש ארונות…', async cvm => {
+  function detCabs() { detEnd(); DET.kind = 'cabs'; withCV('מחפש ארונות…', async cvm => { DET.cand = await cabCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי מלבנים עם X בשרטוט'); }); }
+  async function cabCands(cvm) {
+    {
       const pd = pdata['cabinet-low'] = await prod('cabinet-low'), f = Math.min(1, mpp() / .012), gray = grayAt(cvm, f);
       const skip = D.items.filter(it => !/^cabinet/.test(it.product)).map(it => ({ px: it.px, py: it.py, r: Math.max(it.w || 1, it.d || 1) / 2 / mpp() }));
       const found = findCabinets(cvm, gray, f, mpp(), skip), base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* same colours as the desks already placed, when there are any */
       const dk = D.items.find(i => CHAIR_FOR.includes(i.product) && i.state && i.state.decor); if (dk) Object.assign(base, { body: dk.state.rbody || dk.state.decor, face: dk.state.decor });
-      DET.cand = found.map(c => { const st = sanitize(pd.product, pd.cat, { ...base, w: snap(c.w * 100, [80, 120, 160, 200, 240]), d: snap(c.d * 100, [40, 50, 60]) });
+      return found.map(c => { const st = sanitize(pd.product, pd.cat, { ...base, w: snap(c.w * 100, [80, 120, 160, 200, 240]), d: snap(c.d * 100, [40, 50, 60]) });
         return { s: 1, off: false, items: [{ src: { product: 'cabinet-low', name: 'ארון נמוך', state: st, w: st.w / 100, d: st.d / 100 + .04 }, px: c.cx, py: c.cy, rot: c.rot, state: st, swap: false, w: st.w / 100, d: st.d / 100 + .04 }] }; });
-      DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
-      if (!found.length) toast('לא מצאתי מלבנים עם X בשרטוט');
-    });
+    }
   }
   /* partitions marked in red or blue: 150 cm, fabric above a melamine half */
   const PART = { shape: 'I', h: 150, fill: 'combo', fab: 'rm002', dec: 'm3207', ral: '9016', top: 'none' };
-  function detParts() {
-    detEnd(); DET.kind = 'parts';
-    withCV('מחפש קווים צבעוניים…', async cvm => {
+  function detParts() { detEnd(); DET.kind = 'parts'; withCV('מחפש קווים צבעוניים…', async cvm => { DET.cand = await partCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי קווים אדומים או כחולים'); }); }
+  async function partCands(cvm) {
+    {
       const pd = pdata['partition-thin'] = await prod('partition-thin'), f = Math.min(1, mpp() / .01);
       const c = document.createElement('canvas'); c.width = Math.round(D.iw * f); c.height = Math.round(D.ih * f); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const rgba = cvm.imread(c), bars = findColorBars(cvm, rgba, f, mpp()); rgba.delete();
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
-      DET.cand = bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
+      return bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
         const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
         return { s: 1, off: false, items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; });
-      DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
-      if (!bars.length) toast('לא מצאתי קווים אדומים או כחולים');
-    });
+    }
   }
   /* walls and facade, from the PDF's own lines */
-  function detWalls() {
-    detEnd(); if (!pdfBytes) { toast('קירות מזוהים רק מקובץ PDF'); return; }
-    withCV('קורא את הקירות מה-PDF…', async cvm => {
+  function detWalls() { detEnd(); if (!pdfBytes) { toast('קירות מזוהים רק מקובץ PDF'); return; } withCV('קורא את הקירות מה-PDF…', cvm => wallsRun(cvm, true)); }
+  /* everything that needs no example: walls (from a PDF), X cabinets and coloured partitions, then one review */
+  function detAll() {
+    if (needScale()) return; detEnd(); DET.kind = 'all';
+    withCV('קורא את השרטוט…', async cvm => {
+      if (pdfBytes) await wallsRun(cvm, false);
+      detBarSet('<span class="mpl-spin"></span><span>מחפש ארונות ומחיצות…</span>'); await new Promise(r => setTimeout(r, 30));
+      DET.cand = [...await cabCands(cvm), ...await partCands(cvm)]; DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
+      toast(`${D.walls && D.walls.walls.length ? 'הקירות נבנו. ' : ''}נמצאו ${DET.cand.length} ארונות ומחיצות. לשולחנות: ״רהיט לפי דוגמה״`);
+    });
+  }
+  async function wallsRun(cvm, go3d) {
+    {
       const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
       const L = await pdfLayers(pdfjs, pdfBytes, pdfS || D.pdfS || 1), toM = c => { const m = cvm.imread(c), g = new cvm.Mat(); cvm.cvtColor(m, g, cvm.COLOR_RGBA2GRAY); cvm.threshold(g, g, 60, 255, cvm.THRESH_BINARY); m.delete(); return g; };
       const heavy = toM(L.heavy), struct = toM(L.struct), res = findWalls(cvm, heavy, struct, mpp()); heavy.delete(); struct.delete();
       D.walls = res; D.look = { wallH: 'full', ...(D.look || {}) }; if (!D.look.floor) D.look.floor = 'oak';
       detBarSet(''); buildArch(); dirty();
+      if (!go3d) return;
       if (!res.walls.length && !res.glass.length) { toast('לא מצאתי קווי קירות בשרטוט'); return; }
       toast('הקירות נבנו. אפשר לשנות רצפה וקירות ב״הדמיה״'); $('[data-v="3d"]').click(); cam.r = Math.max(D.iw, D.ih) * mpp() * 1.1; cam.tx = cam.tz = 0; cam.ph = .8;
-    });
+    }
   }
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-dx],[data-dp],[data-lk]'); if (!b || !el.contains(b)) return;
     if (b.dataset.dp) { const r = DET.rect; closePop(); openCfg(b.dataset.dp, { px: r.x + r.w / 2, py: r.y + r.h / 2, detect: true }); return; }
     if (b.dataset.lk) { lookSet(b.dataset.lk, b.dataset.v); return; }
     closePop();
-    ({ sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: detPlace, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
+    ({ all: detAll, sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: detPlace, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
   });
 
   /* ---------------- the room: walls, glass facade, a real floor ---------------- */
@@ -716,7 +726,7 @@ function boot() {
   }
 
   /* test hook */
-  el._mpl = { det: DET, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+  el._mpl = { detAll, det: DET, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
   idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d).then(() => { if (D.pdfS) idb.get('pdf').then(b => { if (b) pdfBytes = b; }); }); });
   draw();
