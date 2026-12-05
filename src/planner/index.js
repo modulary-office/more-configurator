@@ -14,7 +14,7 @@ import { metalshelf } from '../families/metalshelf.js';
 import { taskchair } from '../families/taskchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair };
 const ROOT = new URL('../', import.meta.url);
@@ -499,7 +499,7 @@ function boot() {
     if (needScale()) return;
     const b = btn.getBoundingClientRect(), s0 = stage.getBoundingClientRect();
     openPop(b.left - s0.left + b.width / 2, 0, `<h4>זיהוי מהשרטוט</h4>
-      <button class="mpl-opt" data-dx="all"><b>זיהוי אוטומטי</b><small>${pdfBytes ? 'קירות וחלונות, ' : ''}ארונות עם X ומחיצות בצבע, בלחיצה אחת. בסוף מאשרים מה להציב</small></button>
+      <button class="mpl-opt" data-dx="all"><b>זיהוי אוטומטי</b><small>שולחנות וכיסאות, שולחנות ישיבות, ארונות עם X, מחיצות בצבע${pdfBytes ? ' וקירות' : ''}. בסוף מאשרים מה להציב</small></button>
       <button class="mpl-opt" data-dx="sample"><b>רהיט לפי דוגמה</b><small>מסמנים מלבן סביב רהיט אחד, בוחרים את המוצר שלנו, והכלי מוצא את כל הדומים לו</small></button>
       <button class="mpl-opt" data-dx="cabs"><b>ארונות שמסומנים ב-X</b><small>ארון נמוך בכל מלבן עם אלכסונים</small></button>
       <button class="mpl-opt" data-dx="parts"><b>מחיצות שמסומנות באדום או בכחול</b><small>מחיצה דקה בגובה 150 לאורך כל קו צבעוני</small></button>
@@ -582,9 +582,9 @@ function boot() {
   }
   const live = () => DET.cand.filter(c => !c.off && c.s >= DET.thr);
   function detReviewBar() {
-    const n = live().length, what = DET.kind === 'cabs' ? 'ארונות' : DET.kind === 'parts' ? 'מחיצות' : DET.kind === 'all' ? 'ארונות ומחיצות' : 'מקומות';
+    const n = live().reduce((k, c) => k + c.items.length, 0), what = DET.kind === 'cabs' ? 'ארונות' : DET.kind === 'parts' ? 'מחיצות' : DET.kind === 'all' ? 'פריטים' : 'מקומות';
     detBarSet(`<span>נמצאו <b>${n}</b> ${what}. לחיצה על סימון מבטלת אותו</span>${DET.kind === 'sample' && DET.cand.length ? `<label class="mpl-thr">רגישות<input type="range" min="0.5" max="0.95" step="0.01" value="${DET.thr}" dir="ltr"></label>` : ''}<button class="mpl-b mpl-pri" data-dx="place"${n ? '' : ' disabled'}>הצבה של ${n}</button><button class="mpl-b" data-dx="end">ביטול</button>`);
-    const sl = detBar.querySelector('input[type=range]'); if (sl) sl.oninput = () => { DET.thr = 1.45 - +sl.value; const b = detBar.querySelector('[data-dx=place]'), m = live().length; b.textContent = `הצבה של ${m}`; b.disabled = !m; detBar.querySelector('span b').textContent = m; draw(); };
+    const sl = detBar.querySelector('input[type=range]'); if (sl) sl.oninput = () => { DET.thr = 1.45 - +sl.value; const b = detBar.querySelector('[data-dx=place]'), m = live().reduce((k, c) => k + c.items.length, 0); b.textContent = `הצבה של ${m}`; b.disabled = !m; detBar.querySelector('span b').textContent = m; draw(); };
     if (sl) sl.value = 1.45 - DET.thr;
   }
   function detTap(px, py) {
@@ -597,7 +597,7 @@ function boot() {
       if (D.items.some(o => o.product === i.src.product && Math.hypot(o.px - i.px, o.py - i.py) * mpp() < .25)) continue;
       const it = JSON.parse(JSON.stringify(i.src)); Object.assign(it, { id: uid(), n: ++D.seq, px: i.px, py: i.py, rot: i.rot, state: JSON.parse(JSON.stringify(i.state)) });
       if (!it.name) it.name = (PRODUCTS.find(p => p[0] === it.product) || [0, it.product])[1];
-      D.items.push(it); n++;
+      D.items.push(it); n++; if (n % 8 === 0) { detBarSet(`<span class="mpl-spin"></span><span>מציב… ${n}</span>`); await new Promise(r => setTimeout(r, 0)); }
       if (!pdata[it.product]) pdata[it.product] = await prod(it.product);
       if (i.swap || !it.sum) setState(it, {}); else build(it);
     }
@@ -631,6 +631,30 @@ function boot() {
   /* partitions marked in red or blue: 150 cm, fabric above a melamine half */
   const PART = { shape: 'I', h: 150, fill: 'combo', fab: 'rm002', dec: 'm3207', ral: '9016', top: 'none' };
   function detParts() { detEnd(); DET.kind = 'parts'; withCV('מחפש קווים צבעוניים…', async cvm => { DET.cand = await partCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי קווים אדומים או כחולים'); }); }
+  /* desks and meeting tables, each with its chairs: the work chair on the side the drawing shows one, two guest chairs facing it when drawn,
+     chairs all round a meeting table */
+  async function tableCands(cvm) {
+    const [pdDesk, pdMeet, pdChair] = await Promise.all(['office-desk', 'meeting-table', 'task-chair'].map(async id => (pdata[id] = pdata[id] || await prod(id))));
+    const f = Math.min(1, mpp() / .015), gray = grayAt(cvm, f), found = findTables(cvm, gray, f, mpp());
+    const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
+    const chairAt = (x, y, rot) => ({ src: { product: 'task-chair', name: 'כיסא עובד', state: ch, w: .62, d: .62 }, px: x, py: y, rot: (rot + 360) % 360, state: ch, swap: false, w: .62, d: .62 });
+    return found.map(t => {
+      const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
+      if (t.kind === 'meeting') {
+        const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
+        const items = [{ src: { product: 'meeting-table', name: 'שולחן ישיבות', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot: deg(t.ux, t.uy), state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
+        const n = Math.max(1, Math.floor((t.L - .3) / .7)); for (let i = 0; i < n; i++) { const a = -t.L / 2 + .15 + (i + .5) * (t.L - .3) / n;
+          [1, -1].forEach(s => { const [x, y] = P(a, s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0))); }); }
+        return { s: 1, off: false, items };
+      }
+      const st = sanitize(pdDesk.product, pdDesk.cat, { ...pdDesk.product.defaults, w: snap(t.L * 100, [120, 140, 150, 160, 180, 200]), d: snap(t.S * 100, [60, 70, 80, 90]) });
+      const rot = (deg(t.ux, t.uy) + (t.sit < 0 ? 180 : 0)) % 360, s = t.sit || 1;
+      const items = [{ src: { product: 'office-desk', name: 'שולחן עבודה', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
+      const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180));
+      if (t.guests) [-1, 1].forEach(k => { const [x, y] = P(k * t.L / 4, -s * (t.S / 2 + .38)); items.push(chairAt(x, y, rot)); });   /* guest chairs (shown with the work chair model for now) */
+      return { s: 1, off: false, items };
+    });
+  }
   async function partCands(cvm) {
     {
       const pd = pdata['partition-thin'] = await prod('partition-thin'), f = Math.min(1, mpp() / .01);
@@ -675,8 +699,12 @@ function boot() {
     withCV('קורא את השרטוט…', async cvm => {
       if (pdfBytes) await wallsRun(cvm, false);
       detBarSet('<span class="mpl-spin"></span><span>מחפש ארונות ומחיצות…</span>'); await new Promise(r => setTimeout(r, 30));
-      DET.cand = [...await cabCands(cvm), ...await partCands(cvm)]; DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
-      toast(`${D.walls && D.walls.walls.length ? 'הקירות נבנו. ' : ''}נמצאו ${DET.cand.length} ארונות ומחיצות. לשולחנות: ״רהיט לפי דוגמה״`);
+      DET.cand = [...await tableCands(cvm), ...await cabCands(cvm), ...await partCands(cvm)];
+      /* only what stands inside the building: the title block's boxes and the legend are not furniture */
+      const fp = D.walls && D.walls.foot; if (fp && fp.length > 2) { const inside = (x, y) => { let c = false; for (let i = 0, j = fp.length - 1; i < fp.length; j = i++) { const [xi, yi] = fp[i], [xj, yj] = fp[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+        DET.cand = DET.cand.filter(c => inside(c.items[0].px, c.items[0].py)); }
+      DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
+      toast(`נמצאו ${DET.cand.length} פריטים. מה שפוספס: ״רהיט לפי דוגמה״`);
     });
   }
   async function wallsRun(cvm, go3d) {
