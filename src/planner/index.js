@@ -536,6 +536,7 @@ function boot() {
   function grayAt(cvm, f) { if (grayC && grayC.f === f && grayC.img === img) return grayC.m; if (grayC) grayC.m.delete(); grayC = { f, img, m: grayOf(cvm, img, f) }; return grayC.m; }
   function detFind() {
     const r = DET.rect, group = D.items.filter(inRect); if (!r || !group.length) { toast('אין פריט בתוך המלבן'); return; }
+    if (group.length === 1 && /^partition/.test(group[0].product)) { detFindBars(group[0]); return; }
     withCV('מחפש בשרטוט…', cvm => {
       const f = Math.min(1, mpp() / .02), gray = grayAt(cvm, f);
       const hits = matchAll(cvm, gray, { x: r.x * f, y: r.y * f, w: r.w * f, h: r.h * f }, .5);
@@ -549,6 +550,25 @@ function boot() {
       /* the threshold sits in the widest gap between the scores: real copies above it, look-alikes below */
       const sc = DET.cand.map(c => c.s).slice(0, 200); let gi = -1, gw = 0; for (let i = 0; i < sc.length - 1; i++) if (sc[i] <= .97 && sc[i + 1] >= .45 && sc[i] - sc[i + 1] > gw) { gw = sc[i] - sc[i + 1]; gi = i; }
       DET.thr = gi >= 0 ? Math.max(.55, Math.min(.85, (sc[gi] + sc[gi + 1]) / 2)) : .7; DET.stage = 'review'; select(null); detReviewBar(); draw();
+    });
+  }
+  /* a partition is a long thin line: a picture of it matches every wall. So its colour in the example is what is searched for */
+  function detFindBars(sample) {
+    const r = DET.rect, c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r.w)); c.height = Math.max(1, Math.round(r.h));
+    const g = c.getContext('2d'); g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0, R = 0, G = 0, B = 0; for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); if (mx - mn > 70) { n++; R += d[i]; G += d[i + 1]; B += d[i + 2]; } }
+    if (n < 12) { toast('במחיצה שסימנת אין צבע. מחיצות בשחור נראות כמו קירות, אז מסמנים אותן אחת אחת, או מבקשים מהאדריכל לצבוע אותן'); return; }
+    const rgb = [R / n, G / n, B / n];
+    withCV('מחפש מחיצות באותו צבע…', cvm => {
+      const f = Math.min(1, mpp() / .01), cc = document.createElement('canvas'); cc.width = Math.round(D.iw * f); cc.height = Math.round(D.ih * f); cc.getContext('2d').drawImage(img, 0, 0, cc.width, cc.height);
+      const rgba = cvm.imread(cc), bars = findColorBars(cvm, rgba, f, mpp(), rgb); rgba.delete();
+      const pd = pdata[sample.product], st0 = sample.state || {}, ws = [80, 100, 120, 140, 160, 180];
+      DET.cand = bars.filter(b => Math.hypot(b.cx - sample.px, b.cy - sample.py) * mpp() > .3).map(b => {
+        const L = b.len * 100, best = ws.map(w => { const k = Math.max(1, Math.round(L / w)); return { w, k, e: Math.abs(k * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
+        const st = pd ? sanitize(pd.product, pd.cat, { ...st0, shape: 'I', w: best.w, n: best.k }) : { ...st0, w: best.w, n: best.k }, w = best.k * best.w / 100;
+        return { s: 1, off: false, items: [{ src: sample, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: true, w, d: .05 }] }; });
+      DET.thr = 0; DET.kind = 'parts'; DET.stage = 'review'; select(null); detReviewBar(); draw();
+      if (!DET.cand.length) toast('לא מצאתי עוד קווים בצבע הזה');
     });
   }
   const live = () => DET.cand.filter(c => !c.off && c.s >= DET.thr);
@@ -640,7 +660,7 @@ function boot() {
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-dx],[data-dp],[data-lk]'); if (!b || !el.contains(b)) return;
     if (b.dataset.dp) { const r = DET.rect; closePop(); openCfg(b.dataset.dp, { px: r.x + r.w / 2, py: r.y + r.h / 2, detect: true }); return; }
-    if (b.dataset.lk) { lookSet(b.dataset.lk, b.dataset.v); return; }
+    if (b.dataset.lk) { lookSet(b.dataset.lk, b.dataset.lv); return; }
     closePop();
     ({ all: detAll, sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: detPlace, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
   });
@@ -689,11 +709,13 @@ function boot() {
     const m = mpp(), X = x => (x - D.iw / 2) * m, Z = y => (y - D.ih / 2) * m;
     let bb = [0, 0, D.iw, D.ih];
     if (D.walls && (D.walls.walls.length || D.walls.glass.length)) { const pts = [...D.walls.walls, ...D.walls.glass].flatMap(p => p.o); bb = [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1])), Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))]; }
-    const fk = L.floor || 'plan'; plan.visible = fk === 'plan';
+    const fk = L.floor || 'plan', bare = !(D.walls && D.walls.walls.length);
+    plan.visible = fk === 'plan' || bare;                              /* no walls yet: the drawing's lines are printed onto the floor */
+    const mul = fk !== 'plan' && bare; planMat.blending = mul ? THREE.CustomBlending : THREE.NormalBlending; planMat.blendSrc = THREE.DstColorFactor; planMat.blendDst = THREE.ZeroFactor; planMat.blendEquation = THREE.AddEquation; planMat.needsUpdate = true; plan.renderOrder = mul ? 3 : 0;   /* after the floor, so it has something to darken */
     if (fk !== 'plan') { const tx = floorTex(fk); tx.repeat.set(1 / tx.userData.span, 1 / tx.userData.span); floorMat.map = tx; floorMat.needsUpdate = true;
       const fp = D.walls && D.walls.foot && D.walls.foot.length > 2 ? D.walls.foot : [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]];
       const geo = new THREE.ShapeGeometry(new THREE.Shape(fp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))); geo.rotateX(-Math.PI / 2);   /* uv = metres, so the texture keeps its real size */
-      const fl = new THREE.Mesh(geo, floorMat); fl.position.y = -.006; fl.receiveShadow = true; arch.add(fl); }
+      const fl = new THREE.Mesh(geo, floorMat); fl.position.y = -.014; fl.receiveShadow = true; arch.add(fl); }
     wallMat.color.setHex((WALLC[L.wallC] || WALLC.white)[1]);
     if (!D.walls || L.wallH === 'none') return;
     const H = L.wallH === 'low' ? 1.1 : 2.7;
@@ -703,14 +725,14 @@ function boot() {
     D.walls.glass.forEach(p => { ext(p, .1, [frameMat, frameMat]); const gm = ext(p, H - .18, [glassMat, glassMat], .1); gm.castShadow = false; gm.renderOrder = 2; ext(p, .08, [frameMat, frameMat], H - .08); });
   }
   function lookMenu(btn) {
+    if (view !== '3d') $('[data-v="3d"]').click();   /* first the view, since switching closes any open panel */
     const b = btn.getBoundingClientRect(), s0 = stage.getBoundingClientRect(), L = D.look || {}, on = (k, v, d) => (L[k] || d) === v ? ' on' : '';
-    const row = (k, opts, d) => `<div class="mpl-chips">${Object.entries(opts).map(([v, n]) => `<button type="button" class="mpl-chip${on(k, v, d)}" data-lk="${k}" data-v="${v}">${esc(Array.isArray(n) ? n[0] : n)}</button>`).join('')}</div>`;
+    const row = (k, opts, d) => `<div class="mpl-chips">${Object.entries(opts).map(([v, n]) => `<button type="button" class="mpl-chip${on(k, v, d)}" data-lk="${k}" data-lv="${v}">${esc(Array.isArray(n) ? n[0] : n)}</button>`).join('')}</div>`;
     openPop(b.left - s0.left + b.width / 2, 0, `<h4>הדמיה</h4><small>רצפה</small>${row('floor', FLOORS, 'plan')}
       ${D.walls ? `<small>קירות</small>${row('wallH', { full: 'גובה מלא', low: 'נמוכים, לראות פנימה', none: 'בלי' }, 'full')}<small>צבע הקירות</small>${row('wallC', WALLC, 'white')}` : '<small>קירות וחלונות: ״זיהוי מהשרטוט״ ← ״קירות וחזית זכוכית״ (מ-PDF)</small>'}
       <button class="mpl-b mpl-pri" data-dx="shot">צילום הדמיה</button>`);
-    if (view !== '3d') $('[data-v="3d"]').click();
   }
-  function lookSet(k, v) { D.look = { ...(D.look || {}), [k]: v }; buildArch(); dirty(); pop.querySelectorAll(`[data-lk="${k}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === v)); }
+  function lookSet(k, v) { D.look = { ...(D.look || {}), [k]: v }; buildArch(); dirty(); pop.querySelectorAll(`[data-lk="${k}"]`).forEach(b => b.classList.toggle('on', b.dataset.lv === v)); }
   /* a picture of the 3D view, twice the screen's sharpness, without the selection marks */
   function shoot3() {
     if (view !== '3d') $('[data-v="3d"]').click();
