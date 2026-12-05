@@ -359,12 +359,23 @@ export async function pdfShapes(pdfjs, bytes, s) {
     if (w < 4 || Math.abs(w - h) > w * .12) return; const cy = (y0 + y1) / 2, tol = Math.max(1, w * .06);
     if (hasLine([x0, cy], [x1, cy], tol) || hasLine([x1, cy], [x0, cy], tol)) tags.push([(x0 + x1) / 2, cy, w / 2]); });
   const inTag = (x, y) => tags.some(t => Math.hypot(x - t[0], y - t[1]) < t[2] * 1.05);
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags };
+  /* thin panels: two long parallel lines a few centimetres apart, overlapping along most of their length (the ends of a U-shaped screen may differ) */
+  const thin = [], minL = 18 * s, maxG = 12 * s;
+  for (const [list, hz] of [[hs, true], [vs, false]]) {
+    const L = list.filter(q => q[2] - q[1] >= minL).sort((a, z) => a[0] - z[0]);
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j][0] - L[i][0] <= maxG; j++) {
+      const a = L[i], z = L[j], g = z[0] - a[0]; if (g < .5) continue;
+      const o0 = Math.max(a[1], z[1]), o1 = Math.min(a[2], z[2]), ov = o1 - o0; if (ov < .8 * Math.min(a[2] - a[1], z[2] - z[1])) continue;
+      const mid = (a[0] + z[0]) / 2, c = (o0 + o1) / 2, len = Math.max(a[2], z[2]) - Math.min(a[1], z[1]);
+      thin.push(hz ? { cx: c, cy: mid, w: len, h: g, hz } : { cx: mid, cy: c, w: g, h: len, hz });
+    }
+  }
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin };
 }
 
 /* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
    Every find carries st: 'ok' (exact standard size) or 'check' (something is unclear, with the reason in why) */
-export function classifyRects(rects, mpp) {
+export function classifyRects(rects, mpp, thinPairs = []) {
   const cm = v => v * mpp * 100, DW = [120, 140, 150, 160, 170, 180, 200], DD = [60, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
   for (const r of rects) {
@@ -391,7 +402,34 @@ export function classifyRects(rects, mpp) {
     d.ret = r; r.desk = d;
     if (ds.length > 1) { d.st = 'check'; d.why = `שלוחה ${Math.round(r.L * 100)} ס״מ שנוגעת בשני שולחנות: שויכה לקרוב`; }
   }
-  return { tables: T, rets: rets.filter(r => r.desk), cabs };
+  /* frameless partitions: thin panels (1.5–9 cm) touching a desk or its return: the screens of an open space. Drawn as thin boxes or as pairs of lines */
+  const parts = [], pg = .08 / mpp, near = (a, z) => a.x0 - pg < z.x1 && z.x0 - pg < a.x1 && a.y0 - pg < z.y1 && z.y0 - pg < a.y1;
+  const desks = T.filter(t => t.kind === 'desk'), owners = desks.concat(rets.filter(r => r.desk));
+  for (const q of rects.concat(thinPairs)) {
+    const L = cm(Math.max(q.w, q.h)), S = cm(Math.min(q.w, q.h)); if (S < 2.8 || S > 9 || L < 45 || L > 400) continue;
+    const b = { cx: q.cx, cy: q.cy, L: L / 100, S: S / 100, ux: q.w >= q.h ? 1 : 0, uy: q.w >= q.h ? 0 : 1, x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, y0: q.cy - q.h / 2, y1: q.cy + q.h / 2 };
+    const by = owners.filter(o => near(o, b)); if (!by.length) continue;
+    /* a screen belongs to its desks: either it runs along them (most of its length beside a desk), or it closes a desk's end and reaches no further than
+       the desk's depth plus a chair. A room's glass wall that only touches a desk with its end is neither */
+    const along = by.filter(o => o.ux === b.ux && o.kind === 'desk').reduce((k, o) => k + Math.max(0, Math.min(b.ux ? b.x1 : b.y1, o.ux ? o.x1 : o.y1) - Math.max(b.ux ? b.x0 : b.y0, o.ux ? o.x0 : o.y0)), 0) * mpp;
+    /* a screen closing the ends of one desk or of a row of desks side by side: no longer than their depths together plus a chair, starting at their edge line */
+    const perp = by.filter(o => o.kind === 'desk' && o.ux !== b.ux), endCap = perp.length > 0 && b.L <= perp.reduce((k, o) => k + o.S, 0) + .75 && (() => {
+      const plo = b.ux ? b.x0 : b.y0, phi = b.ux ? b.x1 : b.y1, d0 = Math.min(...perp.map(o => b.ux ? o.x0 : o.y0)), d1 = Math.max(...perp.map(o => b.ux ? o.x1 : o.y1));
+      return Math.min(d0 - plo, phi - d1) * mpp < .15; })();   /* a room wall runs past the desks on both sides */
+    if (along < .5 * b.L && !endCap) continue;
+    /* a line running through a desk (along its band) is part of the drawing of the desk, not a screen */
+    if (desks.some(d => d.ux === b.ux && Math.abs(d.ux ? b.cy - d.cy : b.cx - d.cx) * mpp < d.S / 2 - .03 && Math.min(b.ux ? b.x1 : b.y1, d.ux ? d.x1 : d.y1) - Math.max(b.ux ? b.x0 : b.y0, d.ux ? d.x0 : d.y0) > 0)) continue;
+    /* the inside of a desk is not a panel: a panel lies along an edge, mostly outside the desk */
+    if (desks.some(d => b.cx > d.x0 + pg && b.cx < d.x1 - pg && b.cy > d.y0 + pg && b.cy < d.y1 - pg)) continue;
+    /* the same panel read twice (its two outlines, or an outline with a desk edge): parallel, within 10 cm, overlapping. Keep the longer */
+    const across = (p, q) => p.ux ? Math.abs(p.cy - q.cy) : Math.abs(p.cx - q.cx), lo = p => p.ux ? p.x0 : p.y0, hi = p => p.ux ? p.x1 : p.y1;
+    const twin = parts.find(p => p.ux === b.ux && across(p, b) * mpp < .1 && Math.min(hi(p), hi(b)) - Math.max(lo(p), lo(b)) > .5 * Math.min(hi(p) - lo(p), hi(b) - lo(b)));
+    if (twin) { if (b.L > twin.L) Object.assign(twin, b, { by }); continue; }
+    parts.push({ ...b, by });
+  }
+  parts.forEach(p => { const span = p.by.reduce((k, o) => k + o.L, 0) + .5, long = p.L > span + .6; p.st = long ? 'check' : 'ok'; p.why = long ? `קו דק ארוך (${R(p.L * 100)} ס״מ) ליד שולחן: אולי קיר זכוכית ולא מחיצה` : ''; delete p.by; });
+  parts.forEach(p => { p.desks = desks.filter(d => d.ux === p.ux && near(d, p)); });
+  return { tables: T, rets: rets.filter(r => r.desk), cabs, parts };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
