@@ -320,7 +320,7 @@ function boot() {
   /* ---------------- small dialogs ---------------- */
   function openPop(x, y, html) { pop.innerHTML = html; pop.hidden = false; const w = stage.clientWidth, h = stage.clientHeight; pop.style.left = Math.max(8, Math.min(w - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px'; pop.style.top = Math.max(8, Math.min(h - pop.offsetHeight - 8, y + 14)) + 'px'; }
   document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-a="look"],[data-a="detect"]')) closePop(); }, true);   /* a press anywhere else closes the panel */
-  function closePop(force) { if (pop.dataset.keep && force !== true) return; delete pop.dataset.keep; pop.hidden = true; pop.innerHTML = ''; }   /* the check step stays open while the drawing is zoomed */
+  function closePop() { pop.hidden = true; pop.innerHTML = ''; pop.onclick = null; if (ghost) { ghost = false; draw(); } }   /* closing the check step keeps the scale chosen so far */
   function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); cv.classList.toggle('dsel', m === 'dsel'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
     hint.textContent = m === 'add' ? 'לחץ על השרטוט במקום שבו יעמוד הפריט' : m === 'scale' ? 'לחץ על שתי נקודות בשרטוט שהמרחק ביניהן ידוע (למשל קצוות של קיר)' : ''; draw(); }
   function askScale(x, y) {
@@ -658,12 +658,11 @@ function boot() {
       <div class="mpl-chips">${[20, 25, 50, 100, 200].map(v => `<button type="button" class="mpl-chip${v === r ? ' on' : ''}" data-ratio="${v}">1:${v}</button>`).join('')}<button type="button" class="mpl-chip" data-ratio="m">מדידה ידנית</button></div>
       ${cols.length ? `<small>מה מסמן כל צבע בשרטוט?</small>` + D.colors.map((c, i) => `<div class="mpl-crow"><span class="mpl-sw" style="background:${sw(c)}"></span><div class="mpl-chips">${Object.entries(roleN).map(([k, n]) => `<button type="button" class="mpl-chip${k === 'none' ? ' on' : ''}" data-crole="${i}:${k}">${n}</button>`).join('')}</div></div>`).join('') : ''}
       <button class="mpl-b mpl-pri" data-go="1">המשך לזיהוי</button>`);
-    pop.dataset.keep = '1';
     pop.onclick = e => {
       const t = e.target.closest('[data-ratio],[data-crole],[data-go]'); if (!t) return; e.stopPropagation();
-      if (t.dataset.ratio) { if (t.dataset.ratio === 'm') { ghost = false; pop.onclick = null; closePop(true); setMode('scale'); return; } setR(+t.dataset.ratio); pop.querySelectorAll('[data-ratio]').forEach(x => x.classList.toggle('on', x === t)); draw(); return; }
+      if (t.dataset.ratio) { if (t.dataset.ratio === 'm') { ghost = false; pop.onclick = null; closePop(); setMode('scale'); return; } setR(+t.dataset.ratio); pop.querySelectorAll('[data-ratio]').forEach(x => x.classList.toggle('on', x === t)); draw(); return; }
       if (t.dataset.crole) { const [i, k] = t.dataset.crole.split(':'); D.colors[+i].role = k; pop.querySelectorAll(`[data-crole^="${i}:"]`).forEach(x => x.classList.toggle('on', x === t)); return; }
-      if (t.dataset.go) { ghost = false; pop.onclick = null; closePop(true); dirty(); toast(`קנה מידה 1:${D.ratio}`); detAll(); }
+      if (t.dataset.go) { ghost = false; pop.onclick = null; closePop(); dirty(); toast(`קנה מידה 1:${D.ratio}`); detAll(); }
     };
   }
   /* everything that needs no example: walls (from a PDF), X cabinets and coloured partitions, then one review */
