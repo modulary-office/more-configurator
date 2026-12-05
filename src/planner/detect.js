@@ -80,10 +80,11 @@ export function findCabinets(cv, gray, f, mpp, skip = []) {
 
 /* ---------- 3. partitions marked in red or blue ---------- */
 /* rgba: a Mat of the drawing in colour at scale f. Returns [{ cx, cy, len, rot }] */
-export function findColorBars(cv, rgba, f, mpp) {
+export function findColorBars(cv, rgba, f, mpp, rgb = null) {
   const m = mpp / f, W = rgba.cols, H = rgba.rows, d = rgba.data, mask = new cv.Mat(H, W, cv.CV_8UC1), md = mask.data;
   for (let i = 0, j = 0; i < md.length; i++, j += 4) { const r = d[j], g = d[j + 1], b = d[j + 2];
-    md[i] = (r > 170 && g < 110 && b < 110 && r - g > 90) || (b > 170 && r < 110 && g < 150 && b - r > 90) ? 255 : 0; }
+    md[i] = rgb ? (Math.abs(r - rgb[0]) + Math.abs(g - rgb[1]) + Math.abs(b - rgb[2]) < 110 ? 255 : 0)     /* the colour of the user's example */
+      : (r > 170 && g < 110 && b < 110 && r - g > 90) || (b > 170 && r < 110 && g < 150 && b - r > 90) ? 255 : 0; }
   const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5)); cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, k); k.delete();
   const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(mask, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE); const out = [];
   for (let i = 0; i < cs.size(); i++) {
