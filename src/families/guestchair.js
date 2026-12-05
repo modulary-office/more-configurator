@@ -17,6 +17,7 @@ export const guestchair = {
     return {
       metrics: () => (m() === 'tub' ? { w: 60, h: 79, d: 56 } : { w: 48, h: 86, d: 55 }),
       outputs: () => ({ dimtag: `כיסא אורח<small>${MODELS[m()]} · ${c().he}</small>`, summary: `כיסא אורח · ${c().he}` }),
+      toast: k => [k === 'model' ? 'הדגם עודכן' : k === 'arms' ? 'הידיות עודכנו' : 'הריפוד עודכן'],
       sectionValue: k => ({ model: MODELS[m()], color: c().he })[k] || '',
       code: () => `${product.codePrefix || 'GC'}-${m().toUpperCase()}-${colorOf(S).toUpperCase()}`,
       summary: () => [MODELS[m()], `${m() === 'tub' ? 'ריפוד בד' : 'ריפוד דמוי עור'} ${c().he}`, m() === 'tub' ? 'בסיס 4 זרועות שחור עם רגליות' : '4 רגלי מתכת שחורות', 'בלי גלגלים']
