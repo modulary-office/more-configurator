@@ -36,3 +36,10 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - Reference tags (circle cut by a horizontal line) and what is written in them are ignored. Toilets and sanitary fixtures never form a box with its own diagonals, so they are not cabinets.
 - A sheet with several floors: each floor's bounds are kept; the title block and legend are outside them.
 - Review: per-type counts, ✓ sure / ? needs a look / ✕ rejected as signs, filter to the doubtful ones, place only the sure ones or everything.
+
+## Open space: frameless partitions (owner's rule, v1.49.1)
+- In an open space, the thin double lines around desks (even when not coloured) are frameless partitions (מחיצות פריימלס, no aluminium frame). Example: SHARON plan, 7 cm panels.
+- A panel is 2.8–9 cm thick, 45–400 cm long, drawn as a thin box or two parallel lines, and touches a desk.
+- It either runs along desks (back panel, divider between desks side by side), or closes the ends of one desk or a row of desks (side panel, no longer than their depths together + 75 cm, starting at their edge line).
+- Never on the sitter's side of a desk, never through a desk. A room's glass wall that runs past the desk on both sides is not a panel.
+- Longer than the desks it serves by 60 cm or more → "דורש בדיקה" (maybe a glass wall).

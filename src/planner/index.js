@@ -671,7 +671,8 @@ function boot() {
   async function pdfRead() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
-    const r = classifyRects(shapeC.sh.rects, mpp()); r.curves = shapeC.sh.curves; return r;
+    if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin); r.curves = shapeC.sh.curves; shapeC.r = r; shapeC.m = mpp(); return r;
   }
   async function tableCands(cvm) {
     const [pdDesk, pdMeet, pdChair] = await Promise.all(['office-desk', 'meeting-table', 'task-chair'].map(async id => (pdata[id] = pdata[id] || await prod(id))));
@@ -710,9 +711,16 @@ function boot() {
       const rgba = cvm.imread(c), roles = (D.colors || []).filter(x => x.role === 'part');
       const bars = D.colors ? roles.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp()); rgba.delete();
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
-      return bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
+      /* frameless screens round the desks of an open space: thin double lines touching a desk */
+      const pr = await pdfRead(), fl = [];
+      if (pr && pr.parts.length) { const pf = pdata['partition-frameless'] = pdata['partition-frameless'] || await prod('partition-frameless'), fb = JSON.parse(JSON.stringify(pf.product.defaults || {}));
+        /* a screen never stands between a desk and its chair */
+        pr.parts.filter(q => !(q.desks || []).some(d => d.sit && Math.sign(((q.cx - d.cx) * -d.uy + (q.cy - d.cy) * d.ux)) === d.sit)).forEach(q => { const L = q.L * 100, best = [60, 80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
+          const st = sanitize(pf.product, pf.cat, { ...fb, shape: 'I', w: best.w, n: best.n }), w = best.n * best.w / 100;
+          fl.push({ s: 1, off: false, type: 'partition', st: q.st, why: q.why, items: [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
+      return fl.concat(bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
         const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
-        return { s: 1, off: false, type: 'partition', st: 'ok', why: '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; });
+        return { s: 1, off: false, type: 'partition', st: 'ok', why: '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; }));
     }
   }
   /* walls and facade, from the PDF's own lines */
