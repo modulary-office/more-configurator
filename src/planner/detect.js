@@ -186,3 +186,44 @@ export async function pdfLayers(pdfjs, bytes, s) {
   }
   return { heavy: hc, struct: sc };
 }
+
+/* rectangles drawn in the PDF (as rectangles or closed four-line paths), as [width, height] in points */
+export async function pdfRects(pdfjs, bytes) {
+  const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), ol = await page.getOperatorList(), O = pdfjs.OPS, out = [];
+  const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
+  let m = [1, 0, 0, 1, 0, 0]; const st = [];
+  const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    const f = ol.fnArray[i], a = ol.argsArray[i];
+    if (f === O.save) st.push(m); else if (f === O.restore) { if (st.length) m = st.pop(); }
+    else if (f === O.transform) m = mul(m, a);
+    else if (f === O.paintFormXObjectBegin) { st.push(m); if (a && a[0]) m = mul(m, a[0]); } else if (f === O.paintFormXObjectEnd) { if (st.length) m = st.pop(); }
+    else if (f === O.constructPath) {
+      const ops = a[0], co = a[1]; let j = 0, pts = [], lines = 0, other = 0;
+      for (const op of ops) {
+        if (op === O.rectangle) { const p0 = P(co[j], co[j + 1]), p1 = P(co[j] + co[j + 2], co[j + 1]), p2 = P(co[j], co[j + 1] + co[j + 3]); out.push([Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), Math.hypot(p2[0] - p0[0], p2[1] - p0[1])]); j += 4; }
+        else if (op === O.moveTo) { pts = [P(co[j], co[j + 1])]; j += 2; }
+        else if (op === O.lineTo) { pts.push(P(co[j], co[j + 1])); lines++; j += 2; }
+        else if (op === O.curveTo) { other++; j += 6; } else if (op === O.curveTo2 || op === O.curveTo3) { other++; j += 4; }
+      }
+      if (!other && (lines === 4 || lines === 3) && pts.length >= 4) { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); out.push([Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]); }
+    }
+  }
+  return out;
+}
+/* which drawing scale makes the most rectangles come out at a standard desk size (120–200 × 60–90 cm) */
+export function scaleFromDesks(rects) {
+  const K = .0254 / 72, W = [120, 140, 150, 160, 180, 200], Dp = [60, 70, 75, 80, 90], near = (v, arr) => arr.some(x => Math.abs(v - x) <= 2.5);
+  const score = [20, 25, 50, 75, 100, 200].map(r => ({ r, n: rects.filter(([a, b]) => { const p = Math.max(a, b) * K * r * 100, q = Math.min(a, b) * K * r * 100; return near(p, W) && near(q, Dp); }).length })).sort((x, y) => y.n - x.n);
+  return score[0].n >= 5 && score[0].n >= 2 * (score[1].n || 0) ? score[0].r : 0;
+}
+/* the strong colours used in the drawing, most used first: [{ rgb:[r,g,b], n }] */
+export function drawingColors(img) {
+  const c = document.createElement('canvas'), k = Math.min(1, 1600 / img.naturalWidth); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data, bins = {};
+  for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2], mx = Math.max(r, gg, b), mn = Math.min(r, gg, b); if (mx - mn < 80) continue;
+    let h = mx === r ? ((gg - b) / (mx - mn)) % 6 : mx === gg ? (b - r) / (mx - mn) + 2 : (r - gg) / (mx - mn) + 4; h = Math.round(((h * 60) + 360) % 360 / 30) % 12;
+    const o = bins[h] || (bins[h] = { n: 0, r: 0, g: 0, b: 0 }); o.n++; o.r += r; o.g += gg; o.b += b; }
+  const total = c.width * c.height;
+  return Object.values(bins).filter(o => o.n > total * .00015).sort((a, b) => b.n - a.n).slice(0, 5).map(o => ({ rgb: [o.r / o.n | 0, o.g / o.n | 0, o.b / o.n | 0], n: o.n }));
+}
