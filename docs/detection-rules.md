@@ -25,3 +25,14 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 ## Walls
 - Doors are openings in the wall. The facade is windows.
 - Meeting rooms: aluminium profile frame with glass; room fronts are glass (to be refined).
+
+## Reading from the PDF's own lines (v1.49.0)
+- A desk is a closed rectangle at a standard size (120–200 × 60–90 cm, ±1.5 cm). Close to standard (±4 cm) → "דורש בדיקה".
+- A meeting table: 200–620 × 85–160 cm.
+- A return: 60–160 × 38–50 cm, at one end of a desk, at a right angle, reaching beyond its depth. It joins that desk as one item (layout single, ret right/left, rw). Touching two desks → assigned to the nearest, desk marked "דורש בדיקה".
+- A cabinet only when its two diagonals run corner to corner of the same box. Shallower than 35 cm → "דורש בדיקה" (fire cabinet, niche). A box that looks like an X in the picture but not in the lines → "דורש בדיקה".
+- Chairs are read from the drawn arcs on each long side, grouped; one chair facing two: the single one is the work chair, the two are guest chairs. No chair drawn → "דורש בדיקה".
+- Meeting chairs: one where each drawn chair stands.
+- Reference tags (circle cut by a horizontal line) and what is written in them are ignored. Toilets and sanitary fixtures never form a box with its own diagonals, so they are not cabinets.
+- A sheet with several floors: each floor's bounds are kept; the title block and legend are outside them.
+- Review: per-type counts, ✓ sure / ? needs a look / ✕ rejected as signs, filter to the doubtful ones, place only the sure ones or everything.
