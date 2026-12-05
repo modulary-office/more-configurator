@@ -105,3 +105,5 @@
 @media (max-width:700px){.mpl-det{max-width:calc(100% - 24px);bottom:70px}}
 .mpl-crow{display:flex;gap:8px;align-items:center}
 .mpl-sw{width:22px;height:22px;border-radius:6px;flex:none;border:1px solid rgba(0,0,0,.15)}
+/* on narrow screens the item list covers the bottom of the drawing: keep the detection bar above it */
+@media (max-width:820px){.mpl-det{bottom:auto;top:62px;z-index:6;max-width:calc(100% - 24px)}}
