@@ -278,10 +278,15 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
   if (cIdx) { out.forEach(t => {
     const E = { strong: [], weak: [] }, a0 = blocked(t, 1) ? E : curvesIn(t, 1), b0 = blocked(t, -1) ? E : curvesIn(t, -1), A = a0.strong, Bc = b0.strong;
     if (t.kind === 'meeting') { t.chairs = [A, Bc]; return; }
-    t.seen = !!(A.length || Bc.length);
-    /* the owner's rule: one chair facing two, the single one is the worker's and the two are guests' */
-    t.sit = !A.length ? -1 : !Bc.length ? 1 : A.length <= Bc.length ? 1 : -1;
-    const other = t.sit > 0 ? (Bc.length ? Bc : b0.weak) : (A.length ? A : a0.weak); t.guests = t.seen ? Math.min(2, other.length) : 0; });
+    /* the owner's rule, always: two chairs on one side and one on the other: the two are guest chairs and the single one is the worker's, never the reverse.
+       Every chair counts, however it is drawn (a full chair, or just the round back of a guest chair) */
+    /* two groups less than 62 cm apart are parts of one chair (its two arms) */
+    const cnt = arr => { let k = 0, last = -9; [...arr].sort((x, y) => x - y).forEach(v => { if (v - last >= .62) { k++; last = v; } }); return k; };
+    const a = cnt(A) || (Bc.length ? cnt(a0.weak) : 0), b = cnt(Bc) || (A.length ? cnt(b0.weak) : 0);
+
+    t.seen = !!(a || b);
+    if (a && b) { t.sit = a <= b ? 1 : -1; t.guests = Math.min(2, Math.max(a, b)); if (a === b && a > 1) t.unsure = 'מספר שווה של כיסאות משני הצדדים: לא ברור מי העובד'; }
+    else { t.sit = a ? 1 : -1; t.guests = 0; } });
     return; }
   out.forEach(t => { if (t.kind !== 'desk') return; const a = blocked(t, 1) ? 0 : ink(t, 1), b = blocked(t, -1) ? 0 : ink(t, -1);
     t.sit = a >= b ? 1 : -1; t.seen = Math.max(a, b) > .04; const other = t.sit > 0 ? b : a; t.guests = other > .04 && t.seen ? 2 : 0; });

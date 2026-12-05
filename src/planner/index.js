@@ -603,7 +603,7 @@ function boot() {
     });
   }
   const live = ok => DET.cand.filter(c => !c.off && c.s >= DET.thr && (!ok || c.st !== 'check'));
-  const TYPE_N = { pod: ['עמדה במחיצה פריימלס', 'עמדות במחיצות פריימלס'], desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
+  const TYPE_N = { bench: ['עמדה משותפת', 'עמדות משותפות'], pod: ['עמדה במחיצה פריימלס', 'עמדות במחיצות פריימלס'], desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
   function detReviewBar() {
     if (DET.kind === 'all' || DET.cand.some(c => c.st)) {
       const on = DET.cand.filter(c => !c.off), by = {}; on.forEach(c => { by[c.type] = (by[c.type] || 0) + 1; });
@@ -707,14 +707,26 @@ function boot() {
     const f = Math.min(1, mpp() / .015), gray = grayAt(cvm, f), pr = await pdfRead();
     if (pr && pr.parts) pr.parts.forEach(q => { q.used = false; });
     let found;
-    if (pr && pr.tables.length) { found = pr.tables; seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind === 'desk' && !t.seen && t.st === 'ok') { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } }); }
+    if (pr && pr.tables.length) { found = pr.tables; seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
     const chairAt = (x, y, rot) => ({ src: { product: 'task-chair', name: 'כיסא עובד', state: ch, w: .62, d: .62 }, px: x, py: y, rot: (rot + 360) % 360, state: ch, swap: false, w: .62, d: .62 });
     const pdGuest = pdata['guest-chair'] = pdata['guest-chair'] || await prod('guest-chair'), gs = JSON.parse(JSON.stringify(pdGuest.product.defaults || {}));
     const guestAt = (x, y, rot) => ({ src: { product: 'guest-chair', name: 'כיסא אורח', state: gs, w: .5, d: .55 }, px: x, py: y, rot: (rot + 360) % 360, state: gs, swap: false, w: .5, d: .55 });
-    return found.map(t => {
+    /* two desks back to back along their long edge, a chair on each outer side: one shared workstation (owner's rule), unless the designer chose frameless booths */
+    const podMode = DET.pod || 'none', pdBench = pdata['bench-desk'] = pdata['bench-desk'] || await prod('bench-desk');
+    found.forEach(t => { t.mate = null; t.skip = false; });
+    if (podMode !== 'frameless') found.forEach(t => { if (t.kind !== 'desk' || t.mate || t.skip || t.ret) return;
+      const m = found.find(o => o !== t && o.kind === 'desk' && !o.mate && !o.skip && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
+        && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && Math.abs(Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S) < .1);
+      if (m) { t.mate = m; m.skip = true; } });
+    return found.filter(t => !t.skip).map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
+      if (t.mate) { const m = t.mate, mx = (t.cx + m.cx) / 2, my = (t.cy + m.cy) / 2;
+        const st = sanitize(pdBench.product, pdBench.cat, { ...pdBench.product.defaults, layout: 'pair', n: 2, w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 200, [120, 140, 160, 180]) });
+        const W = t.L, Dp = t.S * 2, items = [{ src: { product: 'bench-desk', name: 'עמדות עבודה משותפות', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
+        [t, m].forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(mx + nx * s2 * (t.S + .3) / mpp(), my + ny * s2 * (t.S + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
+        return { s: 1, off: false, type: 'bench', st: 'ok', why: '', items }; }
       if (t.kind === 'meeting') {
         const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
         const items = [{ src: { product: 'meeting-table', name: 'שולחן ישיבות', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot: deg(t.ux, t.uy), state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
@@ -727,7 +739,7 @@ function boot() {
       const rot = (deg(t.ux, t.uy) + (t.sit < 0 ? 180 : 0)) % 360, s = t.sit || 1;
       /* the owner's rule for open spaces: a desk with frameless screens round it (behind it, or closing its ends) is one frameless partition in a ח shape,
          its worktop built in, open towards the chair. Width = the desk's length, side depth = the side screen's length (120 when none is drawn) */
-      const pod = podFor(t, pr, s);
+      const pod = podMode === 'frameless' ? podFor(t, pr, s) : null;
       if (pod) {
         const st = sanitize(pdPod.product, pdPod.cat, { ...pdPod.product.defaults, shape: 'U', n: 1, w: snap(t.L * 100, [80, 100, 120, 140, 160, 180]), d: pod.d, h: 120, top: 'yes', topd: snap(t.S * 100, [60, 70, 80]) });
         const [qx, qy] = P(0, s * (pod.d / 100 / 2 - t.S / 2)), W = st.w / 100, Dp = st.d / 100;
@@ -754,11 +766,12 @@ function boot() {
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* frameless screens round the desks of an open space: thin double lines touching a desk */
       const pr = await pdfRead(), fl = [];
-      if (pr && pr.parts.length) { const pf = pdata['partition-frameless'] = pdata['partition-frameless'] || await prod('partition-frameless'), fb = JSON.parse(JSON.stringify(pf.product.defaults || {}));
+      const pm = DET.pod || 'none', pid = pm === 'alu' ? 'partition-thin' : 'partition-frameless', pnm = pm === 'alu' ? 'מחיצה דקה' : 'מחיצה פריימלס';
+      if (pr && pr.parts.length && pm !== 'none') { const pf = pdata[pid] = pdata[pid] || await prod(pid), fb = { ...JSON.parse(JSON.stringify(pf.product.defaults || {})), ...(pm === 'alu' ? PART : {}) };
         /* a screen never stands between a desk and its chair */
         pr.parts.filter(q => !q.used && !(q.desks || []).some(d => d.sit && Math.sign(((q.cx - d.cx) * -d.uy + (q.cy - d.cy) * d.ux)) === d.sit)).forEach(q => { const L = q.L * 100, best = [60, 80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
           const st = sanitize(pf.product, pf.cat, { ...fb, shape: 'I', w: best.w, n: best.n }), w = best.n * best.w / 100;
-          fl.push({ s: 1, off: false, type: 'partition', st: q.st, why: q.why, items: [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
+          fl.push({ s: 1, off: false, type: 'partition', st: q.st, why: q.why, items: [{ src: { product: pid, name: pnm, state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
       return fl.concat(bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
         const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
         return { s: 1, off: false, type: 'partition', st: 'ok', why: '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; }));
@@ -791,8 +804,20 @@ function boot() {
     };
   }
   /* everything that needs no example: walls (from a PDF), X cabinets and coloured partitions, then one review */
-  function detAll() {
-    if (needScale()) return; detEnd(); DET.kind = 'all';
+  /* thin double lines round desks may be screens, but only the designer knows: ask before placing any (owner's rule) */
+  async function detAll(ans) {
+    if (needScale()) return;
+    if (typeof ans === 'string') DET.pod = ans;
+    else { DET.pod = ''; let pr = null; try { pr = await pdfRead(); } catch (e) { console.warn(e); }
+      if (pr && pr.parts && pr.parts.length) {
+        const b = $('[data-a="detect"]').getBoundingClientRect(), s0 = stage.getBoundingClientRect();
+        openPop(b.left - s0.left + b.width / 2, 0, `<h4>יש קווים דקים סביב שולחנות</h4><small>מצאתי ${pr.parts.length} קווים כפולים דקים שצמודים לשולחנות. בשרטוט לא כתוב מה הם. מה לשים שם?</small>
+          <button class="mpl-opt" data-pod="none"><b>אין מחיצות</b><small>שולחנות רגילים. שניים גב אל גב הם עמדה משותפת</small></button>
+          <button class="mpl-opt" data-pod="frameless"><b>מחיצות פריימלס</b><small>כל שולחן עם קווים סביבו הופך לעמדה בצורת ח עם פלטה</small></button>
+          <button class="mpl-opt" data-pod="alu"><b>מחיצות אלומיניום</b><small>שולחנות ועמדות משותפות, ומחיצה דקה בכל קו</small></button>`);
+        pop.onclick = e => { const t = e.target.closest('[data-pod]'); if (!t) return; e.stopPropagation(); pop.onclick = null; closePop(); detAll(t.dataset.pod); };
+        return; } }
+    detEnd(); DET.kind = 'all';
     withCV('קורא את השרטוט…', async cvm => {
       if (pdfBytes) await wallsRun(cvm, false);
       detBarSet('<span class="mpl-spin"></span><span>מחפש ארונות ומחיצות…</span>'); await new Promise(r => setTimeout(r, 30));

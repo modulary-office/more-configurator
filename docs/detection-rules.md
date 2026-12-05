@@ -52,3 +52,10 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 ## Guest chairs and changing many items at once (owner's rules, v1.50.0)
 - A guest chair is never a work chair: it stands on legs, no castors. Product "כיסא אורח" (guest-chair), two models from the owner's examples: upholstered on 4 splayed legs (cognac / petrol), or a round fabric tub on a 4-arm base with glides. Guest chairs found in a drawing are placed as this product.
 - After changing one item (from the configurator or the list), the planner asks whether to apply the same change to every other item of that product. Only the changed settings are copied.
+
+## Owner's rules of 5 Dec 2026, evening (v1.51.0), with the MODULARY plan-reading guide
+- Screens are never assumed. When thin double lines touch desks and the drawing does not say what they are, the planner asks first: no partitions / frameless partitions (each such desk becomes a ח booth) / aluminium partitions (a thin partition on each line). Only a partition that is clear or written in the drawing is taken as given.
+- Two desks back to back along their long edge are one shared workstation (bench-desk, layout pair), unless there is a divider between them, which is then a partition (by the answer above).
+- Chairs, always: two chairs on one side of a desk and one on the other: the two are guest chairs and the single one is the work chair. Never the reverse. A chair's two arms are one chair.
+- Cabinets: a box with an X (the "arrows" the owner mentions are the X).
+- From the guide: the outline of the worktop first, what is drawn inside it is not furniture; a desk and its return are one station; legend, tags and room names of the project come first; when shape and place allow several readings, mark "לבדיקה" and say what would settle it.
