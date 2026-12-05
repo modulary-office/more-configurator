@@ -586,7 +586,7 @@ function boot() {
     });
   }
   const live = ok => DET.cand.filter(c => !c.off && c.s >= DET.thr && (!ok || c.st !== 'check'));
-  const TYPE_N = { desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
+  const TYPE_N = { pod: ['עמדה במחיצה פריימלס', 'עמדות במחיצות פריימלס'], desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
   function detReviewBar() {
     if (DET.kind === 'all' || DET.cand.some(c => c.st)) {
       const on = DET.cand.filter(c => !c.off), by = {}; on.forEach(c => { by[c.type] = (by[c.type] || 0) + 1; });
@@ -674,9 +674,21 @@ function boot() {
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
     const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin); r.curves = shapeC.sh.curves; shapeC.r = r; shapeC.m = mpp(); return r;
   }
+  /* the frameless screens touching a desk: along it on the side away from the chair, or closing one of its ends. Marks them used */
+  function podFor(t, pr, s) {
+    if (!pr || !pr.parts || t.kind !== 'desk') return null;
+    const g = .08 / mpp(), touch = q => t.x0 - g < q.x1 && q.x0 - g < t.x1 && t.y0 - g < q.y1 && q.y0 - g < t.y1;
+    const side = q => Math.sign((q.cx - t.cx) * -t.uy + (q.cy - t.cy) * t.ux);
+    const mine = pr.parts.filter(q => touch(q) && (q.ux === t.ux ? side(q) === -s : true));
+    if (!mine.length) return null;
+    mine.forEach(q => { q.used = true; });
+    const caps = mine.filter(q => q.ux !== t.ux && q.L <= t.S + .95);   /* a screen across the ends of a row of desks says nothing of one desk's depth */
+    return { d: caps.length ? snap(Math.max(...caps.map(q => q.L)) * 100, [60, 80, 100, 120, 140, 160]) : 120 };
+  }
   async function tableCands(cvm) {
-    const [pdDesk, pdMeet, pdChair] = await Promise.all(['office-desk', 'meeting-table', 'task-chair'].map(async id => (pdata[id] = pdata[id] || await prod(id))));
+    const [pdDesk, pdMeet, pdChair, pdPod] = await Promise.all(['office-desk', 'meeting-table', 'task-chair', 'partition-frameless'].map(async id => (pdata[id] = pdata[id] || await prod(id))));
     const f = Math.min(1, mpp() / .015), gray = grayAt(cvm, f), pr = await pdfRead();
+    if (pr && pr.parts) pr.parts.forEach(q => { q.used = false; });
     let found;
     if (pr && pr.tables.length) { found = pr.tables; seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind === 'desk' && !t.seen && t.st === 'ok') { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
@@ -694,6 +706,16 @@ function boot() {
         return { s: 1, off: false, type: 'meeting', st: t.st, why: t.why, items };
       }
       const rot = (deg(t.ux, t.uy) + (t.sit < 0 ? 180 : 0)) % 360, s = t.sit || 1;
+      /* the owner's rule for open spaces: a desk with frameless screens round it (behind it, or closing its ends) is one frameless partition in a ח shape,
+         its worktop built in, open towards the chair. Width = the desk's length, side depth = the side screen's length (120 when none is drawn) */
+      const pod = podFor(t, pr, s);
+      if (pod) {
+        const st = sanitize(pdPod.product, pdPod.cat, { ...pdPod.product.defaults, shape: 'U', n: 1, w: snap(t.L * 100, [80, 100, 120, 140, 160, 180]), d: pod.d, h: 120, top: 'yes', topd: snap(t.S * 100, [60, 70, 80]) });
+        const [qx, qy] = P(0, s * (pod.d / 100 / 2 - t.S / 2)), W = st.w / 100, Dp = st.d / 100;
+        const items = [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w: W, d: Dp }, px: qx, py: qy, rot, state: st, swap: false, w: W, d: Dp }];
+        if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
+        return { s: 1, off: false, type: 'pod', st: t.st, why: t.why, items };
+      }
       const pat = { ...pdDesk.product.defaults, w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 100, [60, 70, 80, 90]) };
       /* the return: on the sitter's right when it lies toward the desk's local +x (the sitter faces the desk) */
       if (t.ret) { const along = ((t.ret.cx - t.cx) * t.ux + (t.ret.cy - t.cy) * t.uy) * (t.sit < 0 ? -1 : 1); Object.assign(pat, { layout: 'single', ret: along > 0 ? 'right' : 'left', rw: snap(t.ret.L * 100, [60, 70, 80, 90, 100, 110, 120, 140, 160]) }); }
@@ -715,7 +737,7 @@ function boot() {
       const pr = await pdfRead(), fl = [];
       if (pr && pr.parts.length) { const pf = pdata['partition-frameless'] = pdata['partition-frameless'] || await prod('partition-frameless'), fb = JSON.parse(JSON.stringify(pf.product.defaults || {}));
         /* a screen never stands between a desk and its chair */
-        pr.parts.filter(q => !(q.desks || []).some(d => d.sit && Math.sign(((q.cx - d.cx) * -d.uy + (q.cy - d.cy) * d.ux)) === d.sit)).forEach(q => { const L = q.L * 100, best = [60, 80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
+        pr.parts.filter(q => !q.used && !(q.desks || []).some(d => d.sit && Math.sign(((q.cx - d.cx) * -d.uy + (q.cy - d.cy) * d.ux)) === d.sit)).forEach(q => { const L = q.L * 100, best = [60, 80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
           const st = sanitize(pf.product, pf.cat, { ...fb, shape: 'I', w: best.w, n: best.n }), w = best.n * best.w / 100;
           fl.push({ s: 1, off: false, type: 'partition', st: q.st, why: q.why, items: [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
       return fl.concat(bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];

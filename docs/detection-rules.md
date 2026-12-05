@@ -43,3 +43,8 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - It either runs along desks (back panel, divider between desks side by side), or closes the ends of one desk or a row of desks (side panel, no longer than their depths together + 75 cm, starting at their edge line).
 - Never on the sitter's side of a desk, never through a desk. A room's glass wall that runs past the desk on both sides is not a panel.
 - Longer than the desks it serves by 60 cm or more → "דורש בדיקה" (maybe a glass wall).
+
+## Open space: a desk with screens is one frameless partition in a ח shape (owner's rule, v1.49.2)
+- Shown by the owner on the SHARON plan: the desk and its separate panels were replaced by one item, "מחיצה פריימלס", shape ח (U), 1 module, depth 120, height 120, worktop built in, open towards the chair.
+- When a desk has frameless screens touching it (along it on the side away from the chair, or closing one of its ends), it becomes that one item: width = the desk's length, side depth = the side screen's length in the drawing (120 when none is drawn; a screen across a row of desks does not set it), worktop depth = the desk's depth, height 120.
+- The desk and its screens are not added separately. The work chair stays, at the open side.
