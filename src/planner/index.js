@@ -194,7 +194,7 @@ function boot() {
     const onFloor = e => { aim(e); return ray.ray.intersectPlane(floorP, hitP) ? hitP.clone() : null; };
     function pick3(e) {
       aim(e); const hosts = D.items.map(it => rt[it.id] && rt[it.id].host).filter(Boolean);
-      const h = ray.intersectObjects(hosts, true).find(x => { let o = x.object; while (o && !(o.userData && o.userData.aux)) o = o.parent; return !o && x.object.visible; });
+      const h = ray.intersectObjects(hosts, true).find(x => { let o = x.object; while (o && !(o.userData && o.userData.aux)) o = o.parent; if (o) return false; for (let q = x.object; q; q = q.parent) if (!q.visible) return false; return true; });
       if (!h) return null; let o = h.object; while (o && !hosts.includes(o)) o = o.parent; return D.items.find(it => rt[it.id] && rt[it.id].host === o) || null;
     }
     /* two fingers in 3D: pinch to zoom, move both to shift the view */
@@ -207,6 +207,7 @@ function boot() {
       if (sel && knobG.visible && e.button === 0) { aim(e); if (ray.intersectObject(knob, false).length || ray.intersectObject(knobRing, false).length) { p0 = { x: e.clientX, y: e.clientY, rot: sel }; c3.style.cursor = 'grabbing'; return; } }
       const pan = e.button === 2 || e.shiftKey, it = !pan && e.button === 0 ? pick3(e) : null;
       if (it) { select(it, true); const f = onFloor(e), x0 = (it.px - D.iw / 2) * mpp(), z0 = (it.py - D.ih / 2) * mpp(); p0 = { x: e.clientX, y: e.clientY, it, dx: f ? x0 - f.x : 0, dz: f ? z0 - f.z : 0 }; c3.style.cursor = 'grabbing'; return; }
+      if (!pan && sel) select(null);                        /* a press on empty space lets go of the selected item, so the view can move freely */
       p0 = { x: e.clientX, y: e.clientY, pan, sx: e.clientX, sy: e.clientY };
     });
     c3.addEventListener('pointermove', e => {
@@ -249,11 +250,11 @@ function boot() {
     detDraw();
     if (sc2.length) { cx.strokeStyle = '#d4380d'; cx.fillStyle = '#d4380d'; cx.lineWidth = 2; cx.beginPath(); sc2.forEach(([x, y], i) => { const X = V.ox + x * V.z, Y = V.oy + y * V.z; i ? cx.lineTo(X, Y) : cx.moveTo(X, Y); }); cx.stroke(); sc2.forEach(([x, y]) => { cx.beginPath(); cx.arc(V.ox + x * V.z, V.oy + y * V.z, 4, 0, 7); cx.fill(); }); }
   }
-  function hit(x, y) {
-    const k = V.z / mpp();
+  function hit(x, y, touch) {
+    const k = V.z / mpp(), pad = touch ? 0 : 2;
     for (let i = D.items.length - 1; i >= 0; i--) { const it = D.items[i], dx = x - (V.ox + it.px * V.z), dy = y - (V.oy + it.py * V.z), c = Math.cos(-rad(it.rot)), s = Math.sin(-rad(it.rot)), lx = dx * c - dy * s, ly = dx * s + dy * c, w2 = (it.w || 1.4) * k / 2, d2 = (it.d || .7) * k / 2;
       if (it === sel && Math.hypot(lx, ly + d2 + 32) < 12) return { it, rot: true };
-      if (Math.abs(lx) <= w2 + 4 && Math.abs(ly) <= d2 + 4) return { it }; }
+      if (Math.abs(lx) <= w2 + pad && Math.abs(ly) <= d2 + pad) return { it }; }
     return null;
   }
   { let g = null;
@@ -271,7 +272,7 @@ function boot() {
       pinched = false;
       if (mode === 'dsel') { const p = toImg(x, y); g = { t: 'rect', x0: p[0], y0: p[1] }; DET.drag = [p[0], p[1], p[0], p[1]]; return; }
       if (mode === 'scale' || mode === 'add' || DET.stage === 'review') { g = { t: 'pan', x, y, sx: x, sy: y, tap: true }; return; }
-      const h = hit(x, y);
+      const h = hit(x, y, e.pointerType === 'touch');
       if (h) { select(h.it, true); g = h.rot ? { t: 'rot', it: h.it } : { t: 'move', it: h.it, dx: h.it.px - toImg(x, y)[0], dy: h.it.py - toImg(x, y)[1] }; }
       else { select(null); g = { t: 'pan', x, y, sx: x, sy: y }; }
     });
