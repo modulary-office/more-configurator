@@ -4,7 +4,7 @@
    Placed by the space planner wherever a drawing shows guest chairs facing a desk. */
 const MODELS = { shell: 'כיסא אורח מרופד, 4 רגליים', tub: 'כורסת אורח עגולה, בסיס 4 זרועות' };
 const COLORS = {
-  cognac: { he: 'קוניאק', hex: 0x9a5a2c, rough: .55 }, petrol: { he: 'כחול פטרול', hex: 0x3f6f78, rough: .55 },
+  cognac: { he: 'קאמל', hex: 0x9a5a2c, rough: .55 }, petrol: { he: 'כחול פטרול', hex: 0x3f6f78, rough: .55 },
   olive: { he: 'זית אפרפר', hex: 0x55524a, rough: .97 }, grey: { he: 'אפור', hex: 0x77787b, rough: .97 }, black: { he: 'שחור', hex: 0x232326, rough: .9 }
 };
 const FOR = { shell: ['cognac', 'petrol', 'black'], tub: ['olive', 'grey', 'black'] };
