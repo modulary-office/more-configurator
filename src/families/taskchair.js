@@ -9,6 +9,7 @@ export const taskchair = {
     return {
       metrics: () => ({ w: 62, h: 105, d: 62 }),
       outputs: () => ({ dimtag: `כיסא עובד<small>${col().he} · ${ARMS[S.arms] || ARMS.t}</small>`, summary: `כיסא עובד · ${col().he}` }),
+      toast: k => [k === 'model' ? 'הדגם עודכן' : k === 'arms' ? 'הידיות עודכנו' : 'הריפוד עודכן'],
       sectionValue: k => ({ color: col().he, arms: ARMS[S.arms] || ARMS.t })[k] || '',
       code: () => `${product.codePrefix || 'TC'}-${String(S.color || 'black').toUpperCase()}-${S.arms === 'none' ? 'NA' : 'TA'}`,
       summary: () => [`${product.name}, גב גבוה, מנגנון סינכרו ובוכנת גז`, `ריפוד בד ${col().he}`, ARMS[S.arms] || ARMS.t, 'בסיס ניילון שחור, 5 גלגלים']

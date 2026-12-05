@@ -377,7 +377,7 @@ function boot() {
     const det = ctx.detect; closeCfg(); setMode(''); select(it); build(it); dirty();
     if (det) { detAlign(it); showView('2d'); return; }
     focusOn(it); showView('3d');
-    if (before) askApplyAll(it, before);
+    if (before) setTimeout(() => askApplyAll(it, before), 650);   /* after the switch to 3D, which closes any open panel */
   }
   /* the owner's rule: after changing one item (a colour, a leg, any setting), offer to make the same change on every other item of that product.
      Only the settings that changed are copied, so the others keep their own sizes unless the size is what changed */
@@ -472,6 +472,7 @@ function boot() {
       if (view === '3d') { if (f === 'fit') { cam.r = Math.max(D.iw, D.ih) * mpp() * 1.5 + 3; cam.tx = cam.tz = 0; } else cam.r = Math.max(1.5, Math.min(250, cam.r * (f === 'in' ? .8 : 1.25))); return; }
       if (f === 'fit') fit(); else { const k = f === 'in' ? 1.25 : .8, cx2 = stage.clientWidth / 2, cy2 = stage.clientHeight / 2, [ix, iy] = toImg(cx2, cy2); V.z = Math.max(.02, Math.min(40, V.z * k)); V.ox = cx2 - ix * V.z; V.oy = cy2 - iy * V.z; }
       draw(); return; }
+    if (e.target.closest('.mpl-cfgbody')) return;                    /* the configurator's own buttons (its options use data-v too) are not the planner's */
     const t = e.target.closest('[data-a],[data-v],[data-p],[data-i]'); if (!t) return;
     if (t.dataset.v) { view = t.dataset.v; mark(); $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
       if (view === '3d') { size3(); if (!raf) raf = requestAnimationFrame(loop); hint.textContent = img ? 'גרירת פריט: הזזה · העיגול הצהוב: סיבוב הפריט · גרירה ברקע: סיבוב המבט · גלגלת: זום' : ''; } else draw(); return; }
