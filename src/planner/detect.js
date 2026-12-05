@@ -227,3 +227,32 @@ export function drawingColors(img) {
   const total = c.width * c.height;
   return Object.values(bins).filter(o => o.n > total * .00015).sort((a, b) => b.n - a.n).slice(0, 5).map(o => ({ rgb: [o.r / o.n | 0, o.g / o.n | 0, o.b / o.n | 0], n: o.n }));
 }
+
+/* ---------- 5. desks and meeting tables: closed rectangles of a standard size, with the chairs placed by the owner's rules ---------- */
+/* gray at scale f (drawing px * f), mpp: metres per drawing px. Returns [{ kind:'desk'|'meeting', cx, cy (drawing px), L, S (m), ux, uy (long axis), sit: +1|-1|0, guests }] */
+export function findTables(cv, gray, f, mpp) {
+  const m = mpp / f, bin = new cv.Mat(); cv.threshold(gray, bin, 200, 255, cv.THRESH_BINARY_INV);
+  const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(bin, cs, hi, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE);
+  const W = [120, 140, 150, 160, 180, 200], Dp = [60, 70, 75, 80, 90], near = (v, a, t = 4) => a.some(x => Math.abs(v - x) <= t), out = [];
+  for (let i = 0; i < cs.size(); i++) {
+    const c = cs.get(i), a = cv.contourArea(c); if (a < 150) { c.delete(); continue; }
+    const r = cv.minAreaRect(c); c.delete();
+    let w = r.size.width, h = r.size.height, ang = r.angle * Math.PI / 180; if (h > w) { [w, h] = [h, w]; ang += Math.PI / 2; }
+    const fill = a / (w * h + 1e-6), L = w * m * 100, S = h * m * 100; if (fill < .88) continue;
+    let kind = null; if (near(L, W) && near(S, Dp)) kind = 'desk'; else if (L >= 220 && L <= 620 && S >= 90 && S <= 160) kind = 'meeting';
+    if (!kind) continue;
+    const cx = r.center.x / f, cy = r.center.y / f;
+    if (out.some(o => Math.hypot(o.cx - cx, o.cy - cy) * mpp < .12)) continue;
+    out.push({ kind, cx, cy, L: L / 100, S: S / 100, ux: Math.cos(ang), uy: Math.sin(ang) });
+  }
+  cs.delete(); hi.delete(); bin.delete();
+  /* which long side has a chair: ink in a 60 cm strip beyond each long edge, skipping strips that run into another table */
+  const g = gray.data, Wd = gray.cols, Hd = gray.rows;
+  const ink = (t, s) => { const nx = -t.uy * s, ny = t.ux * s, d0 = (t.S / 2 + .08) / mpp, d1 = (t.S / 2 + .62) / mpp, hl = t.L * .4 / mpp; let n = 0, k = 0;
+    for (let a = -hl; a <= hl; a += 2 / f) for (let d = d0; d <= d1; d += 2 / f) { const x = Math.round((t.cx + t.ux * a + nx * d) * f), y = Math.round((t.cy + t.uy * a + ny * d) * f); k++; if (x >= 0 && y >= 0 && x < Wd && y < Hd && g[y * Wd + x] < 170) n++; }
+    return n / Math.max(1, k); };
+  const blocked = (t, s) => out.some(o => o !== t && Math.hypot(o.cx - (t.cx - t.uy * s * (t.S / 2 + .35) / mpp), o.cy - (t.cy + t.ux * s * (t.S / 2 + .35) / mpp)) * mpp < Math.max(o.S, .5));
+  out.forEach(t => { if (t.kind !== 'desk') return; const a = blocked(t, 1) ? 0 : ink(t, 1), b = blocked(t, -1) ? 0 : ink(t, -1);
+    t.sit = a >= b ? 1 : -1; const other = t.sit > 0 ? b : a; t.guests = other > .04 && Math.max(a, b) > .04 ? 2 : 0; });
+  return out;
+}
