@@ -14,7 +14,7 @@ import { metalshelf } from '../families/metalshelf.js';
 import { taskchair } from '../families/taskchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair };
 const ROOT = new URL('../', import.meta.url);
@@ -55,7 +55,7 @@ function boot() {
   let D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] };
   const rt = {};                                  /* runtime per item: { host, inner, P, thumb, m } */
   let img = null, sel = null, mode = '', view = '2d', undo = null;
-  let pdfBytes = null, pdfS = 0;                  /* the PDF itself, kept for reading its walls */
+  let pdfBytes = null, pdfS = 0, ghost = false;                  /* the PDF itself, kept for reading its walls */
   const DET = { stage: '', drag: null, rect: null, cand: [], thr: .7, kind: '' };
   const mpp = () => D.mpp || (D.iw ? 12 / D.iw : .01);      /* without a scale the drawing is taken as 12 m wide */
 
@@ -248,6 +248,9 @@ function boot() {
       cx.restore();
     });
     detDraw();
+    if (ghost && D.mpp) { const k = V.z / mpp(), cxp = V.ox + (D.iw / 2) * V.z, cyp = V.oy + (D.ih / 2) * V.z, w = 1.6 * k, d = .8 * k;
+      cx.save(); cx.fillStyle = 'rgba(245,197,24,.45)'; cx.strokeStyle = '#8a6d00'; cx.lineWidth = 2; cx.fillRect(cxp - w / 2, cyp - d / 2, w, d); cx.strokeRect(cxp - w / 2, cyp - d / 2, w, d);
+      cx.beginPath(); cx.arc(cxp, cyp + d / 2 + .35 * k, .27 * k, 0, 7); cx.fill(); cx.stroke(); cx.fillStyle = '#16130f'; cx.font = '600 12px system-ui'; cx.textAlign = 'center'; cx.fillText('שולחן 160×80 לדוגמה', cxp, cyp - d / 2 - 8); cx.restore(); }
     if (sc2.length) { cx.strokeStyle = '#d4380d'; cx.fillStyle = '#d4380d'; cx.lineWidth = 2; cx.beginPath(); sc2.forEach(([x, y], i) => { const X = V.ox + x * V.z, Y = V.oy + y * V.z; i ? cx.lineTo(X, Y) : cx.moveTo(X, Y); }); cx.stroke(); sc2.forEach(([x, y]) => { cx.beginPath(); cx.arc(V.ox + x * V.z, V.oy + y * V.z, 4, 0, 7); cx.fill(); }); }
   }
   function hit(x, y, touch) {
@@ -316,7 +319,7 @@ function boot() {
 
   /* ---------------- small dialogs ---------------- */
   function openPop(x, y, html) { pop.innerHTML = html; pop.hidden = false; const w = stage.clientWidth, h = stage.clientHeight; pop.style.left = Math.max(8, Math.min(w - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px'; pop.style.top = Math.max(8, Math.min(h - pop.offsetHeight - 8, y + 14)) + 'px'; }
-  function closePop() { pop.hidden = true; pop.innerHTML = ''; }
+  function closePop(force) { if (pop.dataset.keep && force !== true) return; delete pop.dataset.keep; pop.hidden = true; pop.innerHTML = ''; }   /* the check step stays open while the drawing is zoomed */
   function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); cv.classList.toggle('dsel', m === 'dsel'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
     hint.textContent = m === 'add' ? 'לחץ על השרטוט במקום שבו יעמוד הפריט' : m === 'scale' ? 'לחץ על שתי נקודות בשרטוט שהמרחק ביניהן ידוע (למשל קצוות של קיר)' : ''; draw(); }
   function askScale(x, y) {
@@ -324,7 +327,7 @@ function boot() {
     openPop(x, y, `<h4>מה המרחק האמיתי בין שתי הנקודות?</h4><div class="row"><input data-i="cm" inputmode="decimal" placeholder="350"><span>ס״מ</span><button class="mpl-b mpl-pri" data-a="scale-ok">אישור</button></div>${D.ptpp ? '<small>או לפי קנה המידה של הדף:</small><div class="row"><span>1:</span><input data-i="ratio" inputmode="numeric" placeholder="50"><button class="mpl-b" data-a="ratio-ok">אישור</button></div>' : ''}`);
     pop.querySelector('input').focus();
   }
-  function scaleSet(v, msg) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); toast(msg || `קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
+  function scaleSet(v, msg) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); if (msg !== false) toast(msg || `קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
   function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-p="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"><span>${esc(n)}</span></button>`).join('') + '</div>'); pop.dataset.px = px; pop.dataset.py = py; }
   pop.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = e.target.dataset.i === 'ratio' ? '[data-a="ratio-ok"]' : '[data-a="scale-ok"]'; pop.querySelector(b) && pop.querySelector(b).click(); } });
 
@@ -430,7 +433,7 @@ function boot() {
       hint.textContent = '';
       const keepPos = D.items.length && D.iw ? [c.width / D.iw, c.height / D.ih] : null; if (keepPos) D.items.forEach(it => { it.px *= keepPos[0]; it.py *= keepPos[1]; });
       await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty();
-      if (ratio >= 0 && ptpp) { const r = ratio || 50; scaleSet(.0254 / 72 * ptpp * r, ratio ? `קנה המידה 1:${r} נקרא מה-PDF` : `קנה המידה נקבע ל-1:${r}, הנפוץ בתוכניות. אם השרטוט בקנה מידה אחר, לוחצים ״קנה מידה״`); detMenu($('[data-a="detect"]')); }
+      if (ratio >= 0 && ptpp) setupCheck(ratio);
       else setMode('scale');
     } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
   }
@@ -627,7 +630,8 @@ function boot() {
     {
       const pd = pdata['partition-thin'] = await prod('partition-thin'), f = Math.min(1, mpp() / .01);
       const c = document.createElement('canvas'); c.width = Math.round(D.iw * f); c.height = Math.round(D.ih * f); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      const rgba = cvm.imread(c), bars = findColorBars(cvm, rgba, f, mpp()); rgba.delete();
+      const rgba = cvm.imread(c), roles = (D.colors || []).filter(x => x.role === 'part');
+      const bars = D.colors ? roles.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp()); rgba.delete();
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       return bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
         const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
@@ -636,6 +640,31 @@ function boot() {
   }
   /* walls and facade, from the PDF's own lines */
   function detWalls() { detEnd(); if (!pdfBytes) { toast('קירות מזוהים רק מקובץ PDF'); return; } withCV('קורא את הקירות מה-PDF…', cvm => wallsRun(cvm, true)); }
+  /* right after a PDF is read: confirm the scale (with a sample desk drawn to compare) and say what each colour means */
+  async function setupCheck(textRatio) {
+    let r = 0, why = '';
+    try { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; r = scaleFromDesks(await pdfRects(pdfjs, pdfBytes)); if (r) why = 'לפי מידות השולחנות בשרטוט'; } catch (e) { console.warn(e); }
+    if (!r && textRatio) { r = textRatio; why = 'לפי הכיתוב בשרטוט'; }
+    if (!r) { r = 50; why = 'ברירת מחדל, הנפוץ בתוכניות'; }
+    const setR = v => { scaleSet(.0254 / 72 * D.ptpp * v, false); D.ratio = v; };
+    setR(r); ghost = true; draw();
+    const cols = drawingColors(img), roleN = { part: 'מחיצה', new: 'ריהוט חדש', none: 'לא חשוב' };
+    D.colors = cols.map(c => ({ rgb: c.rgb, role: 'none' }));
+    const sw = c => `rgb(${c.rgb.join(',')})`;
+    const b = $('[data-a="detect"]').getBoundingClientRect(), s0 = stage.getBoundingClientRect();
+    openPop(b.left - s0.left + b.width / 2, 0, `<h4>בדיקה קצרה לפני הזיהוי</h4>
+      <small>זיהיתי קנה מידה <b>1:${r}</b> (${why}). במרכז השרטוט מצויר שולחן 160×80 לדוגמה: אם הוא בגודל של השולחנות בשרטוט, זה נכון.</small>
+      <div class="mpl-chips">${[20, 25, 50, 100, 200].map(v => `<button type="button" class="mpl-chip${v === r ? ' on' : ''}" data-ratio="${v}">1:${v}</button>`).join('')}<button type="button" class="mpl-chip" data-ratio="m">מדידה ידנית</button></div>
+      ${cols.length ? `<small>מה מסמן כל צבע בשרטוט?</small>` + D.colors.map((c, i) => `<div class="mpl-crow"><span class="mpl-sw" style="background:${sw(c)}"></span><div class="mpl-chips">${Object.entries(roleN).map(([k, n]) => `<button type="button" class="mpl-chip${k === 'none' ? ' on' : ''}" data-crole="${i}:${k}">${n}</button>`).join('')}</div></div>`).join('') : ''}
+      <button class="mpl-b mpl-pri" data-go="1">המשך לזיהוי</button>`);
+    pop.dataset.keep = '1';
+    pop.onclick = e => {
+      const t = e.target.closest('[data-ratio],[data-crole],[data-go]'); if (!t) return; e.stopPropagation();
+      if (t.dataset.ratio) { if (t.dataset.ratio === 'm') { ghost = false; pop.onclick = null; closePop(true); setMode('scale'); return; } setR(+t.dataset.ratio); pop.querySelectorAll('[data-ratio]').forEach(x => x.classList.toggle('on', x === t)); draw(); return; }
+      if (t.dataset.crole) { const [i, k] = t.dataset.crole.split(':'); D.colors[+i].role = k; pop.querySelectorAll(`[data-crole^="${i}:"]`).forEach(x => x.classList.toggle('on', x === t)); return; }
+      if (t.dataset.go) { ghost = false; pop.onclick = null; closePop(true); dirty(); toast(`קנה מידה 1:${D.ratio}`); detAll(); }
+    };
+  }
   /* everything that needs no example: walls (from a PDF), X cabinets and coloured partitions, then one review */
   function detAll() {
     if (needScale()) return; detEnd(); DET.kind = 'all';
