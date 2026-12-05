@@ -96,7 +96,12 @@ function boot() {
   let saveT; function dirty() { clearTimeout(saveT); saveT = setTimeout(() => idb.set('current', D), 500); }
 
   /* ---------------- 3D scene (also renders the top views used in 2D) ---------------- */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  /* without WebGL the drawing side still works (upload, scale, add, detect, list); only 3D and top-view pictures are off */
+  let NO3D = false, renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); if (!renderer.getContext()) throw new Error('no gl'); }
+  catch (e) { console.warn('WebGL unavailable', e); NO3D = true;
+    const stub = () => new Proxy(function () {}, { get: (t, k) => k === 'domElement' ? (t._c || (t._c = document.createElement('canvas'))) : k === 'getMaxAnisotropy' ? () => 1 : k === Symbol.toPrimitive ? () => 0 : stub(), apply: () => stub(), construct: () => stub() });
+    renderer = stub(); }
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   $('.mpl-3d').appendChild(renderer.domElement);
   renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
@@ -104,7 +109,7 @@ function boot() {
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
   const scene = new THREE.Scene(), BG = new THREE.Color(0xebe6dc);
   const camera = new THREE.PerspectiveCamera(32, 1, .1, 400);
-  { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+  if (!NO3D) { const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
     const room = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(.3, .29, .27), side: THREE.BackSide })); room.position.y = 3.4; es.add(room);
     const panel = (w, h, p, i) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(i, i * .98, i * .95), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 1, 0); es.add(m); };
     panel(8, 6, [0, 7.2, .5], 3.6); panel(4.5, 4, [6.4, 3.4, 2.6], 4); panel(4, 3.2, [-6.6, 2.6, 1.2], 1.4); panel(6, 1.6, [-1.5, 4.6, -6.6], 2.4);
@@ -175,7 +180,7 @@ function boot() {
     const oc = new THREE.OrthographicCamera(-W / 2, W / 2, Dp / 2, -Dp / 2, .1, 30); oc.position.set(0, 12, 0); oc.up.set(0, 0, -1); oc.lookAt(0, 0, 0);
     const sm = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
     renderer.setPixelRatio(1); renderer.setSize(Math.round(W * ppm), Math.round(Dp * ppm), false); renderer.setClearColor(0x000000, 0); renderer.render(scene, oc);
-    const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); r.thumb = c;
+    const c = document.createElement('canvas'); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); r.thumb = NO3D ? null : c;
     renderer.shadowMap.enabled = sm; [plan.visible, ground.visible, shadowFloor.visible] = keep; r.host.position.copy(keep[3]); r.host.rotation.y = keep[4]; renderer.setPixelRatio(keep[5]);
     vis.forEach(([h, v]) => { h.visible = v; }); selFrame.visible = sfv; knobG.visible = kgv; size3();
   }
@@ -809,6 +814,7 @@ function boot() {
     });
   }
 
+  if (NO3D) { const b3 = $('[data-v="3d"]'); b3.disabled = true; b3.title = 'תלת מימד לא זמין בדפדפן הזה. השרטוט, הזיהוי והרשימה עובדים כרגיל'; const bl = $('[data-a="look"]'); if (bl) bl.hidden = true; }
   /* test hook */
   el._mpl = { detAll, det: DET, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
