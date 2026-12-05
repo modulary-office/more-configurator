@@ -48,3 +48,7 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - Shown by the owner on the SHARON plan: the desk and its separate panels were replaced by one item, "מחיצה פריימלס", shape ח (U), 1 module, depth 120, height 120, worktop built in, open towards the chair.
 - When a desk has frameless screens touching it (along it on the side away from the chair, or closing one of its ends), it becomes that one item: width = the desk's length, side depth = the side screen's length in the drawing (120 when none is drawn; a screen across a row of desks does not set it), worktop depth = the desk's depth, height 120.
 - The desk and its screens are not added separately. The work chair stays, at the open side.
+
+## Guest chairs and changing many items at once (owner's rules, v1.50.0)
+- A guest chair is never a work chair: it stands on legs, no castors. Product "כיסא אורח" (guest-chair), two models from the owner's examples: upholstered on 4 splayed legs (cognac / petrol), or a round fabric tub on a 4-arm base with glides. Guest chairs found in a drawing are placed as this product.
+- After changing one item (from the configurator or the list), the planner asks whether to apply the same change to every other item of that product. Only the changed settings are copied.

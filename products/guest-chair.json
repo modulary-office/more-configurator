@@ -1,0 +1,69 @@
+{
+  "id": "guest-chair",
+  "name": "כיסא אורח",
+  "family": "guestchair",
+  "codePrefix": "GC",
+  "subtitle": "כיסא לאורחים מול שולחן העבודה: על רגליים, בלי גלגלים. שני דגמים: מרופד על 4 רגליים, או כורסה עגולה על בסיס 4 זרועות.",
+  "note": "הגוונים במסך להמחשה.",
+  "defaults": {
+    "model": "shell",
+    "color": "cognac"
+  },
+  "sections": [
+    {
+      "id": "model",
+      "title": "דגם",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "model",
+          "label": "דגם",
+          "layout": "list",
+          "options": [
+            {
+              "v": "shell",
+              "label": "מרופד, 4 רגליים"
+            },
+            {
+              "v": "tub",
+              "label": "כורסה עגולה, בסיס 4 זרועות"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "color",
+      "title": "ריפוד",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "color",
+          "label": "צבע הריפוד",
+          "options": [
+            {
+              "v": "cognac",
+              "label": "קוניאק (מרופד)"
+            },
+            {
+              "v": "petrol",
+              "label": "כחול פטרול (מרופד)"
+            },
+            {
+              "v": "olive",
+              "label": "זית אפרפר (כורסה)"
+            },
+            {
+              "v": "grey",
+              "label": "אפור (כורסה)"
+            },
+            {
+              "v": "black",
+              "label": "שחור"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
