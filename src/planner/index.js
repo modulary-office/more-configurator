@@ -319,6 +319,7 @@ function boot() {
 
   /* ---------------- small dialogs ---------------- */
   function openPop(x, y, html) { pop.innerHTML = html; pop.hidden = false; const w = stage.clientWidth, h = stage.clientHeight; pop.style.left = Math.max(8, Math.min(w - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px'; pop.style.top = Math.max(8, Math.min(h - pop.offsetHeight - 8, y + 14)) + 'px'; }
+  document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-a="look"],[data-a="detect"]')) closePop(); }, true);   /* a press anywhere else closes the panel */
   function closePop(force) { if (pop.dataset.keep && force !== true) return; delete pop.dataset.keep; pop.hidden = true; pop.innerHTML = ''; }   /* the check step stays open while the drawing is zoomed */
   function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); cv.classList.toggle('dsel', m === 'dsel'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
     hint.textContent = m === 'add' ? 'לחץ על השרטוט במקום שבו יעמוד הפריט' : m === 'scale' ? 'לחץ על שתי נקודות בשרטוט שהמרחק ביניהן ידוע (למשל קצוות של קיר)' : ''; draw(); }
@@ -680,7 +681,7 @@ function boot() {
       const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
       const L = await pdfLayers(pdfjs, pdfBytes, pdfS || D.pdfS || 1), toM = c => { const m = cvm.imread(c), g = new cvm.Mat(); cvm.cvtColor(m, g, cvm.COLOR_RGBA2GRAY); cvm.threshold(g, g, 60, 255, cvm.THRESH_BINARY); m.delete(); return g; };
       const heavy = toM(L.heavy), struct = toM(L.struct), res = findWalls(cvm, heavy, struct, mpp()); heavy.delete(); struct.delete();
-      D.walls = res; D.look = { wallH: 'full', ...(D.look || {}) }; if (!D.look.floor) D.look.floor = 'oak';
+      D.walls = res; D.look = { ...(D.look || {}), wallH: go3d ? 'full' : 'none' }; if (go3d && !D.look.floor) D.look.floor = 'oak';   /* found automatically: kept, but shown only when asked for in the render panel */
       detBarSet(''); buildArch(); dirty();
       if (!go3d) return;
       if (!res.walls.length && !res.glass.length) { toast('לא מצאתי קווי קירות בשרטוט'); return; }
