@@ -319,7 +319,11 @@ function boot() {
 
   /* ---------------- small dialogs ---------------- */
   function openPop(x, y, html) { pop.innerHTML = html; pop.hidden = false; const w = stage.clientWidth, h = stage.clientHeight; pop.style.left = Math.max(8, Math.min(w - pop.offsetWidth - 8, x - pop.offsetWidth / 2)) + 'px'; pop.style.top = Math.max(8, Math.min(h - pop.offsetHeight - 8, y + 14)) + 'px'; }
-  document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-a="look"],[data-a="detect"]')) closePop(); }, true);   /* a press anywhere else closes the panel */
+  document.addEventListener('pointerdown', e => {   /* a press anywhere else closes an open panel */
+    if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-a="look"],[data-a="detect"]')) closePop();
+    /* the detection bar: presses on the drawing belong to it (marking, ticking), any other press outside it ends it */
+    const db = $('.mpl-det'); if (db && !db.hidden && !cvBusy && !db.contains(e.target) && !e.target.closest('.mpl-2d,.mpl-3d,.mpl-pop,.mpl-cfg,.mpl-zoom')) detEnd();
+  }, true);
   function closePop() { pop.hidden = true; pop.innerHTML = ''; pop.onclick = null; if (ghost) { ghost = false; draw(); } }   /* closing the check step keeps the scale chosen so far */
   function setMode(m) { mode = m; sc2 = []; cv.classList.toggle('add', m === 'add'); cv.classList.toggle('scale', m === 'scale'); cv.classList.toggle('dsel', m === 'dsel'); $('[data-a="add"]').classList.toggle('on', m === 'add'); $('[data-a="scale"]').classList.toggle('on', m === 'scale');
     hint.textContent = m === 'add' ? 'לחץ על השרטוט במקום שבו יעמוד הפריט' : m === 'scale' ? 'לחץ על שתי נקודות בשרטוט שהמרחק ביניהן ידוע (למשל קצוות של קיר)' : ''; draw(); }
