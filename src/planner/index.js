@@ -12,13 +12,14 @@ import { partition } from '../families/partition.js';
 import { meeting } from '../families/meeting.js';
 import { metalshelf } from '../families/metalshelf.js';
 import { taskchair } from '../families/taskchair.js';
+import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
 import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides } from './detect.js';
 
-const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair };
+const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
+const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
 const encHash = S => { try { return '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
@@ -370,12 +371,27 @@ function boot() {
     const r = document.getElementById('mrcfg'); if (!r || !r.mrcfg || !r._state) { toast('הקונפיגורטור עדיין נטען'); return; }
     const state = r._state(), parts = String(r.mrcfg.summary()).split(' | '), name = (PRODUCTS.find(p => p[0] === ctx.product) || [0, parts[0]])[1];
     const data = { product: ctx.product, name, state, hash: location.hash, sum: parts.slice(1).filter(p => !/^קוד:|₪/.test(p)).join(' · '), code: (parts.find(p => /^קוד:/.test(p)) || '').replace('קוד: ', '') };
-    let it;
-    if (ctx.edit) { it = ctx.edit; Object.assign(it, data); }
+    let it, before = null;
+    if (ctx.edit) { it = ctx.edit; before = JSON.parse(JSON.stringify(it.state || {})); Object.assign(it, data); }
     else { it = { id: uid(), n: ++D.seq, px: ctx.px, py: ctx.py, rot: 0, w: 0, d: 0, ...data }; D.items.push(it); }
     const det = ctx.detect; closeCfg(); setMode(''); select(it); build(it); dirty();
     if (det) { detAlign(it); showView('2d'); return; }
     focusOn(it); showView('3d');
+    if (before) askApplyAll(it, before);
+  }
+  /* the owner's rule: after changing one item (a colour, a leg, any setting), offer to make the same change on every other item of that product.
+     Only the settings that changed are copied, so the others keep their own sizes unless the size is what changed */
+  function askApplyAll(it, before) {
+    const S = it.state || {}, keys = Object.keys(S).filter(k => JSON.stringify(S[k]) !== JSON.stringify(before[k]));
+    const others = D.items.filter(o => o !== it && o.product === it.product);
+    if (!keys.length || !others.length) return;
+    const patch = Object.fromEntries(keys.map(k => [k, S[k]]));
+    openPop(stage.clientWidth / 2, 60, `<h4>להחיל את השינוי על כולם?</h4><small>שינית ${keys.length === 1 ? 'הגדרה אחת' : keys.length + ' הגדרות'} ב${esc(it.name)} מס׳ ${it.n}. יש בתכנון עוד ${others.length} פריטים מאותו סוג.</small>
+      <div class="mpl-chips"><button type="button" class="mpl-b mpl-pri" data-all="1">החלה על כל ה-${others.length + 1}</button><button type="button" class="mpl-b" data-all="0">רק על זה</button></div>`);
+    pop.onclick = async e => { const b = e.target.closest('[data-all]'); if (!b) return; e.stopPropagation(); pop.onclick = null; closePop();
+      if (b.dataset.all !== '1') return;
+      let n = 0; for (const o of others) { setState(o, patch); if (++n % 6 === 0) { toast(`מעדכן… ${n}/${others.length}`); await new Promise(r => setTimeout(r, 0)); } }
+      list(); draw(); toast(`השינוי הוחל על ${others.length + 1} פריטים`); };
   }
 
   /* ---------------- items ---------------- */
@@ -479,7 +495,7 @@ function boot() {
     }
   });
   $('.mpl-list').addEventListener('click', e => { const c = e.target.closest('.mpl-it'); if (c && !e.target.closest('button,select,label')) select(D.items.find(i => i.id === c.dataset.id)); });
-  $('.mpl-list').addEventListener('change', e => { const q = e.target.closest('select[data-q]'); if (!q) return; const it = D.items.find(i => i.id === q.closest('.mpl-it').dataset.id); if (!it) return; let v; try { v = JSON.parse(q.value); } catch (er) { v = q.value; } sel = it; setState(it, { [q.dataset.q]: v }); });
+  $('.mpl-list').addEventListener('change', e => { const q = e.target.closest('select[data-q]'); if (!q) return; const it = D.items.find(i => i.id === q.closest('.mpl-it').dataset.id); if (!it) return; let v; try { v = JSON.parse(q.value); } catch (er) { v = q.value; } sel = it; const before = JSON.parse(JSON.stringify(it.state || {})); setState(it, { [q.dataset.q]: v }); list(); askApplyAll(it, before); });
   $('[data-f="plan"]').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
   $('[data-f="proj"]').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { await loadProject(JSON.parse(await f.text())); dirty(); } catch (er) { toast('לא הצלחתי לקרוא את הקובץ'); } });
   ['dragover', 'dragenter'].forEach(t => stage.addEventListener(t, e => { e.preventDefault(); $('.mpl-empty').classList.add('drag'); }));
@@ -694,6 +710,8 @@ function boot() {
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
     const chairAt = (x, y, rot) => ({ src: { product: 'task-chair', name: 'כיסא עובד', state: ch, w: .62, d: .62 }, px: x, py: y, rot: (rot + 360) % 360, state: ch, swap: false, w: .62, d: .62 });
+    const pdGuest = pdata['guest-chair'] = pdata['guest-chair'] || await prod('guest-chair'), gs = JSON.parse(JSON.stringify(pdGuest.product.defaults || {}));
+    const guestAt = (x, y, rot) => ({ src: { product: 'guest-chair', name: 'כיסא אורח', state: gs, w: .5, d: .55 }, px: x, py: y, rot: (rot + 360) % 360, state: gs, swap: false, w: .5, d: .55 });
     return found.map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
       if (t.kind === 'meeting') {
@@ -722,7 +740,7 @@ function boot() {
       const st = sanitize(pdDesk.product, pdDesk.cat, pat);
       const items = [{ src: { product: 'office-desk', name: 'שולחן עבודה', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100, ret: t.ret ? { px: t.ret.cx, py: t.ret.cy, w: t.ret.L, d: t.ret.S, rot: deg(t.ret.ux, t.ret.uy) } : null }];
       if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
-      if (t.guests) [-1, 1].forEach(k => { const [x, y] = P(k * t.L / 4, -s * (t.S / 2 + .38)); items.push(chairAt(x, y, rot)); });   /* guest chairs (shown with the work chair model for now) */
+      if (t.guests) [-1, 1].forEach(k => { const [x, y] = P(k * t.L / 4, -s * (t.S / 2 + .34)); items.push(guestAt(x, y, rot)); });   /* guest chairs: on legs, never on castors (owner's rule) */
       return { s: 1, off: false, type: 'desk', st: t.st, why: t.why, items };
     });
   }
