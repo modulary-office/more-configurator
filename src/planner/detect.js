@@ -114,11 +114,14 @@ export function findWalls(cv, heavy, struct, mpp) {
   const B = new cv.Mat(), k2 = K(px(3)); cv.morphologyEx(all, B, cv.MORPH_CLOSE, k2); k2.delete();
   const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(B, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
   /* of the five largest shapes, the building is the one holding most of the structure (columns, core); the title block holds none */
-  const big5 = [...Array(cs.size()).keys()].map(i => [i, cv.contourArea(cs.get(i))]).sort((p, q) => q[1] - p[1]).slice(0, 5);
-  let bi = big5.length ? big5[0][0] : -1;
-  if (struct && big5.length > 1) { let best = -1; for (const [i] of big5) { const t = cv.Mat.zeros(B.rows, B.cols, cv.CV_8UC1); cv.drawContours(t, cs, i, new cv.Scalar(255), -1); cv.bitwise_and(t, struct, t); const n = cv.countNonZero(t); t.delete(); if (n > best) { best = n; bi = i; } } }
-  const foot = cv.Mat.zeros(B.rows, B.cols, cv.CV_8UC1); if (bi >= 0) cv.drawContours(foot, cs, bi, new cv.Scalar(255), -1);
-  let footPoly = null; if (bi >= 0) { const p = new cv.Mat(); cv.approxPolyDP(cs.get(bi), p, 3, true); footPoly = []; for (let i = 0; i < p.rows; i++) footPoly.push([p.data32S[i * 2], p.data32S[i * 2 + 1]]); p.delete(); }
+  /* a sheet can hold several floors: every large shape with a good share of the structure is kept */
+  const big = [...Array(cs.size()).keys()].map(i => [i, cv.contourArea(cs.get(i))]).sort((p, q) => q[1] - p[1]).slice(0, 8);
+  let pick = big.length ? [big[0][0]] : [];
+  if (struct && big.length > 1) { const sc = big.map(([i, a]) => { const t = cv.Mat.zeros(B.rows, B.cols, cv.CV_8UC1); cv.drawContours(t, cs, i, new cv.Scalar(255), -1); cv.bitwise_and(t, struct, t); const n = cv.countNonZero(t); t.delete(); return { i, a, n }; });
+    const best = sc.reduce((x, y) => y.n > x.n ? y : x); pick = sc.filter(o => o.n >= best.n * .3 && o.a >= best.a * .15).map(o => o.i); }
+  const foot = cv.Mat.zeros(B.rows, B.cols, cv.CV_8UC1); pick.forEach(i => cv.drawContours(foot, cs, i, new cv.Scalar(255), -1));
+  const feet = pick.map(i => { const p = new cv.Mat(); cv.approxPolyDP(cs.get(i), p, 3, true); const r = []; for (let k = 0; k < p.rows; k++) r.push([p.data32S[k * 2], p.data32S[k * 2 + 1]]); p.delete(); return r; });
+  const footPoly = feet[0] || null;
   cs.delete(); hi.delete(); B.delete();
   /* the facade: heavy lines within 75 cm of the outline */
   const er = new cv.Mat(), k3 = K(px(.75)); cv.erode(foot, er, k3); k3.delete(); const band = new cv.Mat(); cv.subtract(foot, er, band); er.delete();
@@ -133,7 +136,7 @@ export function findWalls(cv, heavy, struct, mpp) {
       const holes = []; let j = H[i * 4 + 2]; while (j !== -1) { const hc = cc.get(j); if (cv.contourArea(hc) > minA / 3) holes.push(ap(hc)); hc.delete(); j = H[j * 4]; }
       out.push({ o: ap(c), h: holes }); c.delete(); }
     cc.delete(); hh.delete(); return out; };
-  const res = { walls: polys(walls), glass: polys(glass), foot: footPoly }; walls.delete(); glass.delete();
+  const res = { walls: polys(walls), glass: polys(glass), foot: footPoly, feet }; walls.delete(); glass.delete();
   return res;
 }
 
@@ -246,13 +249,154 @@ export function findTables(cv, gray, f, mpp) {
     out.push({ kind, cx, cy, L: L / 100, S: S / 100, ux: Math.cos(ang), uy: Math.sin(ang) });
   }
   cs.delete(); hi.delete(); bin.delete();
-  /* which long side has a chair: ink in a 60 cm strip beyond each long edge, skipping strips that run into another table */
+  seatSides(gray, f, mpp, out);
+  return out;
+}
+/* which long side of each desk has a chair: ink in a 60 cm strip beyond each long edge, skipping strips that run into another table or a return.
+   Sets t.sit (+1|-1), t.seen (a chair was drawn), t.guests (2 when the other side has chairs too) */
+export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
   const g = gray.data, Wd = gray.cols, Hd = gray.rows;
+  /* from a PDF: count the curved pieces (smaller than 70 cm) standing in the strip; a chair is several of them, a wall or a dimension line none */
+  const cIdx = curves && new Map(); if (cIdx) { const G = .5 / mpp; curves.forEach(c => { if (c[2] * mpp > (c[3] ? .7 : .25)) return; const k = Math.floor(c[0] / G) + ',' + Math.floor(c[1] / G); (cIdx.get(k) || cIdx.set(k, []).get(k)).push(c); }); }
+  const curvesIn = (t, s) => { const G = .5 / mpp, nx = -t.uy * s, ny = t.ux * s, d0 = t.S / 2 + .05, d1 = t.S / 2 + .7, hl = t.L * .48, seen = new Set(), at = [];
+    for (let a = -hl; a <= hl; a += .25) for (let d = d0; d <= d1; d += .25) { const x = t.cx + (t.ux * a + nx * d) / mpp, y = t.cy + (t.uy * a + ny * d) / mpp, k = Math.floor(x / G) + ',' + Math.floor(y / G); if (seen.has(k)) continue; seen.add(k);
+      for (const c of cIdx.get(k) || []) { const dx = c[0] - t.cx, dy = c[1] - t.cy, al = (dx * t.ux + dy * t.uy) * mpp, ac = (dx * nx + dy * ny) * mpp; if (Math.abs(al) <= hl && ac >= d0 && ac <= d1) at.push([al, ac, c[3]]); } }
+    /* chairs: groups of curved pieces along the edge, a new chair after a 30 cm gap. Writing (dimension figures) is also slanted strokes,
+       but its group is shallow: a chair reaches at least 20 cm out from the desk, or has true curves */
+    at.sort((a, z) => a[0] - z[0]);
+    const group = gap => { const cl = []; at.forEach(([a, ac, cu]) => { const c = cl[cl.length - 1]; if (c && a - c.b < gap) { c.b = a; c.n++; c.lo = Math.min(c.lo, ac); c.hi = Math.max(c.hi, ac); c.cu += cu; } else cl.push({ a, b: a, n: 1, lo: ac, hi: ac, cu }); }); return cl; };
+    const mid = c => (c.a + c.b) / 2;
+    /* chairs standing shoulder to shoulder (round a meeting table) merge into one long group: split it, about 66 cm a chair */
+    const split = c => { const k = Math.max(1, Math.round((c.b - c.a + .1) / .66)); return [...Array(k).keys()].map(i => c.a + (c.b - c.a) * (i + .5) / k); };
+    return { strong: group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3).flatMap(c => t.kind === 'meeting' ? split(c) : [mid(c)]),
+      weak: group(.2).filter(c => c.n >= 8 && Math.max(c.b - c.a, c.hi - c.lo) >= .08).map(mid) };   /* weak: the round back of a guest chair, seen from above */ };
   const ink = (t, s) => { const nx = -t.uy * s, ny = t.ux * s, d0 = (t.S / 2 + .08) / mpp, d1 = (t.S / 2 + .62) / mpp, hl = t.L * .4 / mpp; let n = 0, k = 0;
     for (let a = -hl; a <= hl; a += 2 / f) for (let d = d0; d <= d1; d += 2 / f) { const x = Math.round((t.cx + t.ux * a + nx * d) * f), y = Math.round((t.cy + t.uy * a + ny * d) * f); k++; if (x >= 0 && y >= 0 && x < Wd && y < Hd && g[y * Wd + x] < 170) n++; }
     return n / Math.max(1, k); };
-  const blocked = (t, s) => out.some(o => o !== t && Math.hypot(o.cx - (t.cx - t.uy * s * (t.S / 2 + .35) / mpp), o.cy - (t.cy + t.ux * s * (t.S / 2 + .35) / mpp)) * mpp < Math.max(o.S, .5));
+  const others = out.concat(extra);
+  const blocked = (t, s) => others.some(o => o !== t && o !== t.ret && Math.hypot(o.cx - (t.cx - t.uy * s * (t.S / 2 + .35) / mpp), o.cy - (t.cy + t.ux * s * (t.S / 2 + .35) / mpp)) * mpp < Math.max(o.S, .5));
+  if (cIdx) { out.forEach(t => {
+    const E = { strong: [], weak: [] }, a0 = blocked(t, 1) ? E : curvesIn(t, 1), b0 = blocked(t, -1) ? E : curvesIn(t, -1), A = a0.strong, Bc = b0.strong;
+    if (t.kind === 'meeting') { t.chairs = [A, Bc]; return; }
+    t.seen = !!(A.length || Bc.length);
+    /* the owner's rule: one chair facing two, the single one is the worker's and the two are guests' */
+    t.sit = !A.length ? -1 : !Bc.length ? 1 : A.length <= Bc.length ? 1 : -1;
+    const other = t.sit > 0 ? (Bc.length ? Bc : b0.weak) : (A.length ? A : a0.weak); t.guests = t.seen ? Math.min(2, other.length) : 0; });
+    return; }
   out.forEach(t => { if (t.kind !== 'desk') return; const a = blocked(t, 1) ? 0 : ink(t, 1), b = blocked(t, -1) ? 0 : ink(t, -1);
-    t.sit = a >= b ? 1 : -1; const other = t.sit > 0 ? b : a; t.guests = other > .04 && Math.max(a, b) > .04 ? 2 : 0; });
-  return out;
+    t.sit = a >= b ? 1 : -1; t.seen = Math.max(a, b) > .04; const other = t.sit > 0 ? b : a; t.guests = other > .04 && t.seen ? 2 : 0; });
+}
+
+/* ---------- 6. furniture read from the PDF's own lines: closed rectangles with their exact sizes, and X cabinets whose diagonals run corner to corner ---------- */
+/* returns { rects: [{ cx, cy, w, h (drawing px, axis-aligned), x: has both diagonals }] } at the planner's scale s */
+export async function pdfShapes(pdfjs, bytes, s) {
+  const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), vp = page.getViewport({ scale: s }), ol = await page.getOperatorList(), O = pdfjs.OPS;
+  const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
+  let m = vp.transform.slice(); const st = [], subs = [];
+  const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  for (let i = 0; i < ol.fnArray.length; i++) {
+    const f = ol.fnArray[i], a = ol.argsArray[i];
+    if (f === O.save) st.push(m); else if (f === O.restore) { if (st.length) m = st.pop(); }
+    else if (f === O.transform) m = mul(m, a);
+    else if (f === O.paintFormXObjectBegin) { st.push(m); if (a && a[0]) m = mul(m, a[0]); } else if (f === O.paintFormXObjectEnd) { if (st.length) m = st.pop(); }
+    else if (f === O.constructPath) {
+      const ops = a[0], co = a[1]; let j = 0, cur = null;
+      for (const op of ops) {
+        if (op === O.moveTo) { cur = { p: [P(co[j], co[j + 1])], c: 0 }; subs.push(cur); j += 2; }
+        else if (op === O.lineTo) { cur && cur.p.push(P(co[j], co[j + 1])); j += 2; }
+        else if (op === O.curveTo) { if (cur) { cur.c++; cur.p.push(P(co[j + 4], co[j + 5])); } j += 6; } else if (op === O.curveTo2 || op === O.curveTo3) { if (cur) { cur.c++; cur.p.push(P(co[j + 2], co[j + 3])); } j += 4; }
+        else if (op === O.rectangle) { const x = co[j], y = co[j + 1], w = co[j + 2], h = co[j + 3]; subs.push({ p: [P(x, y), P(x + w, y), P(x + w, y + h), P(x, y + h), P(x, y)], c: 0 }); cur = null; j += 4; }
+      }
+    }
+  }
+  /* every straight piece, indexed by its ends, to look up diagonals */
+  const G = 6, idx = new Map(), key = (x, y) => (Math.floor(x / G) * 73856093) ^ Math.floor(y / G);
+  const segs = [];
+  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; segs.push(sg); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
+  const near = (x, y, tol) => { const out = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const l = idx.get(key(x + dx * G, y + dy * G)); if (l) out.push(...l); } return out.filter(sg => sg.some(e => Math.abs(e[0] - x) < tol && Math.abs(e[1] - y) < tol)); };
+  const hasLine = (a, b, tol) => near(a[0], a[1], tol).some(sg => { const [p, q] = Math.abs(sg[0][0] - a[0]) < tol && Math.abs(sg[0][1] - a[1]) < tol ? sg : [sg[1], sg[0]]; return Math.abs(q[0] - b[0]) < tol && Math.abs(q[1] - b[1]) < tol; });
+  const rects = [];
+  for (const sp of subs) {
+    if (sp.c) continue; let p = sp.p; if (p.length > 2 && Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 1e-3 * (1 + s)) p = p.slice(0, -1);
+    if (p.length !== 4) continue;
+    let ok = true; for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4]; if (Math.abs(a[0] - b[0]) > .4 && Math.abs(a[1] - b[1]) > .4) { ok = false; break; } }
+    if (!ok) continue;
+    const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (x1 - x0 < 3 || y1 - y0 < 3) continue;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (rects.some(r => Math.abs(r.cx - cx) < 1.5 && Math.abs(r.cy - cy) < 1.5 && Math.abs(r.w - (x1 - x0)) < 1.5 && Math.abs(r.h - (y1 - y0)) < 1.5)) continue;   /* the same box drawn twice */
+    const tol = Math.max(1.5, Math.hypot(x1 - x0, y1 - y0) * .03);
+    const x = (hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol)) && (hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol));
+    rects.push({ cx, cy, w: x1 - x0, h: y1 - y0, x });
+  }
+  /* boxes drawn as four separate lines: two equal horizontal lines joined at both ends by vertical ones */
+  const hs = [], vs = [];
+  for (const [a, b] of segs) { if (Math.abs(a[1] - b[1]) < .4 && Math.abs(a[0] - b[0]) > 3) hs.push([a[1], Math.min(a[0], b[0]), Math.max(a[0], b[0])]); else if (Math.abs(a[0] - b[0]) < .4 && Math.abs(a[1] - b[1]) > 3) vs.push([a[0], Math.min(a[1], b[1]), Math.max(a[1], b[1])]); }
+  const B = 1.5, kk = (a, b) => Math.round(a / B) + ',' + Math.round(b / B), hm = new Map(), vm = new Map();
+  hs.forEach(h => { const k = kk(h[1], h[2]); (hm.get(k) || hm.set(k, []).get(k)).push(h); });
+  vs.forEach(v => { const k = kk(v[1], v[2]); (vm.get(k) || vm.set(k, []).get(k)).push(v[0]); });
+  const vAt = (x, ya, yb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = vm.get((Math.round(ya / B) + i) + ',' + (Math.round(yb / B) + j)); if (l && l.some(vx => Math.abs(vx - x) < 1.2)) return true; } return false; };
+  for (const list of hm.values()) {
+    if (list.length < 2 || list.length > 60) continue; list.sort((a, z) => a[0] - z[0]);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], z = list[j], w = (a[2] - a[1] + z[2] - z[1]) / 2, h = z[0] - a[0], r = h / w; if (h < 3 || r < .18 || r > 5.5) continue;
+      if (Math.abs(a[1] - z[1]) > 1.2 || Math.abs(a[2] - z[2]) > 1.2 || !vAt(a[1], a[0], z[0]) || !vAt(a[2], a[0], z[0])) continue;
+      const cx = (a[1] + a[2]) / 2, cy = (a[0] + z[0]) / 2;
+      if (rects.some(q => Math.abs(q.cx - cx) < 1.5 && Math.abs(q.cy - cy) < 1.5 && Math.abs(q.w - w) < 1.5 && Math.abs(q.h - h) < 1.5)) continue;
+      const tol = Math.max(1.5, Math.hypot(w, h) * .03), x0 = cx - w / 2, x1 = cx + w / 2, y0 = a[0], y1 = z[0];
+      const x = (hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol)) && (hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol));
+      rects.push({ cx, cy, w, h, x });
+    }
+  }
+  /* chairs, plants and door swings are drawn with curves: the middle of each curved piece, to tell where a chair stands */
+  /* chairs are also drawn as arcs made of short slanted strokes: each such stroke counts as a small curved piece */
+  const curves = []; subs.forEach(sp => { if (sp.p.length < 2) return;
+    if (sp.c) { const xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]); curves.push([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), 1]); return; }
+    for (let i = 1; i < sp.p.length; i++) { const a = sp.p[i - 1], b = sp.p[i], dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if (dx > .3 && dy > .3) curves.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(dx, dy), 0]); } });
+  /* reference tags: a circle cut across by a horizontal line (the grid and elevation marks, "אל 11"). What is written inside them is not a chair */
+  const tags = [];
+  subs.forEach(sp => { if (!sp.c || sp.p.length < 3) return; const xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0, h = y1 - y0;
+    if (w < 4 || Math.abs(w - h) > w * .12) return; const cy = (y0 + y1) / 2, tol = Math.max(1, w * .06);
+    if (hasLine([x0, cy], [x1, cy], tol) || hasLine([x1, cy], [x0, cy], tol)) tags.push([(x0 + x1) / 2, cy, w / 2]); });
+  const inTag = (x, y) => tags.some(t => Math.hypot(x - t[0], y - t[1]) < t[2] * 1.05);
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags };
+}
+
+/* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
+   Every find carries st: 'ok' (exact standard size) or 'check' (something is unclear, with the reason in why) */
+export function classifyRects(rects, mpp) {
+  const cm = v => v * mpp * 100, DW = [120, 140, 150, 160, 170, 180, 200], DD = [60, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
+  const tables = [], rets = [], cabs = [];
+  for (const r of rects) {
+    const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)), hz = r.w >= r.h;
+    const b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
+    if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2) cabs.push({ ...b, st: S < 35 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : '' }); continue; }
+    if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
+    else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
+    else if (L >= 200 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
+    else if (L >= 60 && L <= 160 && S >= 38 && S <= 50) rets.push({ ...b, kind: 'ret' });
+  }
+  /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
+  tables.sort((a, z) => z.L * z.S - a.L * a.S);
+  const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
+  /* a return touches the end of a desk at a right angle; touching two desks, it is not clear whose it is */
+  const gap = .06 / mpp, touch = (a, z) => a.x0 - gap < z.x1 && z.x0 - gap < a.x1 && a.y0 - gap < z.y1 && z.y0 - gap < a.y1;
+  for (const r of rets) {
+    /* an L: the return stands at one end of the desk and reaches out beyond its depth */
+    const atEnd = t => { const al = Math.abs((r.cx - t.cx) * t.ux + (r.cy - t.cy) * t.uy) * mpp, ac = Math.abs((r.cx - t.cx) * -t.uy + (r.cy - t.cy) * t.ux) * mpp;
+      return al >= t.L / 2 - r.S - .05 && al <= t.L / 2 + .05 && ac >= t.S / 2 + r.L * .3 - .05; };
+    const ds = T.filter(t => t.kind === 'desk' && t.ux !== r.ux && touch(t, r) && atEnd(t)); if (!ds.length) continue;
+    ds.sort((a, z) => Math.hypot(a.cx - r.cx, a.cy - r.cy) - Math.hypot(z.cx - r.cx, z.cy - r.cy)); const d = ds[0];
+    if (d.ret) { d.st = 'check'; d.why = 'נוגעות בו שתי שלוחות'; continue; }
+    d.ret = r; r.desk = d;
+    if (ds.length > 1) { d.st = 'check'; d.why = `שלוחה ${Math.round(r.L * 100)} ס״מ שנוגעת בשני שולחנות: שויכה לקרוב`; }
+  }
+  return { tables: T, rets: rets.filter(r => r.desk), cabs };
+}
+/* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
+export function cabBack(gray, f, mpp, c) {
+  const g = gray.data, W = gray.cols, H = gray.rows, off = Math.max(3, .08 / mpp * f), hl = c.L / 2 / mpp * f;
+  const side = s => { let n = 0, k = 0; for (let a = -hl; a <= hl; a += 2) { const dd = c.S / 2 / mpp * f + off, x = Math.round(c.cx * f + c.ux * a + (c.ux ? 0 : s * dd)), y = Math.round(c.cy * f + c.uy * a + (c.ux ? s * dd : 0)); k++; if (x >= 0 && y >= 0 && x < W && y < H && g[y * W + x] < 140) n++; } return n / Math.max(1, k); };
+  const back = side(-1) >= side(1) ? -1 : 1;                                     /* -1: top / left */
+  return c.ux ? (back < 0 ? 0 : 180) : (back < 0 ? 270 : 90);
 }

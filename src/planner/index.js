@@ -14,7 +14,7 @@ import { metalshelf } from '../families/metalshelf.js';
 import { taskchair } from '../families/taskchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair };
 const ROOT = new URL('../', import.meta.url);
@@ -511,7 +511,7 @@ function boot() {
       <button class="mpl-opt" data-dx="walls"${pdfBytes ? '' : ' disabled'}><b>קירות וחזית זכוכית</b><small>${pdfBytes ? 'קירות עם פתחים בדלתות, וחלונות בחזית. רואים אותם בתלת מימד' : 'רק מקובץ PDF של האדריכל'}</small></button>`);
   }
   function detBarSet(html) { detBar.innerHTML = html; detBar.hidden = !html; }
-  function detEnd() { DET.stage = ''; DET.drag = DET.rect = null; DET.cand = []; DET.kind = ''; if (mode === 'dsel') setMode(''); detBarSet(''); draw(); }
+  function detEnd() { DET.stage = ''; DET.show = 'all'; DET.drag = DET.rect = null; DET.cand = []; DET.kind = ''; if (mode === 'dsel') setMode(''); detBarSet(''); draw(); }
   let cvBusy = false;
   async function withCV(msg, fn) {
     if (cvBusy) return; cvBusy = true; detBarSet(`<span class="mpl-spin"></span><span>${esc(msg)}</span>`);
@@ -585,8 +585,21 @@ function boot() {
       if (!DET.cand.length) toast('לא מצאתי עוד קווים בצבע הזה');
     });
   }
-  const live = () => DET.cand.filter(c => !c.off && c.s >= DET.thr);
+  const live = ok => DET.cand.filter(c => !c.off && c.s >= DET.thr && (!ok || c.st !== 'check'));
+  const TYPE_N = { desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
   function detReviewBar() {
+    if (DET.kind === 'all' || DET.cand.some(c => c.st)) {
+      const on = DET.cand.filter(c => !c.off), by = {}; on.forEach(c => { by[c.type] = (by[c.type] || 0) + 1; });
+      const okN = on.filter(c => c.st !== 'check').length, chk = on.length - okN, offN = DET.cand.length - on.length;
+      const nOk = live(true).reduce((k, c) => k + c.items.length, 0), nAll = live().reduce((k, c) => k + c.items.length, 0);
+      const types = Object.entries(by).map(([k, n]) => `${n} ${(TYPE_N[k] || [k, k])[n === 1 ? 0 : 1]}`).join(' · ') || 'לא נמצא דבר';
+      detBarSet(`<span><b>${types}</b><br><small>✓ ${okN} ודאיים · ? ${chk} דורשים בדיקה${offN ? ` · ✕ ${offN} נדחו` : ''}. לחיצה על סימון: דחייה או החזרה</small></span>`
+        + (chk ? `<button class="mpl-b${DET.show === 'check' ? ' on' : ''}" data-dx="flt">${DET.show === 'check' ? 'הצגת הכל' : 'רק הדורשים בדיקה'}</button>` : '')
+        + `<button class="mpl-b mpl-pri" data-dx="placeok"${nOk ? '' : ' disabled'}>הצבת הוודאיים (${nOk} פריטים)</button>`
+        + (chk ? `<button class="mpl-b" data-dx="place"${nAll ? '' : ' disabled'}>הצבת הכל (${nAll})</button>` : '')
+        + `<button class="mpl-b" data-dx="end">ביטול</button>`);
+      return;
+    }
     const n = live().reduce((k, c) => k + c.items.length, 0), what = DET.kind === 'cabs' ? 'ארונות' : DET.kind === 'parts' ? 'מחיצות' : DET.kind === 'all' ? 'פריטים' : 'מקומות';
     detBarSet(`<span>נמצאו <b>${n}</b> ${what}. לחיצה על סימון מבטלת אותו</span>${DET.kind === 'sample' && DET.cand.length ? `<label class="mpl-thr">רגישות<input type="range" min="0.5" max="0.95" step="0.01" value="${DET.thr}" dir="ltr"></label>` : ''}<button class="mpl-b mpl-pri" data-dx="place"${n ? '' : ' disabled'}>הצבה של ${n}</button><button class="mpl-b" data-dx="end">ביטול</button>`);
     const sl = detBar.querySelector('input[type=range]'); if (sl) sl.oninput = () => { DET.thr = 1.45 - +sl.value; const b = detBar.querySelector('[data-dx=place]'), m = live().reduce((k, c) => k + c.items.length, 0); b.textContent = `הצבה של ${m}`; b.disabled = !m; detBar.querySelector('span b').textContent = m; draw(); };
@@ -594,10 +607,10 @@ function boot() {
   }
   function detTap(px, py) {
     const c = DET.cand.filter(c => c.s >= DET.thr).find(c => c.items.some(i => Math.abs(i.px - px) * mpp() < Math.max(i.w || .6, i.d || .6) / 2 && Math.abs(i.py - py) * mpp() < Math.max(i.w || .6, i.d || .6) / 2));
-    if (c) { c.off = !c.off; detReviewBar(); draw(); }
+    if (c) { c.off = !c.off; if (c.why) toast((c.off ? 'נדחה. ' : 'הוחזר. ') + c.why); detReviewBar(); draw(); }
   }
-  async function detPlace() {
-    const todo = live(); let n = 0;
+  async function detPlace(onlyOk) {
+    const todo = live(onlyOk === true); let n = 0;
     for (const c of todo) for (const i of c.items) {
       if (D.items.some(o => o.product === i.src.product && Math.hypot(o.px - i.px, o.py - i.py) * mpp() < .25)) continue;
       const it = JSON.parse(JSON.stringify(i.src)); Object.assign(it, { id: uid(), n: ++D.seq, px: i.px, py: i.py, rot: i.rot, state: JSON.parse(JSON.stringify(i.state)) });
@@ -614,9 +627,17 @@ function boot() {
       cx.save(); cx.setLineDash([6, 4]); cx.lineWidth = 2; cx.strokeStyle = '#d4380d'; cx.fillStyle = 'rgba(212,56,13,.06)'; cx.fillRect(p[0], p[1], Math.abs(c - a) * V.z, Math.abs(d - b) * V.z); cx.strokeRect(p[0], p[1], Math.abs(c - a) * V.z, Math.abs(d - b) * V.z); cx.restore(); }
     if (DET.stage !== 'review') return;
     DET.cand.forEach(c => { if (c.s < DET.thr) return;
-      c.items.forEach(i => { const [x, y] = S(i.px, i.py); cx.save(); cx.translate(x, y); cx.rotate(rad(i.rot)); const w = (i.w || .6) * k, d = (i.d || .6) * k;
-        cx.fillStyle = c.off ? 'rgba(120,120,120,.10)' : 'rgba(245,197,24,.32)'; cx.strokeStyle = c.off ? '#9a948a' : '#b8860b'; cx.lineWidth = 1.5; if (c.off) cx.setLineDash([4, 3]);
-        cx.fillRect(-w / 2, -d / 2, w, d); cx.strokeRect(-w / 2, -d / 2, w, d); if (!c.off) { cx.beginPath(); cx.moveTo(-w / 4, d / 2 - 2); cx.lineTo(0, d / 2 + 5); cx.lineTo(w / 4, d / 2 - 2); cx.stroke(); } cx.restore(); });
+      const chk = c.st === 'check', dim = DET.show === 'check' && !chk;
+      cx.save(); if (dim) cx.globalAlpha = .25;
+      const boxes = c.items.map(i => ({ px: i.px, py: i.py, rot: i.rot, w: i.w, d: i.d })); c.items.forEach(i => { if (i.ret) boxes.push({ px: i.ret.px, py: i.ret.py, rot: i.ret.rot, w: i.ret.w, d: i.ret.d }); });
+      boxes.forEach((i, bi) => { const [x, y] = S(i.px, i.py); cx.save(); cx.translate(x, y); cx.rotate(rad(i.rot)); const w = (i.w || .6) * k, d = (i.d || .6) * k;
+        cx.fillStyle = c.off ? 'rgba(120,120,120,.10)' : chk ? 'rgba(230,120,20,.28)' : 'rgba(245,197,24,.32)'; cx.strokeStyle = c.off ? '#9a948a' : chk ? '#c2410c' : '#b8860b'; cx.lineWidth = 1.5; if (c.off || chk) cx.setLineDash([4, 3]);
+        cx.fillRect(-w / 2, -d / 2, w, d); cx.strokeRect(-w / 2, -d / 2, w, d); if (!c.off && bi === 0 && c.items[0].src.product !== 'task-chair') { cx.setLineDash([]); cx.beginPath(); cx.moveTo(-w / 4, d / 2 - 2); cx.lineTo(0, d / 2 + 5); cx.lineTo(w / 4, d / 2 - 2); cx.stroke(); } cx.restore(); });
+      /* the status as a sign, not only a colour: ✓ sure, ? needs a look, ✕ rejected */
+      if (c.st) { const [x, y] = S(c.items[0].px, c.items[0].py), r = Math.max(7, Math.min(13, .22 * k));
+        cx.setLineDash([]); cx.beginPath(); cx.arc(x, y, r, 0, Math.PI * 2); cx.fillStyle = c.off ? '#9a948a' : chk ? '#c2410c' : '#1f7a3a'; cx.fill(); cx.lineWidth = 1.5; cx.strokeStyle = '#fff'; cx.stroke();
+        cx.fillStyle = '#fff'; cx.font = `700 ${Math.round(r * 1.3)}px system-ui,sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(c.off ? '✕' : chk ? '?' : '✓', x, y + 1); }
+      cx.restore();
     });
   }
   /* cabinets drawn as a box with an X */
@@ -626,11 +647,18 @@ function boot() {
     {
       const pd = pdata['cabinet-low'] = await prod('cabinet-low'), f = Math.min(1, mpp() / .012), gray = grayAt(cvm, f);
       const skip = D.items.filter(it => !/^cabinet/.test(it.product)).map(it => ({ px: it.px, py: it.py, r: Math.max(it.w || 1, it.d || 1) / 2 / mpp() }));
-      const found = findCabinets(cvm, gray, f, mpp(), skip), base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
+      const pr = await pdfRead();
+      /* from a PDF, only a box whose own two diagonals run corner to corner is a cabinet: tags, toilets and dimension marks never qualify */
+      let found = pr ? pr.cabs.map(c => ({ cx: c.cx, cy: c.cy, w: c.L, d: c.S, rot: cabBack(gray, f, mpp(), c), st: c.st, why: c.why })) : findCabinets(cvm, gray, f, mpp(), skip);
+      /* boxes that look like an X in the picture but whose lines in the PDF are not one box with its own diagonals: kept, marked for a look */
+      if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);
+        found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
+          .map(c => ({ ...c, st: 'check', why: 'נראה כמו X בתמונה, אבל בקווי השרטוט האלכסונים לא שייכים לאותה תיבה. אולי פיר, עמוד או סימון' }))); }
+      const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* same colours as the desks already placed, when there are any */
       const dk = D.items.find(i => CHAIR_FOR.includes(i.product) && i.state && i.state.decor); if (dk) Object.assign(base, { body: dk.state.rbody || dk.state.decor, face: dk.state.decor });
       return found.map(c => { const st = sanitize(pd.product, pd.cat, { ...base, w: snap(c.w * 100, [80, 120, 160, 200, 240]), d: snap(c.d * 100, [40, 50, 60]) });
-        return { s: 1, off: false, items: [{ src: { product: 'cabinet-low', name: 'ארון נמוך', state: st, w: st.w / 100, d: st.d / 100 + .04 }, px: c.cx, py: c.cy, rot: c.rot, state: st, swap: false, w: st.w / 100, d: st.d / 100 + .04 }] }; });
+        return { s: 1, off: false, type: 'cabinet', st: c.st || 'ok', why: c.why || '', items: [{ src: { product: 'cabinet-low', name: 'ארון נמוך', state: st, w: st.w / 100, d: st.d / 100 + .04 }, px: c.cx, py: c.cy, rot: c.rot, state: st, swap: false, w: st.w / 100, d: st.d / 100 + .04 }] }; });
     }
   }
   /* partitions marked in red or blue: 150 cm, fabric above a melamine half */
@@ -638,9 +666,19 @@ function boot() {
   function detParts() { detEnd(); DET.kind = 'parts'; withCV('מחפש קווים צבעוניים…', async cvm => { DET.cand = await partCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי קווים אדומים או כחולים'); }); }
   /* desks and meeting tables, each with its chairs: the work chair on the side the drawing shows one, two guest chairs facing it when drawn,
      chairs all round a meeting table */
+  /* the PDF's rectangles, read once per file and sorted again at each scale */
+  let shapeC = null;
+  async function pdfRead() {
+    if (!pdfBytes) return null;
+    if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
+    const r = classifyRects(shapeC.sh.rects, mpp()); r.curves = shapeC.sh.curves; return r;
+  }
   async function tableCands(cvm) {
     const [pdDesk, pdMeet, pdChair] = await Promise.all(['office-desk', 'meeting-table', 'task-chair'].map(async id => (pdata[id] = pdata[id] || await prod(id))));
-    const f = Math.min(1, mpp() / .015), gray = grayAt(cvm, f), found = findTables(cvm, gray, f, mpp());
+    const f = Math.min(1, mpp() / .015), gray = grayAt(cvm, f), pr = await pdfRead();
+    let found;
+    if (pr && pr.tables.length) { found = pr.tables; seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind === 'desk' && !t.seen && t.st === 'ok') { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } }); }
+    else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
     const chairAt = (x, y, rot) => ({ src: { product: 'task-chair', name: 'כיסא עובד', state: ch, w: .62, d: .62 }, px: x, py: y, rot: (rot + 360) % 360, state: ch, swap: false, w: .62, d: .62 });
     return found.map(t => {
@@ -648,16 +686,21 @@ function boot() {
       if (t.kind === 'meeting') {
         const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
         const items = [{ src: { product: 'meeting-table', name: 'שולחן ישיבות', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot: deg(t.ux, t.uy), state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
-        const n = Math.max(1, Math.floor((t.L - .3) / .7)); for (let i = 0; i < n; i++) { const a = -t.L / 2 + .15 + (i + .5) * (t.L - .3) / n;
-          [1, -1].forEach(s => { const [x, y] = P(a, s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0))); }); }
-        return { s: 1, off: false, items };
+        /* a chair where the drawing shows one; with no chairs drawn, one every 70 cm along both sides */
+        if (t.chairs && (t.chairs[0].length || t.chairs[1].length)) t.chairs.forEach((al, k) => { const s = k ? -1 : 1; al.forEach(a => { const [x, y] = P(a, s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0))); }); });
+        else { const n = Math.max(1, Math.floor((t.L - .3) / .7)); for (let i = 0; i < n; i++) { const a = -t.L / 2 + .15 + (i + .5) * (t.L - .3) / n;
+          [1, -1].forEach(s => { const [x, y] = P(a, s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0))); }); } }
+        return { s: 1, off: false, type: 'meeting', st: t.st, why: t.why, items };
       }
-      const st = sanitize(pdDesk.product, pdDesk.cat, { ...pdDesk.product.defaults, w: snap(t.L * 100, [120, 140, 150, 160, 180, 200]), d: snap(t.S * 100, [60, 70, 80, 90]) });
       const rot = (deg(t.ux, t.uy) + (t.sit < 0 ? 180 : 0)) % 360, s = t.sit || 1;
-      const items = [{ src: { product: 'office-desk', name: 'שולחן עבודה', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
-      const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180));
+      const pat = { ...pdDesk.product.defaults, w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 100, [60, 70, 80, 90]) };
+      /* the return: on the sitter's right when it lies toward the desk's local +x (the sitter faces the desk) */
+      if (t.ret) { const along = ((t.ret.cx - t.cx) * t.ux + (t.ret.cy - t.cy) * t.uy) * (t.sit < 0 ? -1 : 1); Object.assign(pat, { layout: 'single', ret: along > 0 ? 'right' : 'left', rw: snap(t.ret.L * 100, [60, 70, 80, 90, 100, 110, 120, 140, 160]) }); }
+      const st = sanitize(pdDesk.product, pdDesk.cat, pat);
+      const items = [{ src: { product: 'office-desk', name: 'שולחן עבודה', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100, ret: t.ret ? { px: t.ret.cx, py: t.ret.cy, w: t.ret.L, d: t.ret.S, rot: deg(t.ret.ux, t.ret.uy) } : null }];
+      if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
       if (t.guests) [-1, 1].forEach(k => { const [x, y] = P(k * t.L / 4, -s * (t.S / 2 + .38)); items.push(chairAt(x, y, rot)); });   /* guest chairs (shown with the work chair model for now) */
-      return { s: 1, off: false, items };
+      return { s: 1, off: false, type: 'desk', st: t.st, why: t.why, items };
     });
   }
   async function partCands(cvm) {
@@ -669,7 +712,7 @@ function boot() {
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       return bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
         const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
-        return { s: 1, off: false, items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; });
+        return { s: 1, off: false, type: 'partition', st: 'ok', why: '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; });
     }
   }
   /* walls and facade, from the PDF's own lines */
@@ -706,10 +749,11 @@ function boot() {
       detBarSet('<span class="mpl-spin"></span><span>מחפש ארונות ומחיצות…</span>'); await new Promise(r => setTimeout(r, 30));
       DET.cand = [...await tableCands(cvm), ...await cabCands(cvm), ...await partCands(cvm)];
       /* only what stands inside the building: the title block's boxes and the legend are not furniture */
-      const fp = D.walls && D.walls.foot; if (fp && fp.length > 2) { const inside = (x, y) => { let c = false; for (let i = 0, j = fp.length - 1; i < fp.length; j = i++) { const [xi, yi] = fp[i], [xj, yj] = fp[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
-        DET.cand = DET.cand.filter(c => inside(c.items[0].px, c.items[0].py)); }
-      DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw();
-      toast(`נמצאו ${DET.cand.length} פריטים. מה שפוספס: ״רהיט לפי דוגמה״`);
+      const feet = D.walls ? (D.walls.feet || (D.walls.foot ? [D.walls.foot] : [])).filter(f => f && f.length > 2) : [];
+      /* the building's bounds (each floor's, with a metre to spare): the title block and the legend lie outside them. The bounds, not the outline itself, since an outline read from lines can come out ragged */
+      if (feet.length) { const mg = 1 / mpp(), bx = feet.map(fp => [Math.min(...fp.map(p => p[0])) - mg, Math.min(...fp.map(p => p[1])) - mg, Math.max(...fp.map(p => p[0])) + mg, Math.max(...fp.map(p => p[1])) + mg]);
+        DET.cand = DET.cand.filter(c => bx.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
+      DET.thr = 0; DET.show = 'all'; DET.stage = 'review'; detReviewBar(); draw();
     });
   }
   async function wallsRun(cvm, go3d) {
@@ -729,7 +773,7 @@ function boot() {
     if (b.dataset.dp) { const r = DET.rect; closePop(); openCfg(b.dataset.dp, { px: r.x + r.w / 2, py: r.y + r.h / 2, detect: true }); return; }
     if (b.dataset.lk) { lookSet(b.dataset.lk, b.dataset.lv); return; }
     closePop();
-    ({ all: detAll, sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: detPlace, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
+    ({ all: detAll, sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: () => detPlace(false), placeok: () => detPlace(true), flt: () => { DET.show = DET.show === 'check' ? 'all' : 'check'; detReviewBar(); draw(); }, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
   });
 
   /* ---------------- the room: walls, glass facade, a real floor ---------------- */
@@ -780,9 +824,10 @@ function boot() {
     plan.visible = fk === 'plan' || bare;                              /* no walls yet: the drawing's lines are printed onto the floor */
     const mul = fk !== 'plan' && bare; planMat.blending = mul ? THREE.CustomBlending : THREE.NormalBlending; planMat.blendSrc = THREE.DstColorFactor; planMat.blendDst = THREE.ZeroFactor; planMat.blendEquation = THREE.AddEquation; planMat.needsUpdate = true; plan.renderOrder = mul ? 3 : 0;   /* after the floor, so it has something to darken */
     if (fk !== 'plan') { const tx = floorTex(fk); tx.repeat.set(1 / tx.userData.span, 1 / tx.userData.span); floorMat.map = tx; floorMat.needsUpdate = true;
-      const fp = D.walls && D.walls.foot && D.walls.foot.length > 2 ? D.walls.foot : [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]];
-      const geo = new THREE.ShapeGeometry(new THREE.Shape(fp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))); geo.rotateX(-Math.PI / 2);   /* uv = metres, so the texture keeps its real size */
-      const fl = new THREE.Mesh(geo, floorMat); fl.position.y = -.014; fl.receiveShadow = true; arch.add(fl); }
+      const fs = D.walls ? (D.walls.feet || (D.walls.foot ? [D.walls.foot] : [])).filter(f => f && f.length > 2) : [];
+      (fs.length ? fs : [[[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]]]).forEach(fp => {
+        const geo = new THREE.ShapeGeometry(new THREE.Shape(fp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))); geo.rotateX(-Math.PI / 2);   /* uv = metres, so the texture keeps its real size */
+        const fl = new THREE.Mesh(geo, floorMat); fl.position.y = -.014; fl.receiveShadow = true; arch.add(fl); }); }
     wallMat.color.setHex((WALLC[L.wallC] || WALLC.white)[1]);
     if (!D.walls || L.wallH === 'none') return;
     const H = L.wallH === 'low' ? 1.1 : 2.7;
@@ -816,7 +861,7 @@ function boot() {
 
   if (NO3D) { const b3 = $('[data-v="3d"]'); b3.disabled = true; b3.title = 'תלת מימד לא זמין בדפדפן הזה. השרטוט, הזיהוי והרשימה עובדים כרגיל'; const bl = $('[data-a="look"]'); if (bl) bl.hidden = true; }
   /* test hook */
-  el._mpl = { detAll, det: DET, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+  el._mpl = { detAll, det: DET, pdfRead, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
   idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d).then(() => { if (D.pdfS) idb.get('pdf').then(b => { if (b) pdfBytes = b; }); }); });
   draw();
