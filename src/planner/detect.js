@@ -496,6 +496,28 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     const uniq = found.filter((r, i) => !found.slice(0, i).some(o => Math.hypot(o.cx - r.cx, o.cy - r.cy) * mpp < .12));
     if (uniq.length === 1) { t.ret = uniq[0]; rets.push(uniq[0]); if (t.st === 'ok') { t.st = 'check'; t.why = `שלוחה ${R(uniq[0].L * 100)}×${R(uniq[0].S * 100)} ס״מ לפי קו אחד בשרטוט, בלי מלבן משלה: כדאי לוודא`; } }
     else if (uniq.length > 1 && t.st === 'ok') { t.st = 'check'; t.why = 'יש כמה קווים שיכולים להיות שלוחה: לא ברור איזו'; } }
+  /* a return that goes in under the desk: a line crosses the whole depth of the desk, 30–65 cm in from the end where the return stands.
+     The top then rides on the return's cabinet: a manager's desk. When the same line carries on out of the desk, that part is the return itself */
+  if (lines) for (const t of desks) {
+    const perp = t.ux ? lines.vs : lines.hs, tol = .03 / mpp, a0 = t.ux ? t.x0 : t.y0, a1 = t.ux ? t.x1 : t.y1, e0 = t.ux ? t.y0 : t.x0, e1 = t.ux ? t.y1 : t.x1;
+    for (const [c, lo, hi] of perp) { if (c < a0 || c > a1) continue;
+      const fromEnd = Math.min(c - a0, a1 - c) * mpp; if (fromEnd < .3 || fromEnd > .65) continue;
+      /* how far the line runs inside the desk, and how far out of it: in by 12 cm or more and out by 40 cm or more (or right across) */
+      const inside = (Math.min(hi, e1) - Math.max(lo, e0)) * mpp, across = lo <= e0 + tol && hi >= e1 - tol, outMax = Math.max(hi - e1, e0 - lo) * mpp;
+      /* with a return box already found outside the desk, its side edge carrying on into the desk is enough: the line starts at the desk's edge on the return's side, in line with the box's edge */
+      const r0 = t.ret, rs = r0 && !r0.line && r0.x0 !== undefined ? Math.sign(t.ux ? r0.cy - t.cy : r0.cx - t.cx) : 0, rEdge = r0 && rs ? (t.ux ? [r0.x0, r0.x1] : [r0.y0, r0.y1]) : null;
+      const cont = !!rEdge && inside >= .12 && rEdge.some(v => Math.abs(v - c) < tol) && (rs > 0 ? hi >= e1 - tol : lo <= e0 + tol);
+      if (!(across || cont || (inside >= .12 && outMax >= .4)) || (hi - lo) * mpp > t.S + 1.7) continue;   /* a long axis or dimension line through the room is not furniture */
+      const endSgn = c - a0 < a1 - c ? -1 : 1;
+      if (t.ret) { const along = t.ux ? t.ret.cx - t.cx : t.ret.cy - t.cy; if (Math.sign(along) === endSgn) { t.ride = true; if (t.ret.out === undefined) t.ret.out = t.ret.L; break; } continue; }
+      const outA = (hi - e1) * mpp, outB = (e0 - lo) * mpp, side = outA >= .4 && outA <= 1.6 ? 1 : outB >= .4 && outB <= 1.6 ? -1 : 0; if (!side) continue;
+      const len = side > 0 ? outA : outB, mid = (endSgn < 0 ? a0 : a1) - endSgn * fromEnd / 2 / mpp, out = (side > 0 ? e1 : e0) + side * len / 2 / mpp;
+      const r = { kind: 'ret', cx: t.ux ? mid : out, cy: t.ux ? out : mid, L: len, S: fromEnd, ux: t.ux ? 0 : 1, uy: t.ux ? 1 : 0, desk: t, line: true };
+      r.out = len; t.ret = r; rets.push(r); t.ride = true; break; } }
+  /* the same, when the return is a box of its own that overlaps the desk by 12 cm or more */
+  for (const t of desks) { const r = t.ret; if (!r || t.ride || r.line || r.x0 === undefined) continue;
+    const pen = (t.ux ? Math.min(r.y1, t.y1) - Math.max(r.y0, t.y0) : Math.min(r.x1, t.x1) - Math.max(r.x0, t.x0)) * mpp;
+    if (pen >= .12) { t.ride = true; r.out = Math.max(.3, r.L - pen); } }
   return { tables: T, rets: rets.filter(r => r.desk), cabs, parts, bands };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
