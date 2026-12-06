@@ -82,8 +82,11 @@ export function findCabinets(cv, gray, f, mpp, skip = []) {
 /* rgba: a Mat of the drawing in colour at scale f. Returns [{ cx, cy, len, rot }] */
 export function findColorBars(cv, rgba, f, mpp, rgb = null) {
   const m = mpp / f, W = rgba.cols, H = rgba.rows, d = rgba.data, mask = new cv.Mat(H, W, cv.CV_8UC1), md = mask.data;
+  /* a thin coloured line is drawn half-faded over the white paper: compare the direction of its "ink" (what it takes away from white), not the exact colour */
+  const ir = rgb ? 255 - rgb[0] : 0, ig = rgb ? 255 - rgb[1] : 0, ib = rgb ? 255 - rgb[2] : 0, il = Math.hypot(ir, ig, ib) || 1;
   for (let i = 0, j = 0; i < md.length; i++, j += 4) { const r = d[j], g = d[j + 1], b = d[j + 2];
-    md[i] = rgb ? (Math.abs(r - rgb[0]) + Math.abs(g - rgb[1]) + Math.abs(b - rgb[2]) < 110 ? 255 : 0)     /* the colour of the user's example */
+    const pr = 255 - r, pg = 255 - g, pb = 255 - b, pl = Math.hypot(pr, pg, pb);
+    md[i] = rgb ? (pl > 55 && Math.max(pr, pg, pb) - Math.min(pr, pg, pb) > 35 && (pr * ir + pg * ig + pb * ib) / (pl * il) > .965 ? 255 : 0)
       : (r > 170 && g < 110 && b < 110 && r - g > 90) || (b > 170 && r < 110 && g < 150 && b - r > 90) ? 255 : 0; }
   const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5)); cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, k); k.delete();
   const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(mask, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE); const out = [];
@@ -381,7 +384,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
   }
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5]]; }); } catch (e) {}
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts };
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs };
 }
 
 /* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
@@ -404,7 +407,7 @@ export function titleBands(rects) {
   }
   return out;
 }
-export function classifyRects(rects, mpp, thinPairs = []) {
+export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
   const cm = v => v * mpp * 100, DW = [120, 140, 150, 160, 170, 180, 200], DD = [60, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
@@ -460,6 +463,20 @@ export function classifyRects(rects, mpp, thinPairs = []) {
   }
   parts.forEach(p => { const span = p.by.reduce((k, o) => k + o.L, 0) + .5, long = p.L > span + .6; p.st = long ? 'check' : 'ok'; p.why = long ? `קו דק ארוך (${R(p.L * 100)} ס״מ) ליד שולחן: אולי קיר זכוכית ולא מחיצה` : ''; delete p.by; });
   parts.forEach(p => { p.desks = desks.filter(d => d.ux === p.ux && near(d, p)); });
+  /* a return drawn without a box of its own: its inner edge is one line that leaves the desk's long edge at a right angle, 35–65 cm in from the desk's end,
+     and runs 50–160 cm out (the wall or the desk close the other sides). Only for desks that have no return yet */
+  if (lines) for (const t of desks) { if (t.ret) continue;
+    const perp = t.ux ? lines.vs : lines.hs, tol = .025 / mpp, a0 = t.ux ? t.x0 : t.y0, a1 = t.ux ? t.x1 : t.y1, e0 = t.ux ? t.y0 : t.x0, e1 = t.ux ? t.y1 : t.x1, found = [];
+    for (const [c, lo, hi] of perp) { if (c < a0 || c > a1) continue;
+      const fromEnd = Math.min(c - a0, a1 - c) * mpp; if (fromEnd < .35 || fromEnd > .65) continue;
+      let side = 0, len = 0; if (Math.abs(lo - e1) < tol) { side = 1; len = hi - lo; } else if (Math.abs(hi - e0) < tol) { side = -1; len = hi - lo; } else continue;
+      len *= mpp; if (len < .5 || len > 1.6) continue;
+      const endSgn = c - a0 < a1 - c ? -1 : 1, mid = (endSgn < 0 ? a0 : a1) - endSgn * fromEnd / 2 / mpp, out = (side > 0 ? e1 : e0) + side * len / 2 / mpp;
+      found.push({ kind: 'ret', cx: t.ux ? mid : out, cy: t.ux ? out : mid, L: len, S: fromEnd, ux: t.ux ? 0 : 1, uy: t.ux ? 1 : 0, desk: t, line: true }); }
+    /* the same edge may be drawn twice; two different candidates leave it open */
+    const uniq = found.filter((r, i) => !found.slice(0, i).some(o => Math.hypot(o.cx - r.cx, o.cy - r.cy) * mpp < .12));
+    if (uniq.length === 1) { t.ret = uniq[0]; rets.push(uniq[0]); if (t.st === 'ok') { t.st = 'check'; t.why = `שלוחה ${R(uniq[0].L * 100)}×${R(uniq[0].S * 100)} ס״מ לפי קו אחד בשרטוט, בלי מלבן משלה: כדאי לוודא`; } }
+    else if (uniq.length > 1 && t.st === 'ok') { t.st = 'check'; t.why = 'יש כמה קווים שיכולים להיות שלוחה: לא ברור איזו'; } }
   return { tables: T, rets: rets.filter(r => r.desk), cabs, parts, bands };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
