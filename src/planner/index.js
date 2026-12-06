@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.61.0';
+const PVER = '1.62.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -704,7 +704,7 @@ function boot() {
       /* from a PDF, only a box whose own two diagonals run corner to corner is a cabinet: tags, toilets and dimension marks never qualify */
       let found = pr ? pr.cabs.map(c => ({ cx: c.cx, cy: c.cy, w: c.L, d: c.S, rot: c.front ? (c.ux ? (c.front > 0 ? 0 : 180) : (c.front > 0 ? 270 : 90)) : cabBack(gray, f, mpp(), c), st: c.st, why: c.why, door: c.door })) : findCabinets(cvm, gray, f, mpp(), skip);
       /* boxes that look like an X in the picture but whose lines in the PDF are not one box with its own diagonals: kept, marked for a look */
-      if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);
+      if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => (t.seenRaw !== false || t.ret) && Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);   /* only a table that really is one (a chair or a return beside it) hides a cabinet */
         found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
           .map(c => ({ ...c, st: 'check', why: 'נראה כמו X בתמונה, אבל בקווי השרטוט האלכסונים לא שייכים לאותה תיבה. אולי פיר, עמוד או סימון' }))); }
       /* a box whose X is filled in solid black (two black triangles) is the mark of a shaft or a duct, never a cabinet: a cabinet's X is two thin lines */
@@ -788,7 +788,7 @@ function boot() {
     return found.filter(t => !t.skip).map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
       if (t.mate) { const m = t.mate, mx = (t.cx + m.cx) / 2, my = (t.cy + m.cy) / 2;
-        const st = sanitize(pdBench.product, pdBench.cat, { ...pdBench.product.defaults, layout: 'pair', n: 2, w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 200, [120, 140, 160, 180]) });
+        const st = sanitize(pdBench.product, pdBench.cat, { ...pdBench.product.defaults, layout: 'pair', n: 2, w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 200, [120, 140, 160, 180]), scr: DET.pod === 'desk' });
         const W = t.L, Dp = t.S * 2, items = [{ src: { product: 'bench-desk', name: 'עמדות עבודה משותפות', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
         [t, m].forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(mx + nx * s2 * (t.S + .3) / mpp(), my + ny * s2 * (t.S + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
         return { s: 1, off: false, type: 'bench', st: 'ok', why: '', items }; }
@@ -872,7 +872,9 @@ function boot() {
   /* right after a PDF is read: confirm the scale (with a sample desk drawn to compare) and say what each colour means */
   async function setupCheck(textRatio) {
     let r = 0, why = '';
-    try { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; r = scaleFromDesks(await pdfRects(pdfjs, pdfBytes)); if (r) why = 'לפי מידות השולחנות בשרטוט'; } catch (e) { console.warn(e); }
+    try { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; /* the drawing's own dimension numbers say the scale best; then the sizes of its desks */
+      try { const sh = await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1); shapeC = { b: pdfBytes, sh }; r = scaleFromDims(sh, pdfS || D.pdfS || 1); if (r) why = 'לפי קווי המידה בשרטוט'; } catch (e) { console.warn(e); }
+      if (!r) { r = scaleFromDesks(await pdfRects(pdfjs, pdfBytes)); if (r) why = 'לפי מידות השולחנות בשרטוט'; } } catch (e) { console.warn(e); }
     if (!r && textRatio) { r = textRatio; why = 'לפי הכיתוב בשרטוט'; }
     if (!r) { r = 50; why = 'ברירת מחדל, הנפוץ בתוכניות'; }
     const setR = v => { scaleSet(.0254 / 72 * D.ptpp * v, false); D.ratio = v; };
@@ -883,7 +885,7 @@ function boot() {
     const b = $('[data-a="detect"]').getBoundingClientRect(), s0 = stage.getBoundingClientRect();
     openPop(b.left - s0.left + b.width / 2, 0, `<h4>בדיקה קצרה לפני הזיהוי</h4>
       <small>זיהיתי קנה מידה <b>1:${r}</b> (${why}). במרכז השרטוט מצויר שולחן 160×80 לדוגמה: אם הוא בגודל של השולחנות בשרטוט, זה נכון.</small>
-      <div class="mpl-chips">${[20, 25, 50, 100, 200].map(v => `<button type="button" class="mpl-chip${v === r ? ' on' : ''}" data-ratio="${v}">1:${v}</button>`).join('')}<button type="button" class="mpl-chip" data-ratio="m">מדידה ידנית</button></div>
+      <div class="mpl-chips">${[...new Set([20, 25, 50, 100, 200, r])].sort((a, z) => a - z).map(v => `<button type="button" class="mpl-chip${v === r ? ' on' : ''}" data-ratio="${v}">1:${v}</button>`).join('')}<button type="button" class="mpl-chip" data-ratio="m">מדידה ידנית</button></div>
       ${cols.length ? `<small>מה מסמן כל צבע בשרטוט?</small>` + D.colors.map((c, i) => `<div class="mpl-crow"><span class="mpl-sw" style="background:${sw(c)}"></span><div class="mpl-chips">${Object.entries(roleN).map(([k, n]) => `<button type="button" class="mpl-chip${k === 'none' ? ' on' : ''}" data-crole="${i}:${k}">${n}</button>`).join('')}</div></div>`).join('') : ''}
       <button class="mpl-b mpl-pri" data-go="1">המשך לזיהוי</button>`);
     pop.onclick = e => {
@@ -900,10 +902,13 @@ function boot() {
     if (typeof ans === 'string') DET.pod = ans;
     else { DET.pod = ''; let pr = null; try { pr = await pdfRead(); } catch (e) { console.warn(e); }
       const hasCol = !!(D.colors && D.colors.length), nThin = pr && pr.parts ? pr.parts.length : 0;
-      if (nThin || hasCol) {
+      /* desks standing face to face: a desk-top screen may run between them */
+      const dk = pr ? pr.tables.filter(t => t.kind === 'desk' && !t.ret) : [], nPair = dk.filter(t => dk.some(o => o !== t && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05 && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && Math.abs(Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S) < .1)).length / 2;
+      if (nThin || hasCol || nPair >= 1) {
         const b = $('[data-a="detect"]').getBoundingClientRect(), s0 = stage.getBoundingClientRect();
         openPop(b.left - s0.left + b.width / 2, 0, `<h4>יש מחיצות בשרטוט?</h4><small>בשרטוט לא כתוב במפורש איפה המחיצות, אז אני שואלת לפני שאני שמה.</small>
           <button class="mpl-opt" data-pod="none"><b>אין מחיצות</b><small>שולחנות בלבד. שניים גב אל גב הם עמדה משותפת</small></button>`
+          + (nPair >= 1 ? `<button class="mpl-opt" data-pod="desk"><b>מחיצות אקוסטיות על השולחן</b><small>בין שולחנות שעומדים זה מול זה (${Math.round(nPair)} זוגות): מחיצה בגובה 40 ס״מ על מחזיקים</small></button>` : '')
           + (hasCol ? `<button class="mpl-opt" data-pod="color"><b>המחיצות מסומנות בצבע</b><small>מחיצת אלומיניום בכל קו צבעוני (אדום, כחול או אחר) שצמוד לשולחן</small></button>` : '')
           + (nThin ? `<button class="mpl-opt" data-pod="frameless"><b>מחיצות פריימלס סביב השולחנות</b><small>${nThin} קווים כפולים דקים: כל שולחן כזה הופך לעמדה בצורת ח</small></button>
           <button class="mpl-opt" data-pod="alu"><b>מחיצות אלומיניום בקווים הדקים</b><small>מחיצה דקה בכל אחד מ-${nThin} הקווים הכפולים שליד שולחנות</small></button>` : ''));

@@ -377,9 +377,17 @@ export async function pdfShapes(pdfjs, bytes, s) {
   /* boxes drawn as four separate lines: two equal horizontal lines joined at both ends by vertical ones */
   const hs = [], vs = [];
   for (const [a, b] of segs) { if (Math.abs(a[1] - b[1]) < .4 && Math.abs(a[0] - b[0]) > 3) hs.push([a[1], Math.min(a[0], b[0]), Math.max(a[0], b[0])]); else if (Math.abs(a[0] - b[0]) < .4 && Math.abs(a[1] - b[1]) > 3) vs.push([a[0], Math.min(a[1], b[1]), Math.max(a[1], b[1])]); }
+  /* an edge hidden in its middle by what stands on it (a chair drawn over the desk's front): two pieces on one line, each reaching a corner, are one edge.
+     The gap may take up to 45% of the edge and each piece is at least 15% of it */
+  const bridge = arr => { const by = new Map(); arr.forEach(l => { const k = Math.round(l[0] / .8); (by.get(k) || by.set(k, []).get(k)).push(l); }); const add = [];
+    for (const g of by.values()) { if (g.length < 2 || g.length > 40) continue; g.sort((a, z) => a[1] - z[1]);
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const a = g[i], z = g[j], gap = z[1] - a[2], span = z[2] - a[1]; if (gap <= 1.2 || Math.abs(a[0] - z[0]) > .4) continue;
+        if (gap <= span * .45 && a[2] - a[1] >= span * .15 && z[2] - z[1] >= span * .15) add.push([(a[0] + z[0]) / 2, a[1], z[2]]); } }
+    return add; };
+  const hsB = hs.concat(bridge(hs)), vsB = vs.concat(bridge(vs));
   const B = 1.5, kk = (a, b) => Math.round(a / B) + ',' + Math.round(b / B), hm = new Map(), vm = new Map();
-  hs.forEach(h => { const k = kk(h[1], h[2]); (hm.get(k) || hm.set(k, []).get(k)).push(h); });
-  vs.forEach(v => { const k = kk(v[1], v[2]); (vm.get(k) || vm.set(k, []).get(k)).push(v[0]); });
+  hsB.forEach(h => { const k = kk(h[1], h[2]); (hm.get(k) || hm.set(k, []).get(k)).push(h); });
+  vsB.forEach(v => { const k = kk(v[1], v[2]); (vm.get(k) || vm.set(k, []).get(k)).push(v[0]); });
   const vAt = (x, ya, yb) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = vm.get((Math.round(ya / B) + i) + ',' + (Math.round(yb / B) + j)); if (l && l.some(vx => Math.abs(vx - x) < 1.2)) return true; } return false; };
   for (const list of hm.values()) {
     if (list.length < 2 || list.length > 60) continue; list.sort((a, z) => a[0] - z[0]);
@@ -416,7 +424,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
     }
   }
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
-  let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5]]; }); } catch (e) {}
+  let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5], i.str.trim()]; }); } catch (e) {}
   return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs };
 }
 
@@ -440,6 +448,17 @@ export function titleBands(rects) {
   }
   return out;
 }
+/* the drawing's scale from its own dimensions: a written number (cm) beside a line of matching direction gives a ratio; the standard ratio most of them agree on wins.
+   sh: pdfShapes() output read at s pixels per point. Returns the ratio (50 for 1:50) or 0 */
+export function scaleFromDims(sh, s) {
+  const STD = [10, 20, 25, 40, 50, 75, 80, 100, 125, 150, 200], votes = new Map(), near = 16 * s;
+  const lines = sh.hs.map(([y, a, b]) => [(a + b) / 2, y, b - a]).concat(sh.vs.map(([x, a, b]) => [x, (a + b) / 2, b - a])).filter(l => l[2] > 12 * s);
+  for (const t of sh.texts || []) { if (!/^\d{2,4}$/.test(t[2] || '')) continue; const v = +t[2]; if (v < 30 || v > 2000) continue; const seen = new Set();
+    for (const l of lines) { if (Math.abs(l[0] - t[0]) > near + l[2] * .12 || Math.abs(l[1] - t[1]) > near + l[2] * .12) continue;
+      const r = v / (l[2] / s / 72 * 2.54), k = STD.find(q => Math.abs(r - q) / q < .025); if (k && !seen.has(k)) { seen.add(k); votes.set(k, (votes.get(k) || 0) + 1); } } }
+  const top = [...votes.entries()].sort((a, b) => b[1] - a[1]); if (!top.length || top[0][1] < 4 || (top[1] && top[0][1] < top[1][1] * 1.6)) return 0;
+  return top[0][0];
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -451,7 +470,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2) cabs.push({ ...b, st: S < 35 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : '' }); continue; }
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
-    else if (L >= 200 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
+    else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
     else if (L >= 50 && L <= 160 && S >= 35 && S <= 65.5) rets.push({ ...b, kind: 'ret' });   /* any box standing at the end of a desk, whatever is written in it ("מדפסת"), is its return (owner's rule) */
   }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
