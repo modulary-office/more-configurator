@@ -704,6 +704,10 @@ function boot() {
       if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);
         found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
           .map(c => ({ ...c, st: 'check', why: 'נראה כמו X בתמונה, אבל בקווי השרטוט האלכסונים לא שייכים לאותה תיבה. אולי פיר, עמוד או סימון' }))); }
+      /* a box whose X is filled in solid black (two black triangles) is the mark of a shaft or a duct, never a cabinet: a cabinet's X is two thin lines */
+      { const gd = gray.data, gw = gray.cols, gh = gray.rows;
+        found = found.filter(c => { const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp() * f * .82, hh = (hz ? c.d : c.w) / 2 / mpp() * f * .82, x0 = Math.max(0, Math.round(c.cx * f - hw)), x1 = Math.min(gw - 1, Math.round(c.cx * f + hw)), y0 = Math.max(0, Math.round(c.cy * f - hh)), y1 = Math.min(gh - 1, Math.round(c.cy * f + hh));
+          let n = 0, dk = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { n++; if (gd[y * gw + x] < 90) dk++; } return !n || dk / n < .3; }); }
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* same colours as the desks already placed, when there are any */
       const dk = D.items.find(i => CHAIR_FOR.includes(i.product) && i.state && i.state.decor); if (dk) Object.assign(base, { body: dk.state.rbody || dk.state.decor, face: dk.state.decor });
