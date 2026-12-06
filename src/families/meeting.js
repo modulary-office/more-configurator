@@ -13,7 +13,7 @@ const FALLBACK = { id: '', he: '', hex: '#2b2b2d' };
 const byId = (arr, id) => (arr || []).find(x => x.id === id) || (arr || [])[0] || FALLBACK;
 const SHAPES = { rect: 'ישרה', round: 'פינות מעוגלות', ellipse: 'אליפסה', oval: 'אובאלית', egg: 'ביצתית' };
 const LEGS = { cone: 'רגלי קונוס', wave: 'רגלי גלי', posts: 'אינטל, רגל ישרה', loop: 'רוז, מסגרת סגורה', xleg: 'איקס', aframe: 'ברצלונה', trapez: 'לוטוס, טרפז',
-  pizza: 'רגל פיצה, בסיס עגול שטוח', bonfire: 'רגל מדורה, מוטות מצטלבים' };
+  pizza: 'רגל פיצה, בסיס עגול שטוח', bonfire: 'רגל מדורה, פרופיל 70×30 מצטלב' };
 const EDGES = { straight: 'קנט ישר', bevel: 'קנט מדוקק' };
 const H = .75, T = .028;
 const MIDS = { cabinet: 'תיבה 40×40 ס״מ באמצע', hh: 'רגלי ח פנימיות' };
@@ -154,14 +154,16 @@ export const meeting = {
             G.legs.add(mk(new THREE.CylinderGeometry(.038, .038, yt - .024, 32), legMat, x, (yt - .024) / 2 + .018, 0));
             G.legs.add(mk(new THREE.CylinderGeometry(.16, .16, .006, 32), legMat, x, yt - .003, 0));
           } else if (style === 'bonfire') {
-            /* "bonfire" leg: straight rods leaning through one another like the sticks of a campfire, a ring where they cross */
-            const rb = Math.min(.34, Math.max(.2, Math.min(L, D) * .28)), rt = rb * .8, nR = 4, yc = yt * .5;
-            for (let i = 0; i < nR; i++) { const a = i / nR * Math.PI * 2 + Math.PI / nR, p0 = new THREE.Vector3(x + rb * Math.cos(a), .004, rb * Math.sin(a)), p1 = new THREE.Vector3(x - rt * Math.cos(a), yt - .004, -rt * Math.sin(a));
-              const len = p0.distanceTo(p1), rod = mk(new THREE.CylinderGeometry(.014, .014, len, 16), legMat, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
-              rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize()); G.legs.add(rod);
-              G.legs.add(mk(new THREE.CylinderGeometry(.022, .022, .006, 16), footMat, p0.x, .003, p0.z)); }
-            G.legs.add(mk(new THREE.TorusGeometry(.03, .008, 12, 32).rotateX(Math.PI / 2), legMat, x, yc, 0));
-            G.legs.add(mk(new THREE.CylinderGeometry(rt + .03, rt + .03, .006, 32), legMat, x, yt - .003, 0));
+            /* "bonfire" leg (owner's sample): three flat steel bars, profile 70 × 30 mm, leaning through one another at the middle.
+               Each bar stands on edge in a plane through the table's axis, so from in front of a bar one sees its 30 mm face and the 70 mm runs up the slope */
+            const rb = Math.min(.42, Math.max(.24, Math.min(L, D) * .36)), rt = rb * .62, nR = 3, PW = .03, PD = .07;
+            for (let i = 0; i < nR; i++) { const a = i / nR * Math.PI * 2 + Math.PI / 6, p0 = new THREE.Vector3(x + rb * Math.cos(a), .03, rb * Math.sin(a)), p1 = new THREE.Vector3(x - rt * Math.cos(a), yt - .03, -rt * Math.sin(a));
+              const dir = p1.clone().sub(p0), len = dir.length() + .07; dir.normalize();
+              const tx = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)), tz = new THREE.Vector3().crossVectors(tx, dir).normalize();
+              const bar = mk(new THREE.BoxGeometry(PW, len, PD), legMat, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
+              bar.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(tx, dir, tz)); G.legs.add(bar);
+              G.legs.add(mk(new THREE.CylinderGeometry(.018, .018, .008, 16), footMat, p0.x, .004, p0.z)); }
+            G.legs.add(mk(new THREE.CylinderGeometry(rt + .04, rt + .04, .006, 32), legMat, x, yt - .003, 0));
           } else if (style === 'cone') {
             const rb = Math.min(.34, Math.max(.22, D * .27)), rt = rb * .5;
             G.legs.add(mk(new THREE.CylinderGeometry(rt, rb, yt - .004, 48), legMat, x, (yt - .004) / 2 + .004, 0));
