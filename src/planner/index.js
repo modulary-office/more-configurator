@@ -19,6 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
+const PVER = '1.58.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -63,7 +64,7 @@ function boot() {
   const el = document.createElement('div'); el.className = 'mpl'; el.dir = 'rtl';
   el.innerHTML = `
   <header class="mpl-bar">
-    <b class="mpl-logo">תכנון חלל<i>בטא</i></b>
+    <b class="mpl-logo">תכנון חלל<i>בטא</i><small class="mpl-ver" title="גרסת הכלי">${PVER}</small></b>
     <button class="mpl-b" data-a="upload">העלאת שרטוט</button>
     <button class="mpl-b" data-a="scale" disabled>קנה מידה</button>
     <button class="mpl-b mpl-pri" data-a="add" disabled>+ הוספת פריט</button>
@@ -153,6 +154,7 @@ function boot() {
     try {
       const { product, cat, family } = await prod(it.product); pdata[it.product] = { product, cat, family };
       dispose(it.id);
+      if (!D.items.includes(it)) return;   /* removed while its model was loading: nothing to show */
       const host = new THREE.Group(), inner = new THREE.Group(); host.add(inner);
       const S = JSON.parse(JSON.stringify(it.state));
       const P = family.create({ THREE, scene: inner, renderer, maxAniso, ao: new THREE.Mesh(), S, product, cat, tweenColor: (m, hex) => m.color.set(hex), showDims: () => false });
@@ -480,14 +482,15 @@ function boot() {
       hint.textContent = '';
       /* a new drawing starts clean: the items of the previous drawing do not belong on it. They are kept aside (and in the browser's store) and one tap brings them back */
       const old = D.items.slice(), kx = D.iw ? c.width / D.iw : 1, ky = D.ih ? c.height / D.ih : 1;
-      if (old.length) { detEnd(); closePop(); idb.set('prev-items', JSON.parse(JSON.stringify(old))); old.forEach(it => dispose(it.id)); D.items = []; sel = null; list(); }
+      if (old.length) { detEnd(); closePop(); idb.set('prev-items', JSON.parse(JSON.stringify(old))); D.items = []; sel = null; list(); }
+      Object.keys(rt).forEach(dispose);   /* every model in the scene goes with the old drawing, also one left behind by an earlier slip */
       await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty();
       if (old.length) setTimeout(() => toast(`שרטוט חדש: ${old.length} הפריטים מהשרטוט הקודם הוסרו`, 'החזרה', () => { old.forEach(it => { it.px *= kx; it.py *= ky; D.items.push(it); build(it); }); list(); draw(); dirty(); }), 300);
       if (ratio >= 0 && ptpp) setupCheck(ratio);
       else setMode('scale');
     } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
   }
-  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); pdfS = D.pdfS || 0; buildArch(); list(); for (const it of D.items) await build(it); }
+  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); pdfS = D.pdfS || 0; buildArch(); list(); const mine = D; for (const it of mine.items) { if (D !== mine || !D.items.includes(it)) break; await build(it); } }   /* a new drawing or a new plan started meanwhile: stop bringing the old items in */
 
   /* ---------------- buttons ---------------- */
   el.addEventListener('click', e => {
@@ -748,13 +751,23 @@ function boot() {
     if (pr && pr.tables.length) { const tx = shapeC.sh.texts || [];
       /* a box full of writing (six lines or more) is a note or a title cell, not a table */
       found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); /* an L-shaped desk: the worker sits in the inner corner, on the side the return reaches out to. This holds whatever chairs are drawn */
+      found.forEach(t => { t.seenRaw = !!t.seen; });
       found.forEach(t => { if (t.kind !== 'desk' || !t.ret) return; const sd = Math.sign((t.ret.cx - t.cx) * -t.uy + (t.ret.cy - t.cy) * t.ux) || 1; t.sit = sd; t.seen = true; t.unsure = ''; });
       /* a box with no chair and no return that is shut in by walls on three sides or more is a niche (an electricity cabinet, a shaft, a store), not a desk */
-      { const gd = gray.data, gw = gray.cols, gh = gray.rows, wallAt = (xa, ya, xb, yb) => { let n = 0, k = 0; for (let y = Math.max(0, Math.round(ya)); y <= Math.min(gh - 1, Math.round(yb)); y++) for (let x = Math.max(0, Math.round(xa)); x <= Math.min(gw - 1, Math.round(xb)); x++) { n++; if (gd[y * gw + x] < 215) k++; } return n > 0 && k / n > .45; };
+      { const gd = gray.data, gw = gray.cols, gh = gray.rows, wallAt = (xa, ya, xb, yb, min = .45) => { let n = 0, k = 0; for (let y = Math.max(0, Math.round(ya)); y <= Math.min(gh - 1, Math.round(yb)); y++) for (let x = Math.max(0, Math.round(xa)); x <= Math.min(gw - 1, Math.round(xb)); x++) { n++; if (gd[y * gw + x] < 215) k++; } return n > 0 && k / n > min; };
         const a = .03 / mpp() * f, b2 = .11 / mpp() * f;
+        /* thick solid walls (20 cm and more of fill) on three sides: the core of the building, a stair or a shelter. Nothing of ours stands there, whatever looks like a chair beside it */
+        const b3 = .2 / mpp() * f;
+        found = found.filter(t => { if (t.ret) return true; const x0 = t.x0 * f, x1 = t.x1 * f, y0 = t.y0 * f, y1 = t.y1 * f, mx = (x1 - x0) * .12, my = (y1 - y0) * .12;
+          return [wallAt(x0 - b3, y0 + my, x0 - a, y1 - my, .75), wallAt(x1 + a, y0 + my, x1 + b3, y1 - my, .75), wallAt(x0 + mx, y0 - b3, x1 - mx, y0 - a, .75), wallAt(x0 + mx, y1 + a, x1 - mx, y1 + b3, .75)].filter(Boolean).length < 3; });
         found = found.filter(t => { if (t.kind !== 'desk' || t.seen || t.ret) return true; const x0 = t.x0 * f, x1 = t.x1 * f, y0 = t.y0 * f, y1 = t.y1 * f, mx = (x1 - x0) * .12, my = (y1 - y0) * .12;
           const sides = [wallAt(x0 - b2, y0 + my, x0 - a, y1 - my), wallAt(x1 + a, y0 + my, x1 + b2, y1 - my), wallAt(x0 + mx, y0 - b2, x1 - mx, y0 - a), wallAt(x0 + mx, y1 + a, x1 - mx, y1 + b2)].filter(Boolean).length;
           return sides < 3; }); }
+      /* when the drawing shows chairs at most of its desks, a table with no chair at all (and no return) is not furniture of ours: in doubt, leave it out (owner's rule).
+         A drawing with no chairs anywhere keeps them, marked for a look */
+      { const dk = found.filter(t => t.kind === 'desk');
+        DET.chairsDrawn = dk.length >= 3 && dk.filter(t => t.seenRaw).length >= dk.length * .5;
+        if (DET.chairsDrawn) found = found.filter(t => t.kind === 'desk' ? (t.seenRaw || t.ret) : !t.chairs || t.chairs[0].length + t.chairs[1].length > 0); }
       found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
@@ -764,6 +777,7 @@ function boot() {
     /* two desks back to back along their long edge, a chair on each outer side: one shared workstation (owner's rule), unless the designer chose frameless booths */
     const podMode = DET.pod || 'none', pdBench = pdata['bench-desk'] = pdata['bench-desk'] || await prod('bench-desk');
     const pdC = pdata.counter = pdata.counter || await prod('counter');
+    const pdMgr = pdata['manager-desk'] = pdata['manager-desk'] || await prod('manager-desk');
     found.forEach(t => { t.mate = null; t.skip = false; });
     if (podMode !== 'frameless') found.forEach(t => { if (t.kind !== 'desk' || t.mate || t.skip || t.ret) return;
       const m = found.find(o => o !== t && o.kind === 'desk' && !o.mate && !o.skip && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
@@ -805,11 +819,13 @@ function boot() {
         if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
         return { s: 1, off: false, type: 'pod', st: t.st, why: t.why, items };
       }
-      const pat = { ...pdDesk.product.defaults, w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 100, [60, 70, 80, 90]) };
+      /* the return goes in under the desk: the top rides on the return's cabinet, a manager's desk (owner's rule). Its return is measured from the desk's far edge */
+      const mgr = !!(t.ride && t.ret), pdD = mgr ? pdMgr : pdDesk, pidD = mgr ? 'manager-desk' : 'office-desk', nmD = mgr ? 'שולחן מנהל' : 'שולחן עבודה';
+      const pat = { ...pdD.product.defaults, ret: 'none', w: snap(t.L * 100, [120, 140, 150, 160, 170, 180, 200]), d: snap(t.S * 100, [60, 70, 80, 90]) };
       /* the return: on the sitter's right when it lies toward the desk's local +x (the sitter faces the desk) */
-      if (t.ret) { const along = ((t.ret.cx - t.cx) * t.ux + (t.ret.cy - t.cy) * t.uy) * (t.sit < 0 ? -1 : 1); Object.assign(pat, { layout: 'single', ret: along > 0 ? 'right' : 'left', rw: snap(t.ret.L * 100, [60, 70, 80, 90, 100, 110, 120, 140, 160]) }); }
-      const st = sanitize(pdDesk.product, pdDesk.cat, pat);
-      const items = [{ src: { product: 'office-desk', name: 'שולחן עבודה', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100, ret: t.ret ? { px: t.ret.cx, py: t.ret.cy, w: t.ret.L, d: t.ret.S, rot: deg(t.ret.ux, t.ret.uy) } : null }];
+      if (t.ret) { const along = ((t.ret.cx - t.cx) * t.ux + (t.ret.cy - t.cy) * t.uy) * (t.sit < 0 ? -1 : 1); Object.assign(pat, { layout: 'single', ret: along > 0 ? 'right' : 'left', rw: snap(t.ret.L * 100, [60, 70, 80, 90, 100, 110, 120, 140, 160]) }); if (mgr) Object.assign(pat, { rtype: 'ride', rw: snap(((t.ret.out || t.ret.L) + t.S) * 100, [120, 140, 160, 180, 200]) }); }
+      const st = sanitize(pdD.product, pdD.cat, pat);
+      const items = [{ src: { product: pidD, name: nmD, state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100, ret: t.ret ? { px: t.ret.cx, py: t.ret.cy, w: t.ret.L, d: t.ret.S, rot: deg(t.ret.ux, t.ret.uy) } : null }];
       if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
       if (t.guests) [-1, 1].forEach(k => { const [x, y] = P(k * t.L / 4, -s * (t.S / 2 + .34)); items.push(guestAt(x, y, rot)); });   /* guest chairs: on legs, never on castors (owner's rule) */
       return { s: 1, off: false, type: 'desk', st: t.st, why: t.why, items };
@@ -1018,9 +1034,9 @@ function boot() {
 
   if (NO3D) { const b3 = $('[data-v="3d"]'); b3.disabled = true; b3.title = 'תלת מימד לא זמין בדפדפן הזה. השרטוט, הזיהוי והרשימה עובדים כרגיל'; const bl = $('[data-a="look"]'); if (bl) bl.hidden = true; }
   /* test hook */
-  el._mpl = { view: (x, y, z) => { V.z = z; V.ox = stage.clientWidth / 2 - x * z; V.oy = stage.clientHeight / 2 - y * z; draw(); }, detAll, det: DET, pdfRead, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+  el._mpl = { models: () => Object.keys(rt).length, view: (x, y, z) => { V.z = z; V.ox = stage.clientWidth / 2 - x * z; V.oy = stage.clientHeight / 2 - y * z; draw(); }, detAll, det: DET, pdfRead, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
-  idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d).then(() => { if (D.pdfS) idb.get('pdf').then(b => { if (b) pdfBytes = b; }); }); });
+  idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) { const p0 = pdfBytes; loadProject(d).then(() => { if (D.pdfS && pdfBytes === p0) idb.get('pdf').then(b => { if (b && pdfBytes === p0) pdfBytes = b; }); }); } });
   draw();
 }
 boot();
