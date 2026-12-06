@@ -70,3 +70,8 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - An L-shaped desk faces the side its return reaches out to (the worker sits in the inner corner). This decides the desk's direction before any chair count. Checked on three plans by eye.
 - The planner's edit screen shows the leg models with their pictures above the configurator, as on the site's desk page.
 - Plans are examples for learning rules; no rule may know a particular plan.
+
+## Partitions by colour, returns without a box (v1.54.0)
+- The partition question now offers: none / "the partitions are marked in colour" (an aluminium partition on every coloured line that stands by a desk, red, blue or other; none in rooms without such a line) / frameless booths / aluminium on the thin double lines. Thin double lines are never used unless chosen.
+- Coloured lines are matched by the direction of their ink, so thin outlined bars count too.
+- A return drawn without its own box (one line leaving the desk's long edge at a right angle, 35–65 cm in from its end, 50–160 cm long) is taken as the return and the desk is marked "דורש בדיקה".

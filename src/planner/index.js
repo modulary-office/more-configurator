@@ -696,7 +696,7 @@ function boot() {
   }
   /* partitions marked in red or blue: 150 cm, fabric above a melamine half */
   const PART = { shape: 'I', h: 150, fill: 'combo', fab: 'rm002', dec: 'm3207', ral: '9016', top: 'none' };
-  function detParts() { detEnd(); DET.kind = 'parts'; withCV('מחפש קווים צבעוניים…', async cvm => { DET.cand = await partCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי קווים אדומים או כחולים'); }); }
+  function detParts() { detEnd(); DET.kind = 'parts'; DET.pod = 'color'; withCV('מחפש קווים צבעוניים…', async cvm => { DET.cand = await partCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי קווים אדומים או כחולים'); }); }
   /* desks and meeting tables, each with its chairs: the work chair on the side the drawing shows one, two guest chairs facing it when drawn,
      chairs all round a meeting table */
   /* the PDF's rectangles, read once per file and sorted again at each scale */
@@ -705,7 +705,7 @@ function boot() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
-    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin); r.curves = chairPieces(shapeC.sh, mpp()); shapeC.r = r; shapeC.m = mpp(); return r;
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs }); r.curves = chairPieces(shapeC.sh, mpp()); shapeC.r = r; shapeC.m = mpp(); return r;
   }
   /* the frameless screens touching a desk: along it on the side away from the chair, or closing one of its ends. Marks them used */
   function podFor(t, pr, s) {
@@ -782,12 +782,19 @@ function boot() {
       const pd = pdata['partition-thin'] = await prod('partition-thin'), f = Math.min(1, mpp() / .01);
       const c = document.createElement('canvas'); c.width = Math.round(D.iw * f); c.height = Math.round(D.ih * f); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const rgba = cvm.imread(c), roles = (D.colors || []).filter(x => x.role === 'part');
-      const bars = D.colors ? roles.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp()); rgba.delete();
+      let bars = D.colors ? roles.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp());
+      /* "the partitions are the coloured lines": every coloured bar that stands by a desk, whatever its colour (red, blue or another), and none in ordinary rooms without one */
+      if ((DET.pod || '') === 'color') { const pr0 = await pdfRead(), ds = pr0 ? pr0.tables.filter(t => t.kind === 'desk').concat(pr0.rets) : [], g = .25 / mpp();
+        const all = (D.colors && D.colors.length ? D.colors.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp()));
+        const nearDesk = b => !ds.length || ds.some(t => { const x0 = t.x0 !== undefined ? t.x0 : t.cx - (t.ux ? t.L : t.S) / 2 / mpp(), x1 = t.x1 !== undefined ? t.x1 : t.cx + (t.ux ? t.L : t.S) / 2 / mpp(), y0 = t.y0 !== undefined ? t.y0 : t.cy - (t.ux ? t.S : t.L) / 2 / mpp(), y1 = t.y1 !== undefined ? t.y1 : t.cy + (t.ux ? t.S : t.L) / 2 / mpp();
+          const hl = b.len / 2 / mpp(), hz = b.rot % 180 === 0, bx0 = b.cx - (hz ? hl : 0), bx1 = b.cx + (hz ? hl : 0), by0 = b.cy - (hz ? 0 : hl), by1 = b.cy + (hz ? 0 : hl); return bx0 - g < x1 && x0 - g < bx1 && by0 - g < y1 && y0 - g < by1; });
+        bars = all.filter(nearDesk).filter((b, i, a) => !a.slice(0, i).some(o => Math.hypot(o.cx - b.cx, o.cy - b.cy) * mpp() < .15)); }
+      rgba.delete();
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* frameless screens round the desks of an open space: thin double lines touching a desk */
       const pr = await pdfRead(), fl = [];
       const pm = DET.pod || 'none', pid = pm === 'alu' ? 'partition-thin' : 'partition-frameless', pnm = pm === 'alu' ? 'מחיצה דקה' : 'מחיצה פריימלס';
-      if (pr && pr.parts.length && pm !== 'none') { const pf = pdata[pid] = pdata[pid] || await prod(pid), fb = { ...JSON.parse(JSON.stringify(pf.product.defaults || {})), ...(pm === 'alu' ? PART : {}) };
+      if (pr && pr.parts.length && (pm === 'alu' || pm === 'frameless')) { const pf = pdata[pid] = pdata[pid] || await prod(pid), fb = { ...JSON.parse(JSON.stringify(pf.product.defaults || {})), ...(pm === 'alu' ? PART : {}) };
         /* a screen never stands between a desk and its chair */
         pr.parts.filter(q => !q.used && !(q.desks || []).some(d => d.sit && Math.sign(((q.cx - d.cx) * -d.uy + (q.cy - d.cy) * d.ux)) === d.sit)).forEach(q => { const L = q.L * 100, best = [60, 80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
           const st = sanitize(pf.product, pf.cat, { ...fb, shape: 'I', w: best.w, n: best.n }), w = best.n * best.w / 100;
@@ -829,12 +836,14 @@ function boot() {
     if (needScale()) return;
     if (typeof ans === 'string') DET.pod = ans;
     else { DET.pod = ''; let pr = null; try { pr = await pdfRead(); } catch (e) { console.warn(e); }
-      if (pr && pr.parts && pr.parts.length) {
+      const hasCol = !!(D.colors && D.colors.length), nThin = pr && pr.parts ? pr.parts.length : 0;
+      if (nThin || hasCol) {
         const b = $('[data-a="detect"]').getBoundingClientRect(), s0 = stage.getBoundingClientRect();
-        openPop(b.left - s0.left + b.width / 2, 0, `<h4>יש קווים דקים סביב שולחנות</h4><small>מצאתי ${pr.parts.length} קווים כפולים דקים שצמודים לשולחנות. בשרטוט לא כתוב מה הם. מה לשים שם?</small>
-          <button class="mpl-opt" data-pod="none"><b>אין מחיצות</b><small>שולחנות רגילים. שניים גב אל גב הם עמדה משותפת</small></button>
-          <button class="mpl-opt" data-pod="frameless"><b>מחיצות פריימלס</b><small>כל שולחן עם קווים סביבו הופך לעמדה בצורת ח עם פלטה</small></button>
-          <button class="mpl-opt" data-pod="alu"><b>מחיצות אלומיניום</b><small>שולחנות ועמדות משותפות, ומחיצה דקה בכל קו</small></button>`);
+        openPop(b.left - s0.left + b.width / 2, 0, `<h4>יש מחיצות בשרטוט?</h4><small>בשרטוט לא כתוב במפורש איפה המחיצות, אז אני שואלת לפני שאני שמה.</small>
+          <button class="mpl-opt" data-pod="none"><b>אין מחיצות</b><small>שולחנות בלבד. שניים גב אל גב הם עמדה משותפת</small></button>`
+          + (hasCol ? `<button class="mpl-opt" data-pod="color"><b>המחיצות מסומנות בצבע</b><small>מחיצת אלומיניום בכל קו צבעוני (אדום, כחול או אחר) שצמוד לשולחן</small></button>` : '')
+          + (nThin ? `<button class="mpl-opt" data-pod="frameless"><b>מחיצות פריימלס סביב השולחנות</b><small>${nThin} קווים כפולים דקים: כל שולחן כזה הופך לעמדה בצורת ח</small></button>
+          <button class="mpl-opt" data-pod="alu"><b>מחיצות אלומיניום בקווים הדקים</b><small>מחיצה דקה בכל אחד מ-${nThin} הקווים הכפולים שליד שולחנות</small></button>` : ''));
         pop.onclick = e => { const t = e.target.closest('[data-pod]'); if (!t) return; e.stopPropagation(); pop.onclick = null; closePop(); detAll(t.dataset.pod); };
         return; } }
     detEnd(); DET.kind = 'all';
