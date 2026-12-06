@@ -707,7 +707,8 @@ function boot() {
       /* a box whose X is filled in solid black (two black triangles) is the mark of a shaft or a duct, never a cabinet: a cabinet's X is two thin lines */
       { const gd = gray.data, gw = gray.cols, gh = gray.rows;
         found = found.filter(c => { const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp() * f * .82, hh = (hz ? c.d : c.w) / 2 / mpp() * f * .82, x0 = Math.max(0, Math.round(c.cx * f - hw)), x1 = Math.min(gw - 1, Math.round(c.cx * f + hw)), y0 = Math.max(0, Math.round(c.cy * f - hh)), y1 = Math.min(gh - 1, Math.round(c.cy * f + hh));
-          let n = 0, dk = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { n++; if (gd[y * gw + x] < 90) dk++; } return !n || dk / n < .3; }); }
+          let n = 0, dk = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { n++; if (gd[y * gw + x] < 90) dk++; }
+          return !n || dk / n < .3; }); }
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* same colours as the desks already placed, when there are any */
       const dk = D.items.find(i => CHAIR_FOR.includes(i.product) && i.state && i.state.decor); if (dk) Object.assign(base, { body: dk.state.rbody || dk.state.decor, face: dk.state.decor });
@@ -748,6 +749,12 @@ function boot() {
       /* a box full of writing (six lines or more) is a note or a title cell, not a table */
       found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); /* an L-shaped desk: the worker sits in the inner corner, on the side the return reaches out to. This holds whatever chairs are drawn */
       found.forEach(t => { if (t.kind !== 'desk' || !t.ret) return; const sd = Math.sign((t.ret.cx - t.cx) * -t.uy + (t.ret.cy - t.cy) * t.ux) || 1; t.sit = sd; t.seen = true; t.unsure = ''; });
+      /* a box with no chair and no return that is shut in by walls on three sides or more is a niche (an electricity cabinet, a shaft, a store), not a desk */
+      { const gd = gray.data, gw = gray.cols, gh = gray.rows, wallAt = (xa, ya, xb, yb) => { let n = 0, k = 0; for (let y = Math.max(0, Math.round(ya)); y <= Math.min(gh - 1, Math.round(yb)); y++) for (let x = Math.max(0, Math.round(xa)); x <= Math.min(gw - 1, Math.round(xb)); x++) { n++; if (gd[y * gw + x] < 215) k++; } return n > 0 && k / n > .45; };
+        const a = .03 / mpp() * f, b2 = .11 / mpp() * f;
+        found = found.filter(t => { if (t.kind !== 'desk' || t.seen || t.ret) return true; const x0 = t.x0 * f, x1 = t.x1 * f, y0 = t.y0 * f, y1 = t.y1 * f, mx = (x1 - x0) * .12, my = (y1 - y0) * .12;
+          const sides = [wallAt(x0 - b2, y0 + my, x0 - a, y1 - my), wallAt(x1 + a, y0 + my, x1 + b2, y1 - my), wallAt(x0 + mx, y0 - b2, x1 - mx, y0 - a), wallAt(x0 + mx, y1 + a, x1 - mx, y1 + b2)].filter(Boolean).length;
+          return sides < 3; }); }
       found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
