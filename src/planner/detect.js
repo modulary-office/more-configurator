@@ -122,7 +122,10 @@ export function findColorBars(cv, rgba, f, mpp, rgb = null) {
 /* ---------- 4. walls and the glass facade ---------- */
 /* heavy: Mat of the heavy lines only (white on black), struct: Mat of grey structure fills, both at drawing scale.
    Returns { walls: [{o,h}], glass: [{o,h}] } in drawing pixels */
-export function findWalls(cv, heavy, struct, mpp) {
+export function findWalls(cv, heavy, struct, mpp, ink = null, doors = null) {
+  /* grey strokes packed into a solid band are a wall's fill: closed over their gaps, then anything thinner than 8 cm (a lone grey line, a dashed swing) is dropped */
+  if (ink && struct) { const p0 = m => Math.max(1, Math.round(m / mpp)), k1 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(p0(.06), p0(.06))), k2 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(p0(.08), p0(.08))), t = new cv.Mat();
+    cv.morphologyEx(ink, t, cv.MORPH_CLOSE, k1); cv.morphologyEx(t, t, cv.MORPH_OPEN, k2); cv.bitwise_or(struct, t, struct); t.delete(); k1.delete(); k2.delete(); }
   const px = m => Math.max(1, Math.round(m / mpp)), K = n => cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(n, n));
   const C = new cv.Mat(), k1 = K(px(.13)); cv.morphologyEx(heavy, C, cv.MORPH_CLOSE, k1); k1.delete();
   /* drop text, tags and symbols: small pieces that are not long */
@@ -149,7 +152,17 @@ export function findWalls(cv, heavy, struct, mpp) {
   const er = new cv.Mat(), k3 = K(px(.75)); cv.erode(foot, er, k3); k3.delete(); const band = new cv.Mat(); cv.subtract(foot, er, band); er.delete();
   const glass = new cv.Mat(); cv.bitwise_and(all, band, glass);
   const nb = new cv.Mat(); cv.bitwise_not(band, nb); const walls = new cv.Mat(); cv.bitwise_and(all, nb, walls);
-  if (struct) { const sIn = new cv.Mat(); cv.bitwise_and(struct, foot, sIn); const ng = new cv.Mat(); cv.bitwise_not(glass, ng); cv.bitwise_and(sIn, ng, sIn); cv.bitwise_or(walls, sIn, walls); sIn.delete(); ng.delete(); }
+  if (struct) { const sIn = new cv.Mat(); cv.bitwise_and(struct, foot, sIn); const ng = new cv.Mat(); cv.bitwise_not(glass, ng); cv.bitwise_and(sIn, ng, sIn);
+    /* a drawing whose walls are filled in (grey or hatched) says itself what is a wall: the fills alone are taken, and the heavy lines (furniture, chairs, item tags) are not.
+       Only a drawing with hardly any fill falls back on its heavy lines */
+    let byFill = false;
+    if (doors && doors.length >= 3) { const sd = sIn.data, W = sIn.cols, Hh = sIn.rows; let hit = 0;
+      for (const d of doors) { const rr = Math.round(d[2] * .8 + .25 / mpp), cx = Math.round(d[0]), cy = Math.round(d[1]); let ok = false;
+        for (let y = Math.max(0, cy - rr); y <= Math.min(Hh - 1, cy + rr) && !ok; y += 2) for (let x = Math.max(0, cx - rr); x <= Math.min(W - 1, cx + rr); x += 2) if (sd[y * W + x]) { ok = true; break; }
+        if (ok) hit++; }
+      byFill = hit >= doors.length * .7; }                       /* the filled walls account for the doors: they are the walls */
+    if (byFill) sIn.copyTo(walls); else cv.bitwise_or(walls, sIn, walls);
+    sIn.delete(); ng.delete(); }
   cv.bitwise_and(walls, foot, walls);
   band.delete(); nb.delete(); foot.delete(); all.delete();
   const polys = M => { const cc = new cv.MatVector(), hh = new cv.Mat(); cv.findContours(M, cc, hh, cv.RETR_CCOMP, cv.CHAIN_APPROX_SIMPLE); const out = [], H = hh.data32S, ap = c => { const p = new cv.Mat(); cv.approxPolyDP(c, p, 1.5, true); const r = []; for (let i = 0; i < p.rows; i++) r.push([p.data32S[i * 2], p.data32S[i * 2 + 1]]); p.delete(); return r; };
@@ -167,15 +180,16 @@ export function findWalls(cv, heavy, struct, mpp) {
 export async function pdfLayers(pdfjs, bytes, s) {
   const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), vp = page.getViewport({ scale: s }), ol = await page.getOperatorList(), O = pdfjs.OPS;
   const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = g.fillStyle = '#fff'; g.lineCap = 'square'; return [c, g]; };
-  const [hc, hg] = mk(), [sc, sg] = mk();
+  const [hc, hg] = mk(), [sc, sg] = mk(), [gc, gg] = mk();
   const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
   const col = a => { if (typeof a[0] === 'string') { const v = parseInt(a[0].slice(1), 16); return [v >> 16, (v >> 8) & 255, v & 255]; } const k = Math.max(a[0], a[1], a[2]) <= 1 ? 255 : 1; return [a[0] * k, a[1] * k, a[2] * k]; };
   let m = vp.transform.slice(), lw = 1, stc = [0, 0, 0], flc = [0, 0, 0], path = [];
   const st = [];
   const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-  const black = c => c[0] < 60 && c[1] < 60 && c[2] < 60, grey = c => c[0] > 150 && c[0] < 215 && Math.abs(c[0] - c[1]) < 12 && Math.abs(c[1] - c[2]) < 12;
+  const black = c => c[0] < 60 && c[1] < 60 && c[2] < 60, grey = c => c[0] > 140 && c[0] < 200 && Math.abs(c[0] - c[1]) < 12 && Math.abs(c[1] - c[2]) < 12,   /* a wall's fill; a paler grey (200 and up) is the tint of furniture */
+    greyInk = c => c[0] >= 60 && c[0] < 200 && Math.abs(c[0] - c[1]) < 12 && Math.abs(c[1] - c[2]) < 12;   /* a wall filled by thousands of grey strokes laid side by side */
   const trace = g => { g.beginPath(); path.forEach(sp => { sp.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (sp.closed) g.closePath(); }); };
-  const strokeIt = () => { const sc2 = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), wpt = lw * sc2 / s; if (wpt >= .65 && black(stc)) { hg.lineWidth = Math.max(1.5, lw * sc2); trace(hg); hg.stroke(); } };
+  const strokeIt = () => { const sc2 = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), wpt = lw * sc2 / s; if (wpt >= .65 && black(stc)) { hg.lineWidth = Math.max(1.5, lw * sc2); trace(hg); hg.stroke(); } else if (wpt >= .4 && greyInk(stc)) { gg.lineWidth = Math.max(2, lw * sc2); trace(gg); gg.stroke(); } };
   const fillIt = () => { if (grey(flc)) { trace(sg); sg.fill('evenodd'); } };
   const fn = ol.fnArray, args = ol.argsArray;
   for (let i = 0; i < fn.length; i++) {
@@ -209,7 +223,7 @@ export async function pdfLayers(pdfjs, bytes, s) {
       case O.endPath: path = []; break;
     }
   }
-  return { heavy: hc, struct: sc };
+  return { heavy: hc, struct: sc, ink: gc };
 }
 
 /* rectangles drawn in the PDF (as rectangles or closed four-line paths), as [width, height] in points */
