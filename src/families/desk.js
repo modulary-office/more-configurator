@@ -39,6 +39,7 @@ export const desk = {
     const DEC = (cat.decors && cat.decors.items) || [], COL = ((cat['frame-colors'] || cat.ral) || {}).items || [];
     const hasTop = () => S.top && S.top !== 'none';
     const hasRet = () => S.layout === 'single' && (S.ret === 'right' || S.ret === 'left');
+    const scrOn = () => !!S.scr && (S.layout === 'pair' || S.layout === 'bench');   /* desk-top acoustic screen between facing desks */
     const isAtt = () => F().type !== 'electric' && (S.rtype ? S.rtype === 'att' : M.ret === 'attached');   /* as in create(): harnessed or riding, an electric desk only rides */
     const ARR = { dd: 'דלתות + מגירות', ddd: 'מגירות + דלתות + מגירות', dod: 'דלתות + תא פתוח + מגירות', od: 'תאים פתוחים + מגירות', dr: 'מגירות בלבד' };
     const isRound = () => hasRet() && !isAtt() && S.rshape === 'round';   /* rounded return: a pill-shaped cabinet on its own legs or plinth */
@@ -112,7 +113,7 @@ export const desk = {
         const c = byId(COL, S.fcolor), t = byId(DEC, S.decor);
         return [`שלד ${F().he}, ${label(product, 'layout', S.layout)}`, `מידות ${total()}×${S.d}×75 ס״מ, ${seats()} ${seats() > 1 ? 'עמדות' : 'עמדה'}`,
           hasTop() ? `פלטה: ${label(product, 'top', S.top)}, ${t.he}` : 'שלד בלבד, ללא פלטה', nk() ? 'גוון שלד: ניקל טבעי' : `צבע שלד: RAL ${c.id} ${c.he}`,
-          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? (S.pbox ? 'פתח כבלים CNC עם תיבה עגולה אינטגרלית (חשמל ו-USB)' : 'פתחי כבלים CNC') : '', S.frame === 'electric' ? 'תעלת כבלים ולוח בקרה עם 4 זיכרונות (כלולים)' : S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : ''];
+          S.frame === 'electric' && S.motor ? label(product, 'motor', S.motor) : '', S.holes && hasTop() ? (S.pbox ? 'פתח כבלים CNC עם תיבה עגולה אינטגרלית (חשמל ו-USB)' : 'פתחי כבלים CNC') : '', S.frame === 'electric' ? 'תעלת כבלים ולוח בקרה עם 4 זיכרונות (כלולים)' : S.tray ? 'תעלת חשמל' : '', mod() ? 'סינר צניעות אלומיניום מחורר' : '', hasRet() ? retDesc() : '', scrOn() ? `מחיצה אקוסטית על השולחן, גובה 40 ס״מ, פינות מעוגלות, על מחזיקי מחיצה · גוון ${byId((cat.fabrics && cat.fabrics.items) || [], S.scrfab).he || S.scrfab}` : ''];
       }
     };
   },
@@ -693,6 +694,14 @@ export const desk = {
       ao.scale.set(total + .5, zMax + D / 2 + .5, 1); ao.position.z = 0;
       const zs = (zMax - D / 2) / 2; ext = { x: total, z: zMax + D / 2 }; [G.top, G.frame, G.dims].forEach(g => g.position.z = -zs); topZ = -zs; if (F().type !== 'fold') fold = 0; applyFold();
       hotPts = { frame: V(xs[xs.length - 1], .35, D / 2 - .05), top: V(-total * .25, .76, D * .15) };
+      /* desk-top acoustic screen (owner's spec): acoustic felt on MDF, 40 cm high, rounded corners, standing along the middle between the facing desks on two holders each */
+      if (S.scr && (lay === 'pair' || lay === 'bench')) {
+        const fb = byId((cat.fabrics && cat.fabrics.items) || [], S.scrfab), sm = new THREE.MeshStandardMaterial({ color: fb.hex || '#6f7377', roughness: .96, metalness: 0 });
+        const yTop = yt + (tt || .025), SH = .40, ST = .026, runs = lay === 'bench' ? [[-total / 4, total / 2 - .1], [total / 4, total / 2 - .1]] : [[0, total - .1]];
+        runs.forEach(([cx, len]) => { const g = new THREE.ExtrudeGeometry(rr(len, SH, .06), { depth: ST, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 2, curveSegments: 10 });
+          const m = sh(new THREE.Mesh(g, sm)); m.position.set(cx, yTop + .012 + SH / 2, -ST / 2); G.top.add(m);
+          [-1, 1].forEach(q => G.frame.add(box(.05, .055, .075, metal, cx + q * (len / 2 - .22), yTop + .0275, 0))); });
+      }
       anch = { frame: V(ret && rs > 0 ? xs[0] : xs[xs.length - 1], .32, D / 2 - .06), top: V((ret ? -rs : -1) * total * .12, .755, D * .1), ret: retPt, extra: holePt || (type === 'electric' ? V(0, yt - .1, 0) : null) };
       /* chairs, for scale only: one per desk, on the user's side */
       clear(chairsG); chairsG.position.z = -zs;

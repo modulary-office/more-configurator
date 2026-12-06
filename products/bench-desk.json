@@ -136,7 +136,9 @@
     "nickel": false,
     "panel": "right",
     "pos": "sit",
-    "pbox": false
+    "pbox": false,
+    "scr": false,
+    "scrfab": "rm016"
   },
   "sections": [
     {
@@ -1353,6 +1355,33 @@
             "layout": [
               "single",
               "row"
+            ]
+          }
+        },
+        {
+          "type": "toggle",
+          "key": "scr",
+          "title": "מחיצה אקוסטית על השולחן",
+          "sub": "חומר אקוסטי על MDF, גובה 40 ס״מ, פינות מעוגלות, על מחזיקי מחיצה. בין השולחנות שזה מול זה",
+          "showWhen": {
+            "layout": [
+              "pair",
+              "bench"
+            ]
+          }
+        },
+        {
+          "type": "swatch",
+          "key": "scrfab",
+          "label": "גוון המחיצה",
+          "catalog": "fabrics",
+          "style": "fabric",
+          "out": "{he}",
+          "showWhen": {
+            "scr": true,
+            "layout": [
+              "pair",
+              "bench"
             ]
           }
         }
