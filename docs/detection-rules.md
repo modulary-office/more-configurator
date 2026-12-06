@@ -59,3 +59,8 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - Chairs, always: two chairs on one side of a desk and one on the other: the two are guest chairs and the single one is the work chair. Never the reverse. A chair's two arms are one chair.
 - Cabinets: a box with an X (the "arrows" the owner mentions are the X).
 - From the guide: the outline of the worktop first, what is drawn inside it is not furniture; a desk and its return are one station; legend, tags and room names of the project come first; when shape and place allow several readings, mark "לבדיקה" and say what would settle it.
+
+## Chairs are an option (owner's rule, v1.52.0)
+- MODULARY sells the desks, not yet the chairs: automatic detection places desks, returns, shared stations, meeting tables, cabinets and partitions, and no chairs (work or guest). The chairs drawn still decide which way each desk faces.
+- The review bar has "+ הוספת כיסאות" to add the chairs the drawing shows. The focus is on desks and returns being exact.
+- Also: nothing in the sheet's title block is furniture; a box full of writing is not a table; a labelled box (a printer) is not a chair.
