@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.59.0';
+const PVER = '1.60.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -69,7 +69,7 @@ function boot() {
     <button class="mpl-b" data-a="scale" disabled>קנה מידה</button>
     <button class="mpl-b mpl-pri" data-a="add" disabled>+ הוספת פריט</button>
     <button class="mpl-b" data-a="detect" disabled title="מסמנים רהיט אחד בשרטוט, והכלי מוצא את כל הדומים. גם ארונות, מחיצות וקירות">זיהוי מהשרטוט</button>
-    <button class="mpl-b" data-a="look" disabled title="רצפה, קירות וצילום תמונה של החלל">הדמיה</button>
+    <button class="mpl-b" data-a="look" disabled title="רצפה, קירות וצילום תמונה של החלל">קירות ורצפה</button>
     <span class="mpl-sp"></span>
     <div class="mpl-seg"><button data-v="2d" class="on">שרטוט</button><button data-v="3d">תלת מימד</button></div>
     <a class="mpl-b" href="/" style="text-decoration:none">חזרה לאתר</a>
@@ -934,12 +934,18 @@ function boot() {
     {
       const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
       const L = await pdfLayers(pdfjs, pdfBytes, pdfS || D.pdfS || 1), toM = c => { const m = cvm.imread(c), g = new cvm.Mat(); cvm.cvtColor(m, g, cvm.COLOR_RGBA2GRAY); cvm.threshold(g, g, 60, 255, cvm.THRESH_BINARY); m.delete(); return g; };
-      const heavy = toM(L.heavy), struct = toM(L.struct), res = findWalls(cvm, heavy, struct, mpp()); heavy.delete(); struct.delete();
+      const pr0 = await pdfRead(), cu0 = (pr0 && shapeC && shapeC.sh.curves) || [], doors = cu0.filter(c => c[3] && c[2] * mpp() >= .55 && c[2] * mpp() <= 1.25);
+      const heavy = toM(L.heavy), struct = toM(L.struct), ink = toM(L.ink), res = findWalls(cvm, heavy, struct, mpp(), ink, doors); heavy.delete(); struct.delete(); ink.delete();
+      /* a wall is what a door stands in: a piece of "wall" with no door leaf swinging beside it is furniture or a mark, and is left out (owner's rule).
+         The doors are the large quarter-circle arcs of the drawing, 55–125 cm */
+      { if (doors.length >= 2) { const dSeg = (px, py, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy) / l2)); return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); };
+          const near = poly => doors.some(d => { const lim = d[2] * .8 + .25 / mpp(); return [poly.o, ...poly.h].some(ring => ring.some((q, i) => dSeg(d[0], d[1], q, ring[(i + 1) % ring.length]) <= lim)); });
+          const kept = res.walls.filter(near); if (kept.length) res.walls = kept; } }
       D.walls = res; D.look = { ...(D.look || {}), wallH: go3d ? 'full' : 'none' }; if (go3d && !D.look.floor) D.look.floor = 'oak';   /* found automatically: kept, but shown only when asked for in the render panel */
       detBarSet(''); buildArch(); dirty();
       if (!go3d) return;
       if (!res.walls.length && !res.glass.length) { toast('לא מצאתי קווי קירות בשרטוט'); return; }
-      toast('הקירות נבנו. אפשר לשנות רצפה וקירות ב״הדמיה״'); $('[data-v="3d"]').click(); cam.r = Math.max(D.iw, D.ih) * mpp() * 1.1; cam.tx = cam.tz = 0; cam.ph = .8;
+      toast('הקירות נבנו. אפשר לשנות רצפה וקירות ב״קירות ורצפה״'); $('[data-v="3d"]').click(); cam.r = Math.max(D.iw, D.ih) * mpp() * 1.1; cam.tx = cam.tz = 0; cam.ph = .8;
     }
   }
   el.addEventListener('click', e => {
@@ -985,9 +991,12 @@ function boot() {
     const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = maxAniso; tx.userData.span = span;
     return (texC[kind] = tx);
   }
-  const wallMat = new THREE.MeshStandardMaterial({ color: WALLC.white[1], roughness: .92 }), capMat = new THREE.MeshStandardMaterial({ color: 0x8a857d, roughness: .9 });
+  /* the walls are see-through, so the furniture behind them stays in view (owner's rule) */
+  const wallMat = new THREE.MeshStandardMaterial({ color: WALLC.white[1], roughness: .25, transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide }), capMat = new THREE.MeshStandardMaterial({ color: 0x8a857d, roughness: .5, transparent: true, opacity: .62, depthWrite: false });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xbcd6dd, roughness: .04, metalness: .1, transparent: true, opacity: .22, depthWrite: false }), frameMat = new THREE.MeshStandardMaterial({ color: 0x2f3033, roughness: .5, metalness: .45 });
-  const floorMat = new THREE.MeshStandardMaterial({ roughness: .6 });
+  /* a finished floor: a clear coat over the wood or the tiles catches the light of the room */
+  const floorMat = new THREE.MeshPhysicalMaterial({ roughness: .42, clearcoat: .5, clearcoatRoughness: .22, envMapIntensity: .95 });
+  const FLOORFIN = { oak: [.4, .6, .2], walnut: [.38, .65, .18], concrete: [.5, .25, .4], tile: [.22, .8, .1] };
   function buildArch() {
     arch.children.slice().forEach(o => { arch.remove(o); o.traverse(q => q.geometry && q.geometry.dispose()); });
     const L = D.look || {}; if (!img) return;
@@ -997,7 +1006,7 @@ function boot() {
     const fk = L.floor || 'plan', bare = !(D.walls && D.walls.walls.length);
     plan.visible = fk === 'plan' || bare;                              /* no walls yet: the drawing's lines are printed onto the floor */
     const mul = fk !== 'plan' && bare; planMat.blending = mul ? THREE.CustomBlending : THREE.NormalBlending; planMat.blendSrc = THREE.DstColorFactor; planMat.blendDst = THREE.ZeroFactor; planMat.blendEquation = THREE.AddEquation; planMat.needsUpdate = true; plan.renderOrder = mul ? 3 : 0;   /* after the floor, so it has something to darken */
-    if (fk !== 'plan') { const tx = floorTex(fk); tx.repeat.set(1 / tx.userData.span, 1 / tx.userData.span); floorMat.map = tx; floorMat.needsUpdate = true;
+    if (fk !== 'plan') { const tx = floorTex(fk); tx.repeat.set(1 / tx.userData.span, 1 / tx.userData.span); floorMat.map = tx; { const fz = FLOORFIN[fk] || FLOORFIN.oak; floorMat.roughness = fz[0]; floorMat.clearcoat = fz[1]; floorMat.clearcoatRoughness = fz[2]; } floorMat.needsUpdate = true;
       const fs = D.walls ? (D.walls.feet || (D.walls.foot ? [D.walls.foot] : [])).filter(f => f && f.length > 2) : [];
       (fs.length ? fs : [[[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]]]).forEach(fp => {
         const geo = new THREE.ShapeGeometry(new THREE.Shape(fp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))); geo.rotateX(-Math.PI / 2);   /* uv = metres, so the texture keeps its real size */
@@ -1007,16 +1016,16 @@ function boot() {
     const H = L.wallH === 'low' ? 1.1 : 2.7;
     const ext = (poly, h, mats, y0 = 0) => { const sh = new THREE.Shape(poly.o.map(([x, y]) => new THREE.Vector2(X(x), -Z(y)))); poly.h.forEach(hp => sh.holes.push(new THREE.Path(hp.map(([x, y]) => new THREE.Vector2(X(x), -Z(y))))));
       const geo = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 1 }); geo.rotateX(-Math.PI / 2); const me = new THREE.Mesh(geo, mats); me.position.y = y0; me.castShadow = me.receiveShadow = true; arch.add(me); return me; };
-    D.walls.walls.forEach(p => ext(p, H, [capMat, wallMat]));
+    D.walls.walls.forEach(p => { const w = ext(p, H, [capMat, wallMat]); w.castShadow = false; w.renderOrder = 2; });
     D.walls.glass.forEach(p => { ext(p, .1, [frameMat, frameMat]); const gm = ext(p, H - .18, [glassMat, glassMat], .1); gm.castShadow = false; gm.renderOrder = 2; ext(p, .08, [frameMat, frameMat], H - .08); });
   }
   function lookMenu(btn) {
     if (view !== '3d') $('[data-v="3d"]').click();   /* first the view, since switching closes any open panel */
     const b = btn.getBoundingClientRect(), s0 = stage.getBoundingClientRect(), L = D.look || {}, on = (k, v, d) => (L[k] || d) === v ? ' on' : '';
     const row = (k, opts, d) => `<div class="mpl-chips">${Object.entries(opts).map(([v, n]) => `<button type="button" class="mpl-chip${on(k, v, d)}" data-lk="${k}" data-lv="${v}">${esc(Array.isArray(n) ? n[0] : n)}</button>`).join('')}</div>`;
-    openPop(b.left - s0.left + b.width / 2, 0, `<h4>הדמיה</h4><small>רצפה</small>${row('floor', FLOORS, 'plan')}
-      ${D.walls ? `<small>קירות</small>${row('wallH', { full: 'גובה מלא', low: 'נמוכים, לראות פנימה', none: 'בלי' }, 'full')}<small>צבע הקירות</small>${row('wallC', WALLC, 'white')}` : '<small>קירות וחלונות: ״זיהוי מהשרטוט״ ← ״קירות וחזית זכוכית״ (מ-PDF)</small>'}
-      <button class="mpl-b mpl-pri" data-dx="shot">צילום הדמיה</button>`);
+    openPop(b.left - s0.left + b.width / 2, 0, `<h4>קירות ורצפה</h4><small>רצפה</small>${row('floor', FLOORS, 'plan')}
+      ${D.walls ? `<small>קירות</small>${row('wallH', { full: 'גובה מלא', low: 'נמוכים', none: 'בלי' }, 'full')}<small>צבע הקירות</small>${row('wallC', WALLC, 'white')}` : '<small>קירות וחלונות: ״זיהוי מהשרטוט״ ← ״קירות וחזית זכוכית״ (מ-PDF)</small>'}
+      <button class="mpl-b mpl-pri" data-dx="shot">צילום תמונה</button>`);
   }
   function lookSet(k, v) { D.look = { ...(D.look || {}), [k]: v }; buildArch(); dirty(); pop.querySelectorAll(`[data-lk="${k}"]`).forEach(b => b.classList.toggle('on', b.dataset.lv === v)); }
   /* a picture of the 3D view, twice the screen's sharpness, without the selection marks */
@@ -1028,8 +1037,8 @@ function boot() {
       scene.background = BG; renderer.render(scene, camera); const url = renderer.domElement.toDataURL('image/jpeg', .93);
       renderer.setPixelRatio(pr); renderer.setSize(w0, h0, false); [selFrame.visible, knobG.visible] = sv;
       const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); const href = URL.createObjectURL(new Blob([u8], { type: 'image/jpeg' })); setTimeout(() => URL.revokeObjectURL(href), 8000);
-      const a = document.createElement('a'); a.href = href; a.download = 'הדמיה-' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.jpg'; document.body.appendChild(a); a.click(); a.remove();
-      toast('ההדמיה נשמרה בתיקיית ההורדות');
+      const a = document.createElement('a'); a.href = href; a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.jpg'; document.body.appendChild(a); a.click(); a.remove();
+      toast('התמונה נשמרה בתיקיית ההורדות');
     });
   }
 
