@@ -268,7 +268,11 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
     const mid = c => (c.a + c.b) / 2;
     /* chairs standing shoulder to shoulder (round a meeting table) merge into one long group: split it, about 66 cm a chair */
     const split = c => { const k = Math.max(1, Math.round((c.b - c.a + .1) / .66)); return [...Array(k).keys()].map(i => c.a + (c.b - c.a) * (i + .5) / k); };
-    return { strong: group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3).flatMap(c => t.kind === 'meeting' ? split(c) : [mid(c)]),
+    const sg = group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3);
+    /* how many chairs stand on this side: chairs side by side merge into one wide group, so count by width (a chair with its arms is about 60 cm, two guest chairs over a metre) */
+    const runs = []; sg.forEach(c => { const r = runs[runs.length - 1]; if (r && c.a - r.b < .22) r.b = c.b; else runs.push({ a: c.a, b: c.b }); });
+    return { count: runs.reduce((k, r) => k + Math.max(1, Math.round((r.b - r.a) / .58)), 0),
+      strong: sg.flatMap(c => t.kind === 'meeting' ? split(c) : [mid(c)]),
       weak: group(.2).filter(c => c.n >= 8 && Math.max(c.b - c.a, c.hi - c.lo) >= .08).map(mid) };   /* weak: the round back of a guest chair, seen from above */ };
   const ink = (t, s) => { const nx = -t.uy * s, ny = t.ux * s, d0 = (t.S / 2 + .08) / mpp, d1 = (t.S / 2 + .62) / mpp, hl = t.L * .4 / mpp; let n = 0, k = 0;
     for (let a = -hl; a <= hl; a += 2 / f) for (let d = d0; d <= d1; d += 2 / f) { const x = Math.round((t.cx + t.ux * a + nx * d) * f), y = Math.round((t.cy + t.uy * a + ny * d) * f); k++; if (x >= 0 && y >= 0 && x < Wd && y < Hd && g[y * Wd + x] < 170) n++; }
@@ -276,13 +280,13 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
   const others = out.concat(extra);
   const blocked = (t, s) => others.some(o => o !== t && o !== t.ret && Math.hypot(o.cx - (t.cx - t.uy * s * (t.S / 2 + .35) / mpp), o.cy - (t.cy + t.ux * s * (t.S / 2 + .35) / mpp)) * mpp < Math.max(o.S, .5));
   if (cIdx) { out.forEach(t => {
-    const E = { strong: [], weak: [] }, a0 = blocked(t, 1) ? E : curvesIn(t, 1), b0 = blocked(t, -1) ? E : curvesIn(t, -1), A = a0.strong, Bc = b0.strong;
+    const E = { strong: [], weak: [], count: 0 }, a0 = blocked(t, 1) ? E : curvesIn(t, 1), b0 = blocked(t, -1) ? E : curvesIn(t, -1), A = a0.strong, Bc = b0.strong;
     if (t.kind === 'meeting') { t.chairs = [A, Bc]; return; }
     /* the owner's rule, always: two chairs on one side and one on the other: the two are guest chairs and the single one is the worker's, never the reverse.
        Every chair counts, however it is drawn (a full chair, or just the round back of a guest chair) */
     /* two groups less than 62 cm apart are parts of one chair (its two arms) */
     const cnt = arr => { let k = 0, last = -9; [...arr].sort((x, y) => x - y).forEach(v => { if (v - last >= .62) { k++; last = v; } }); return k; };
-    const a = cnt(A) || (Bc.length ? cnt(a0.weak) : 0), b = cnt(Bc) || (A.length ? cnt(b0.weak) : 0);
+    const a = a0.count || (Bc.length ? cnt(a0.weak) : 0), b = b0.count || (A.length ? cnt(b0.weak) : 0);
 
     t.seen = !!(a || b);
     if (a && b) { t.sit = a <= b ? 1 : -1; t.guests = Math.min(2, Math.max(a, b)); if (a === b && a > 1) t.unsure = 'מספר שווה של כיסאות משני הצדדים: לא ברור מי העובד'; }
@@ -375,7 +379,9 @@ export async function pdfShapes(pdfjs, bytes, s) {
       thin.push(hz ? { cx: c, cy: mid, w: len, h: g, hz } : { cx: mid, cy: c, w: g, h: len, hz });
     }
   }
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin };
+  /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
+  let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5]]; }); } catch (e) {}
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts };
 }
 
 /* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
@@ -442,4 +448,16 @@ export function cabBack(gray, f, mpp, c) {
   const side = s => { let n = 0, k = 0; for (let a = -hl; a <= hl; a += 2) { const dd = c.S / 2 / mpp * f + off, x = Math.round(c.cx * f + c.ux * a + (c.ux ? 0 : s * dd)), y = Math.round(c.cy * f + c.uy * a + (c.ux ? s * dd : 0)); k++; if (x >= 0 && y >= 0 && x < W && y < H && g[y * W + x] < 140) n++; } return n / Math.max(1, k); };
   const back = side(-1) >= side(1) ? -1 : 1;                                     /* -1: top / left */
   return c.ux ? (back < 0 ? 0 : 180) : (back < 0 ? 270 : 90);
+}
+
+/* the pieces that can be chairs: without those inside a small labelled box. A box 30–100 cm a side with writing in it (real text, or many straight
+   strokes and no curve) is a printer, a bin or a cupboard, never a chair */
+export function chairPieces(sh, mpp) {
+  const boxes = sh.rects.filter(r => { const w = r.w * mpp, h = r.h * mpp; return w >= .3 && h >= .3 && w <= 1 && h <= 1; }).filter(r => {
+    const inside = (x, y) => Math.abs(x - r.cx) < r.w / 2 && Math.abs(y - r.cy) < r.h / 2;
+    if ((sh.texts || []).some(t => inside(t[0], t[1]))) return true;
+    let st = 0, cu = 0; for (const c of sh.curves) if (inside(c[0], c[1])) { if (c[3]) cu++; else st++; }
+    return st >= 6 && cu === 0; });
+  if (!boxes.length) return sh.curves;
+  return sh.curves.filter(c => !boxes.some(r => Math.abs(c[0] - r.cx) < r.w / 2 + 1 && Math.abs(c[1] - r.cy) < r.h / 2 + 1));
 }

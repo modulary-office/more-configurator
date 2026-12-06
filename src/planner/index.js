@@ -15,7 +15,7 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
@@ -689,7 +689,7 @@ function boot() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
-    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin); r.curves = shapeC.sh.curves; shapeC.r = r; shapeC.m = mpp(); return r;
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin); r.curves = chairPieces(shapeC.sh, mpp()); shapeC.r = r; shapeC.m = mpp(); return r;
   }
   /* the frameless screens touching a desk: along it on the side away from the chair, or closing one of its ends. Marks them used */
   function podFor(t, pr, s) {
