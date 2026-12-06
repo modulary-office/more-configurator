@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.65.0';
+const PVER = '1.66.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -728,6 +728,9 @@ function boot() {
         found = found.filter(c => { if (c.door) return true; const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp() * f * .82, hh = (hz ? c.d : c.w) / 2 / mpp() * f * .82, x0 = Math.max(0, Math.round(c.cx * f - hw)), x1 = Math.min(gw - 1, Math.round(c.cx * f + hw)), y0 = Math.max(0, Math.round(c.cy * f - hh)), y1 = Math.min(gh - 1, Math.round(c.cy * f + hh));
           let n = 0, dk = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { n++; if (gd[y * gw + x] < 90) dk++; }
           return !n || dk / n < .3; }); }
+      /* the treads of a stair are boxes: nothing is offered on a confirmed stair, and a find on an unconfirmed comb of treads is marked for a look (v1.66.0) */
+      if (pr && pr.stairs && pr.stairs.length) found = found.filter(c => { const z = inStair(pr.stairs, c.cx, c.cy, .05 / mpp()); if (!z) return true; if (z.sure) return false;
+        c.st = 'check'; c.why = 'עומד על מה שנראה כמו מדרגות (קווים מקבילים במרווח קבוע), בלי חץ או קו שבירה שמאשרים'; return true; });
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* same colours as the desks already placed, when there are any */
       const dk = D.items.find(i => CHAIR_FOR.includes(i.product) && i.state && i.state.decor); if (dk) Object.assign(base, { body: dk.state.rbody || dk.state.decor, face: dk.state.decor });
@@ -746,7 +749,9 @@ function boot() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
-    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves }); r.curves = chairPieces(shapeC.sh, mpp()); shapeC.r = r; shapeC.m = mpp(); return r;
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts });
+    /* the curves inside a confirmed stair (a curved walking line, a round break mark) are not chairs */
+    r.curves = chairPieces(shapeC.sh, mpp()).filter(c => !inStair(r.stairs, c[0], c[1], 0, true)); shapeC.r = r; shapeC.m = mpp(); return r;
   }
   /* the frameless screens touching a desk: along it on the side away from the chair, or closing one of its ends. Marks them used */
   function podFor(t, pr, s) {
@@ -801,6 +806,9 @@ function boot() {
       if (m) { t.mate = m; m.skip = true; } });
     /* deeper than a metre with one single chair: neither a reception counter nor a meeting table. In doubt it is left out */
     found = found.filter(t => !(t.kind === 'meeting' && t.S > 1.0 && t.chairs && t.chairs[0].length + t.chairs[1].length === 1));
+    /* a ramp: a box of meeting-table size with no chair, an arrow along it or its slope written in it (v1.66.0) */
+    if (pr && shapeC) { const ln = { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl };
+      found = found.filter(t => !(t.kind === 'meeting' && t.x0 !== undefined && !(t.chairs && t.chairs[0].length + t.chairs[1].length) && isRamp(ln, mpp(), t, shapeC.sh.texts))); }
     return found.filter(t => !t.skip).map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
       if (t.mate) { const m = t.mate, mx = (t.cx + m.cx) / 2, my = (t.cy + m.cy) / 2;
@@ -945,7 +953,9 @@ function boot() {
         DET.cand = DET.cand.filter(c => bx.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
       /* nothing in the sheet's title block (the architect's details, scale, revisions) is furniture */
       { let prb = null; try { prb = await pdfRead(); } catch (e) {} const bs = prb && prb.bands || [];
-        if (bs.length) DET.cand = DET.cand.filter(c => !bs.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
+        if (bs.length) DET.cand = DET.cand.filter(c => !bs.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3]));
+        /* nothing of ours stands on a confirmed stair or its landing (v1.66.0) */
+        const sz = prb && prb.stairs || []; if (sz.length) DET.cand = DET.cand.filter(c => !inStair(sz, c.items[0].px, c.items[0].py, .05 / mpp(), true)); }
       /* a sheet may hold several plans (flooring, ceiling, a legend) and furniture stands in one of them: the one drawn with chairs. What lies far from every chair
          (8 m), and is not joined to the furnished plan by a chain of finds 4 m apart, is in another drawing and is left out (owner's rule, sweeping) */
       { let prc = null; try { prc = await pdfRead(); } catch (e) {} const m = mpp(), P = DET.cand.map(c => [c.items[0].px, c.items[0].py]);
@@ -965,7 +975,7 @@ function boot() {
     {
       const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
       const L = await pdfLayers(pdfjs, pdfBytes, pdfS || D.pdfS || 1), toM = c => { const m = cvm.imread(c), g = new cvm.Mat(); cvm.cvtColor(m, g, cvm.COLOR_RGBA2GRAY); cvm.threshold(g, g, 60, 255, cvm.THRESH_BINARY); m.delete(); return g; };
-      const pr0 = await pdfRead(), cu0 = (pr0 && shapeC && shapeC.sh.curves) || [], dr0 = cu0.filter(c => c[3] && c[2] * mpp() >= .55 && c[2] * mpp() <= 1.25),
+      const pr0 = await pdfRead(), cu0 = ((pr0 && shapeC && shapeC.sh.curves) || []).filter(c => !inStair(pr0 && pr0.stairs, c[0], c[1], 0, true)), dr0 = cu0.filter(c => c[3] && c[2] * mpp() >= .55 && c[2] * mpp() <= 1.25),
         /* a door stands alone or as a pair; three arcs and more within 1.3 m are the chairs round a table */
         doors = dr0.filter(c => dr0.filter(o => o !== c && Math.hypot(o[0] - c[0], o[1] - c[1]) * mpp() < 1.3).length < 2);
       const heavy = toM(L.heavy), struct = toM(L.struct), ink = toM(L.ink), furn = pr0 ? [...pr0.tables, ...pr0.rets, ...pr0.cabs].filter(t => t.x0 !== undefined).map(t => [t.x0, t.y0, t.x1, t.y1]) : [], res = findWalls(cvm, heavy, struct, mpp(), ink, doors, furn); heavy.delete(); struct.delete(); ink.delete();
