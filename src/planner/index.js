@@ -707,7 +707,9 @@ function boot() {
     const f = Math.min(1, mpp() / .015), gray = grayAt(cvm, f), pr = await pdfRead();
     if (pr && pr.parts) pr.parts.forEach(q => { q.used = false; });
     let found;
-    if (pr && pr.tables.length) { found = pr.tables; seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
+    if (pr && pr.tables.length) { const tx = shapeC.sh.texts || [];
+      /* a box full of writing (six lines or more) is a note or a title cell, not a table */
+      found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
     const chairAt = (x, y, rot) => ({ src: { product: 'task-chair', name: 'כיסא עובד', state: ch, w: .62, d: .62 }, px: x, py: y, rot: (rot + 360) % 360, state: ch, swap: false, w: .62, d: .62 });
@@ -827,6 +829,9 @@ function boot() {
       /* the building's bounds (each floor's, with a metre to spare): the title block and the legend lie outside them. The bounds, not the outline itself, since an outline read from lines can come out ragged */
       if (feet.length) { const mg = 1 / mpp(), bx = feet.map(fp => [Math.min(...fp.map(p => p[0])) - mg, Math.min(...fp.map(p => p[1])) - mg, Math.max(...fp.map(p => p[0])) + mg, Math.max(...fp.map(p => p[1])) + mg]);
         DET.cand = DET.cand.filter(c => bx.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
+      /* nothing in the sheet's title block (the architect's details, scale, revisions) is furniture */
+      { let prb = null; try { prb = await pdfRead(); } catch (e) {} const bs = prb && prb.bands || [];
+        if (bs.length) DET.cand = DET.cand.filter(c => !bs.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
       DET.thr = 0; DET.show = 'all'; DET.stage = 'review'; detReviewBar(); draw();
     });
   }

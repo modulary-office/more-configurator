@@ -386,7 +386,27 @@ export async function pdfShapes(pdfjs, bytes, s) {
 
 /* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
    Every find carries st: 'ok' (exact standard size) or 'check' (something is unclear, with the reason in why) */
+/* the sheet's title block: a column (or a row) of boxes of one width stacked along the edge of the sheet, holding the architect's details, the scale and the revisions.
+   Returns the bands [x0, y0, x1, y1] that hold it; nothing inside them is furniture */
+export function titleBands(rects) {
+  if (rects.length < 8) return [];
+  const X0 = Math.min(...rects.map(r => r.cx - r.w / 2)), X1 = Math.max(...rects.map(r => r.cx + r.w / 2)), Y0 = Math.min(...rects.map(r => r.cy - r.h / 2)), Y1 = Math.max(...rects.map(r => r.cy + r.h / 2)), W = X1 - X0, H = Y1 - Y0, out = [];
+  for (const hz of [false, true]) {
+    const lo = r => hz ? r.cy - r.h / 2 : r.cx - r.w / 2, hi = r => hz ? r.cy + r.h / 2 : r.cx + r.w / 2, len = r => hz ? r.w : r.h, span = hz ? W : H, cross = hz ? H : W, c0 = hz ? Y0 : X0;
+    const tol = cross * .004, g = new Map();
+    rects.forEach(r => { if (hi(r) - lo(r) < cross * .065 || hi(r) - lo(r) > cross * .3) return; const k = Math.round(lo(r) / tol / 2) + ',' + Math.round(hi(r) / tol / 2); (g.get(k) || g.set(k, []).get(k)).push(r); });
+    for (const list of g.values()) { if (list.length < 4) continue;
+      const a = Math.min(...list.map(lo)), b = Math.max(...list.map(hi)), tot = list.reduce((k, r) => k + len(r), 0);
+      const ls = list.map(len); if (Math.max(...ls) < Math.min(...ls) * 1.3) continue;   /* its boxes differ in size; a row of equal desks does not count */
+      if (tot < span * .25) continue;                                           /* the boxes together cover a good part of the sheet's side */
+      if (a - c0 > cross * .12 && c0 + cross - b > cross * .12) continue;       /* and stand at its edge */
+      const m = cross * .01; out.push(hz ? [X0 - 1, a - m, X1 + 1, b + m] : [a - m, Y0 - 1, b + m, Y1 + 1]); }
+  }
+  return out;
+}
 export function classifyRects(rects, mpp, thinPairs = []) {
+  const bands = titleBands(rects), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
   const cm = v => v * mpp * 100, DW = [120, 140, 150, 160, 170, 180, 200], DD = [60, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
   for (const r of rects) {
@@ -440,7 +460,7 @@ export function classifyRects(rects, mpp, thinPairs = []) {
   }
   parts.forEach(p => { const span = p.by.reduce((k, o) => k + o.L, 0) + .5, long = p.L > span + .6; p.st = long ? 'check' : 'ok'; p.why = long ? `קו דק ארוך (${R(p.L * 100)} ס״מ) ליד שולחן: אולי קיר זכוכית ולא מחיצה` : ''; delete p.by; });
   parts.forEach(p => { p.desks = desks.filter(d => d.ux === p.ux && near(d, p)); });
-  return { tables: T, rets: rets.filter(r => r.desk), cabs, parts };
+  return { tables: T, rets: rets.filter(r => r.desk), cabs, parts, bands };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
