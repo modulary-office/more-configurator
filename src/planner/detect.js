@@ -383,7 +383,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
   /* chairs are also drawn as arcs made of short slanted strokes: each such stroke counts as a small curved piece */
   const curves = []; subs.forEach(sp => { if (sp.p.length < 2) return;
     if (sp.c) { const xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]); curves.push([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), 1]); return; }
-    for (let i = 1; i < sp.p.length; i++) { const a = sp.p[i - 1], b = sp.p[i], dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if (dx > .3 && dy > .3) curves.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(dx, dy), 0]); } });
+    for (let i = 1; i < sp.p.length; i++) { const a = sp.p[i - 1], b = sp.p[i], dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if (dx > .3 && dy > .3) curves.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(dx, dy), 0, Math.sign((b[0] - a[0]) * (b[1] - a[1]))]); } });
   /* reference tags: a circle cut across by a horizontal line (the grid and elevation marks, "אל 11"). What is written inside them is not a chair */
   const tags = [];
   subs.forEach(sp => { if (!sp.c || sp.p.length < 3) return; const xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0, h = y1 - y0;
@@ -514,6 +514,16 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       const len = side > 0 ? outA : outB, mid = (endSgn < 0 ? a0 : a1) - endSgn * fromEnd / 2 / mpp, out = (side > 0 ? e1 : e0) + side * len / 2 / mpp;
       const r = { kind: 'ret', cx: t.ux ? mid : out, cy: t.ux ? out : mid, L: len, S: fromEnd, ux: t.ux ? 0 : 1, uy: t.ux ? 1 : 0, desk: t, line: true };
       r.out = len; t.ret = r; rets.push(r); t.ride = true; break; } }
+  /* a cupboard drawn as a plain box with its doors shown opening: dashed slanted lines fan out from one long side only (the doors' swing).
+     With an item tag framed inside the box it is certain; without one it is offered for a look. The doors' side is the front */
+  if (lines && lines.curves) for (const r of rets) { if (r.desk) continue;
+    /* the swing is drawn in dashes leaning both ways (the two leaves of a V); a hatched wall leans one way only, and a screen on a desk is a few long strokes */
+    const band = sg => { let p = 0, m = 0; for (const c of lines.curves) { if (c[3] || c[2] * mpp > .15) continue; const al = r.ux ? c[0] - r.cx : c[1] - r.cy, nd = (r.ux ? c[1] - r.cy : c[0] - r.cx) * sg * mpp - r.S / 2; if (Math.abs(al) * mpp < r.L / 2 + .05 && nd > .02 && nd < .45) { if (c[4] > 0) p++; else m++; } } return Math.min(p, m) >= (p + m) * .25 ? p + m : 0; };
+    const n1 = band(1), n2 = band(-1), n = Math.max(n1, n2); if (n < 8 || Math.min(n1, n2) > n / 3) continue;
+    /* the item tag: a small framed label inside the box, 25–60 cm long and 10–25 cm high. No tag, no cupboard: in doubt it is left out */
+    const tag = rects.some(q => { const ql = Math.max(q.w, q.h) * mpp, qs = Math.min(q.w, q.h) * mpp; return q.cx > r.x0 && q.cx < r.x1 && q.cy > r.y0 && q.cy < r.y1 && ql >= .25 && ql <= .6 && qs >= .1 && qs <= .25 && ql < r.L * .85; });
+    if (!tag) continue;
+    cabs.push({ ...r, kind: undefined, front: n1 >= n2 ? 1 : -1, door: true, st: 'ok', why: '' }); r.used = true; }
   /* the same, when the return is a box of its own that overlaps the desk by 12 cm or more */
   for (const t of desks) { const r = t.ret; if (!r || t.ride || r.line || r.x0 === undefined) continue;
     const pen = (t.ux ? Math.min(r.y1, t.y1) - Math.max(r.y0, t.y0) : Math.min(r.x1, t.x1) - Math.max(r.x0, t.x0)) * mpp;

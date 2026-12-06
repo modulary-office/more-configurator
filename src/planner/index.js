@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.58.0';
+const PVER = '1.59.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -702,14 +702,14 @@ function boot() {
       const skip = D.items.filter(it => !/^cabinet/.test(it.product)).map(it => ({ px: it.px, py: it.py, r: Math.max(it.w || 1, it.d || 1) / 2 / mpp() }));
       const pr = await pdfRead();
       /* from a PDF, only a box whose own two diagonals run corner to corner is a cabinet: tags, toilets and dimension marks never qualify */
-      let found = pr ? pr.cabs.map(c => ({ cx: c.cx, cy: c.cy, w: c.L, d: c.S, rot: cabBack(gray, f, mpp(), c), st: c.st, why: c.why })) : findCabinets(cvm, gray, f, mpp(), skip);
+      let found = pr ? pr.cabs.map(c => ({ cx: c.cx, cy: c.cy, w: c.L, d: c.S, rot: c.front ? (c.ux ? (c.front > 0 ? 0 : 180) : (c.front > 0 ? 270 : 90)) : cabBack(gray, f, mpp(), c), st: c.st, why: c.why, door: c.door })) : findCabinets(cvm, gray, f, mpp(), skip);
       /* boxes that look like an X in the picture but whose lines in the PDF are not one box with its own diagonals: kept, marked for a look */
       if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);
         found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
           .map(c => ({ ...c, st: 'check', why: 'נראה כמו X בתמונה, אבל בקווי השרטוט האלכסונים לא שייכים לאותה תיבה. אולי פיר, עמוד או סימון' }))); }
       /* a box whose X is filled in solid black (two black triangles) is the mark of a shaft or a duct, never a cabinet: a cabinet's X is two thin lines */
       { const gd = gray.data, gw = gray.cols, gh = gray.rows;
-        found = found.filter(c => { const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp() * f * .82, hh = (hz ? c.d : c.w) / 2 / mpp() * f * .82, x0 = Math.max(0, Math.round(c.cx * f - hw)), x1 = Math.min(gw - 1, Math.round(c.cx * f + hw)), y0 = Math.max(0, Math.round(c.cy * f - hh)), y1 = Math.min(gh - 1, Math.round(c.cy * f + hh));
+        found = found.filter(c => { if (c.door) return true; const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp() * f * .82, hh = (hz ? c.d : c.w) / 2 / mpp() * f * .82, x0 = Math.max(0, Math.round(c.cx * f - hw)), x1 = Math.min(gw - 1, Math.round(c.cx * f + hw)), y0 = Math.max(0, Math.round(c.cy * f - hh)), y1 = Math.min(gh - 1, Math.round(c.cy * f + hh));
           let n = 0, dk = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { n++; if (gd[y * gw + x] < 90) dk++; }
           return !n || dk / n < .3; }); }
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
@@ -730,7 +730,7 @@ function boot() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
-    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs }); r.curves = chairPieces(shapeC.sh, mpp()); shapeC.r = r; shapeC.m = mpp(); return r;
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves }); r.curves = chairPieces(shapeC.sh, mpp()); shapeC.r = r; shapeC.m = mpp(); return r;
   }
   /* the frameless screens touching a desk: along it on the side away from the chair, or closing one of its ends. Marks them used */
   function podFor(t, pr, s) {
@@ -783,6 +783,8 @@ function boot() {
       const m = found.find(o => o !== t && o.kind === 'desk' && !o.mate && !o.skip && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
         && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && Math.abs(Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S) < .1);
       if (m) { t.mate = m; m.skip = true; } });
+    /* deeper than a metre with one single chair: neither a reception counter nor a meeting table. In doubt it is left out */
+    found = found.filter(t => !(t.kind === 'meeting' && t.S > 1.0 && t.chairs && t.chairs[0].length + t.chairs[1].length === 1));
     return found.filter(t => !t.skip).map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
       if (t.mate) { const m = t.mate, mx = (t.cx + m.cx) / 2, my = (t.cy + m.cy) / 2;
@@ -792,13 +794,12 @@ function boot() {
         return { s: 1, off: false, type: 'bench', st: 'ok', why: '', items }; }
       /* a long table with one single chair, on one side only, is a reception counter and not a meeting table: nobody holds a meeting alone.
          The clerk sits where the chair is drawn, the front faces the other way */
-      if (t.kind === 'meeting' && t.chairs && t.chairs[0].length + t.chairs[1].length === 1) {
+      if (t.kind === 'meeting' && t.S <= 1.0 && t.chairs && t.chairs[0].length + t.chairs[1].length === 1) {
         const s = t.chairs[0].length ? 1 : -1, rot = (deg(t.ux, t.uy) + (s > 0 ? 180 : 0)) % 360;
         const st = sanitize(pdC.product, pdC.cat, { ...pdC.product.defaults, style: 'plain', w: Math.max(100, Math.min(500, Math.round(t.L * 10) * 10)) });
         const items = [{ src: { product: 'counter', name: 'דלפק קבלה', state: st, w: st.w / 100, d: .8 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: .8 }];
         const [x, y] = P(t.chairs[0][0] !== undefined ? t.chairs[0][0] : t.chairs[1][0], s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0)));
-        const deep = t.S > 1.0;
-        return { s: 1, off: false, type: 'counter', st: deep ? 'check' : t.st, why: deep ? `שולחן ארוך עם כיסא אחד, אבל עומק ${Math.round(t.S * 100)} ס״מ: דלפק קבלה או שולחן ישיבות?` : t.why, items }; }
+        return { s: 1, off: false, type: 'counter', st: t.st, why: t.why, items }; }
       if (t.kind === 'meeting') {
         const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
         const items = [{ src: { product: 'meeting-table', name: 'שולחן ישיבות', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot: deg(t.ux, t.uy), state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
