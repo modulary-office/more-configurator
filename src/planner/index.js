@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.64.0';
+const PVER = '1.65.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -946,6 +946,16 @@ function boot() {
       /* nothing in the sheet's title block (the architect's details, scale, revisions) is furniture */
       { let prb = null; try { prb = await pdfRead(); } catch (e) {} const bs = prb && prb.bands || [];
         if (bs.length) DET.cand = DET.cand.filter(c => !bs.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
+      /* a sheet may hold several plans (flooring, ceiling, a legend) and furniture stands in one of them: the one drawn with chairs. What lies far from every chair
+         (8 m), and is not joined to the furnished plan by a chain of finds 4 m apart, is in another drawing and is left out (owner's rule, sweeping) */
+      { let prc = null; try { prc = await pdfRead(); } catch (e) {} const m = mpp(), P = DET.cand.map(c => [c.items[0].px, c.items[0].py]);
+        /* a chair is drawn with curves of 12–60 cm (its seat, back and arms). A door's arc is larger, a letter drawn as an outline is smaller, and a floor's hatch is straight.
+           One chair has several such curves, so six of them near a find are asked for, not one stray arc */
+        const seats = ((prc && prc.curves) || []).filter(c => c[3] && c[2] * m >= .12 && c[2] * m < .6);
+        if (seats.length >= 12) { const dist = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]) * m;
+          const keep = P.map(q => { let n = 0; for (const c of seats) if (Math.hypot(c[0] - q[0], c[1] - q[1]) * m <= 8 && ++n >= 6) return true; return false; });
+          for (let ch = true; ch;) { ch = false; P.forEach((_, i) => { if (!keep[i] && P.some((__, j) => keep[j] && dist(i, j) <= 4)) { keep[i] = true; ch = true; } }); }
+          DET.cand = DET.cand.filter((_, i) => keep[i]); } }
       /* the owner's rule: chairs are an option, off to begin with. The drawing's chairs still tell which way each desk faces */
       DET.chairs = false; DET.cand.forEach(c => { const isCh = i => i.src.product === 'task-chair' || i.src.product === 'guest-chair'; c.all = c.items; c.base = c.items.filter(i => !isCh(i)); if (c.base.length && c.base.length < c.all.length) c.items = c.base; else c.all = null; });
       DET.thr = 0; DET.show = 'all'; DET.stage = 'review'; detReviewBar(); draw();
