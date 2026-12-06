@@ -117,3 +117,6 @@
 .mpl-sidetog:hover{background:#f7f3ec}
 .mpl-main.noside .mpl-side{display:none}
 @media (max-width:820px){.mpl-sidetog{left:auto;right:12px;top:12px;transform:none;width:44px;height:44px;border:1px solid #d9d1c2;border-radius:12px}.mpl-sidetog::before{display:none}}
+.mpl-sidetog{width:26px;height:76px;background:#f5c518;border-color:#e0b10c;font-weight:700;font-size:20px}
+.mpl-sidetog:hover{background:#ffd43a}
+@media (max-width:820px){.mpl-sidetog{width:44px;height:44px}}

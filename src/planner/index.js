@@ -470,8 +470,11 @@ function boot() {
         const bmp = await createImageBitmap(f), s = Math.min(1, 3200 / Math.max(bmp.width, bmp.height)); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
       }
       hint.textContent = '';
-      const keepPos = D.items.length && D.iw ? [c.width / D.iw, c.height / D.ih] : null; if (keepPos) D.items.forEach(it => { it.px *= keepPos[0]; it.py *= keepPos[1]; });
+      /* a new drawing starts clean: the items of the previous drawing do not belong on it. They are kept aside (and in the browser's store) and one tap brings them back */
+      const old = D.items.slice(), kx = D.iw ? c.width / D.iw : 1, ky = D.ih ? c.height / D.ih : 1;
+      if (old.length) { detEnd(); closePop(); idb.set('prev-items', JSON.parse(JSON.stringify(old))); old.forEach(it => dispose(it.id)); D.items = []; sel = null; list(); }
       await setPlan(c.toDataURL('image/jpeg', .9), c.width, c.height, ptpp, true); dirty();
+      if (old.length) setTimeout(() => toast(`שרטוט חדש: ${old.length} הפריטים מהשרטוט הקודם הוסרו`, 'החזרה', () => { old.forEach(it => { it.px *= kx; it.py *= ky; D.items.push(it); build(it); }); list(); draw(); dirty(); }), 300);
       if (ratio >= 0 && ptpp) setupCheck(ratio);
       else setMode('scale');
     } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
@@ -789,15 +792,18 @@ function boot() {
       const rgba = cvm.imread(c), roles = (D.colors || []).filter(x => x.role === 'part');
       let bars = D.colors ? roles.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp());
       /* "the partitions are the coloured lines": every coloured bar that stands by a desk, whatever its colour (red, blue or another), and none in ordinary rooms without one */
-      if ((DET.pod || '') === 'color') { const pr0 = await pdfRead(), ds = pr0 ? pr0.tables.filter(t => t.kind === 'desk').concat(pr0.rets) : [], g = .25 / mpp();
+      if ((DET.pod || '') === 'color') { const pr0 = await pdfRead(), ds = pr0 ? pr0.tables.filter(t => t.kind === 'desk').concat(pr0.rets) : [], cbs = (pr0 ? pr0.cabs : []).concat(DET.cabBoxes || []), g = .25 / mpp();
         const all = (D.colors && D.colors.length ? D.colors.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp()));
-        const nearDesk = b => !ds.length || ds.some(t => { const x0 = t.x0 !== undefined ? t.x0 : t.cx - (t.ux ? t.L : t.S) / 2 / mpp(), x1 = t.x1 !== undefined ? t.x1 : t.cx + (t.ux ? t.L : t.S) / 2 / mpp(), y0 = t.y0 !== undefined ? t.y0 : t.cy - (t.ux ? t.S : t.L) / 2 / mpp(), y1 = t.y1 !== undefined ? t.y1 : t.cy + (t.ux ? t.S : t.L) / 2 / mpp();
+        const nearOf = ds => b => ds.some(t => { const x0 = t.x0 !== undefined ? t.x0 : t.cx - (t.ux ? t.L : t.S) / 2 / mpp(), x1 = t.x1 !== undefined ? t.x1 : t.cx + (t.ux ? t.L : t.S) / 2 / mpp(), y0 = t.y0 !== undefined ? t.y0 : t.cy - (t.ux ? t.S : t.L) / 2 / mpp(), y1 = t.y1 !== undefined ? t.y1 : t.cy + (t.ux ? t.S : t.L) / 2 / mpp();
           const hl = b.len / 2 / mpp(), hz = b.rot % 180 === 0, bx0 = b.cx - (hz ? hl : 0), bx1 = b.cx + (hz ? hl : 0), by0 = b.cy - (hz ? 0 : hl), by1 = b.cy + (hz ? 0 : hl); return bx0 - g < x1 && x0 - g < bx1 && by0 - g < y1 && y0 - g < by1; });
-        const uniq = all.filter((b, i, a) => !a.slice(0, i).some(o => Math.hypot(o.cx - b.cx, o.cy - b.cy) * mpp() < .15)), okB = new Set(uniq.filter(nearDesk));
+        const uniq = all.filter((b, i, a) => !a.slice(0, i).some(o => Math.hypot(o.cx - b.cx, o.cy - b.cy) * mpp() < .15)), nearDesk = b => !ds.length || nearOf(ds)(b), okB = new Set(uniq.filter(nearDesk));
+        /* beside a cabinet and no desk: taken as well, but only as "needs a look", and never a line that runs through the cabinet itself */
+        const inCab = b => cbs.some(t => Math.abs((b.cx - t.cx) * t.ux + (b.cy - t.cy) * t.uy) * mpp() < t.L / 2 - .05 && Math.abs((b.cx - t.cx) * -t.uy + (b.cy - t.cy) * t.ux) * mpp() < t.S / 2 + .05);
+        uniq.forEach(b => { if (!okB.has(b) && !inCab(b) && nearOf(cbs)(b)) { b.weak = true; okB.add(b); } });
         /* a partition run turns corners: a coloured bar whose end meets a bar already taken belongs to the same run, even with no desk right beside it */
         const box = b => { const hl = b.len / 2 / mpp(), hz = b.rot % 180 === 0; return [b.cx - (hz ? hl : 0), b.cy - (hz ? 0 : hl), b.cx + (hz ? hl : 0), b.cy + (hz ? 0 : hl)]; }, tg = .15 / mpp();
         const meets = (a, b) => { if (a.rot === b.rot) return false; const A = box(a), B = box(b); return A[0] - tg < B[2] && B[0] - tg < A[2] && A[1] - tg < B[3] && B[1] - tg < A[3]; };
-        for (let grew = true; grew;) { grew = false; uniq.forEach(b => { if (!okB.has(b) && [...okB].some(o => meets(b, o))) { okB.add(b); grew = true; } }); }
+        for (let grew = true; grew;) { grew = false; uniq.forEach(b => { if (!okB.has(b) && !inCab(b)) { const o = [...okB].find(o => meets(b, o)); if (o) { b.weak = o.weak; okB.add(b); grew = true; } } }); }
         bars = uniq.filter(b => okB.has(b)); }
       rgba.delete();
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
@@ -811,7 +817,7 @@ function boot() {
           fl.push({ s: 1, off: false, type: 'partition', st: q.st, why: q.why, items: [{ src: { product: pid, name: pnm, state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
       return fl.concat(bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
         const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
-        return { s: 1, off: false, type: 'partition', st: 'ok', why: '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; }));
+        return { s: 1, off: false, type: 'partition', st: b.weak ? 'check' : 'ok', why: b.weak ? 'קו צבעוני ליד ארון ולא ליד שולחן: כדאי לוודא שזו מחיצה' : '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; }));
     }
   }
   /* walls and facade, from the PDF's own lines */
@@ -860,7 +866,10 @@ function boot() {
     withCV('קורא את השרטוט…', async cvm => {
       if (pdfBytes) await wallsRun(cvm, false);
       detBarSet('<span class="mpl-spin"></span><span>מחפש ארונות ומחיצות…</span>'); await new Promise(r => setTimeout(r, 30));
-      DET.cand = [...await tableCands(cvm), ...await cabCands(cvm), ...await partCands(cvm)];
+      const tc0 = await tableCands(cvm), cc0 = await cabCands(cvm);
+      /* cabinets found, also those seen only in the image: a coloured bar beside one is a partition as well */
+      DET.cabBoxes = cc0.map(k => k.items[0]).map(i => { const hz = ((i.rot % 180) + 180) % 180 === 0; return { cx: i.px, cy: i.py, L: i.w, S: i.d, ux: hz ? 1 : 0, uy: hz ? 0 : 1 }; });
+      DET.cand = [...tc0, ...cc0, ...await partCands(cvm)];
       /* only what stands inside the building: the title block's boxes and the legend are not furniture */
       const feet = D.walls ? (D.walls.feet || (D.walls.foot ? [D.walls.foot] : [])).filter(f => f && f.length > 2) : [];
       /* the building's bounds (each floor's, with a metre to spare): the title block and the legend lie outside them. The bounds, not the outline itself, since an outline read from lines can come out ragged */
