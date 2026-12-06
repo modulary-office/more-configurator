@@ -612,6 +612,7 @@ function boot() {
       const types = Object.entries(by).map(([k, n]) => `${n} ${(TYPE_N[k] || [k, k])[n === 1 ? 0 : 1]}`).join(' · ') || 'לא נמצא דבר';
       detBarSet(`<span><b>${types}</b><br><small>✓ ${okN} ודאיים · ? ${chk} דורשים בדיקה${offN ? ` · ✕ ${offN} נדחו` : ''}. לחיצה על סימון: דחייה או החזרה</small></span>`
         + (chk ? `<button class="mpl-b${DET.show === 'check' ? ' on' : ''}" data-dx="flt">${DET.show === 'check' ? 'הצגת הכל' : 'רק הדורשים בדיקה'}</button>` : '')
+        + (DET.cand.some(c => c.all) ? `<button class="mpl-b${DET.chairs ? ' on' : ''}" data-dx="chairs">${DET.chairs ? '✓ עם כיסאות' : '+ הוספת כיסאות'}</button>` : '')
         + `<button class="mpl-b mpl-pri" data-dx="placeok"${nOk ? '' : ' disabled'}>הצבת הוודאיים (${nOk} פריטים)</button>`
         + (chk ? `<button class="mpl-b" data-dx="place"${nAll ? '' : ' disabled'}>הצבת הכל (${nAll})</button>` : '')
         + `<button class="mpl-b" data-dx="end">ביטול</button>`);
@@ -832,6 +833,8 @@ function boot() {
       /* nothing in the sheet's title block (the architect's details, scale, revisions) is furniture */
       { let prb = null; try { prb = await pdfRead(); } catch (e) {} const bs = prb && prb.bands || [];
         if (bs.length) DET.cand = DET.cand.filter(c => !bs.some(b => c.items[0].px > b[0] && c.items[0].px < b[2] && c.items[0].py > b[1] && c.items[0].py < b[3])); }
+      /* the owner's rule: chairs are an option, off to begin with. The drawing's chairs still tell which way each desk faces */
+      DET.chairs = false; DET.cand.forEach(c => { const isCh = i => i.src.product === 'task-chair' || i.src.product === 'guest-chair'; c.all = c.items; c.base = c.items.filter(i => !isCh(i)); if (c.base.length && c.base.length < c.all.length) c.items = c.base; else c.all = null; });
       DET.thr = 0; DET.show = 'all'; DET.stage = 'review'; detReviewBar(); draw();
     });
   }
@@ -852,7 +855,7 @@ function boot() {
     if (b.dataset.dp) { const r = DET.rect; closePop(); openCfg(b.dataset.dp, { px: r.x + r.w / 2, py: r.y + r.h / 2, detect: true }); return; }
     if (b.dataset.lk) { lookSet(b.dataset.lk, b.dataset.lv); return; }
     closePop();
-    ({ all: detAll, sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: () => detPlace(false), placeok: () => detPlace(true), flt: () => { DET.show = DET.show === 'check' ? 'all' : 'check'; detReviewBar(); draw(); }, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
+    ({ all: detAll, sample: detSample, cabs: detCabs, parts: detParts, walls: detWalls, chair: detChair, find: detFind, place: () => detPlace(false), placeok: () => detPlace(true), chairs: () => { DET.chairs = !DET.chairs; DET.cand.forEach(c => { if (c.all) c.items = DET.chairs ? c.all : c.base; }); detReviewBar(); draw(); }, flt: () => { DET.show = DET.show === 'check' ? 'all' : 'check'; detReviewBar(); draw(); }, end: detEnd, shot: shoot3 })[b.dataset.dx]?.();
   });
 
   /* ---------------- the room: walls, glass facade, a real floor ---------------- */
