@@ -451,7 +451,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
    Every find carries st: 'ok' (exact standard size) or 'check' (something is unclear, with the reason in why) */
 /* the sheet's title block: a column (or a row) of boxes of one width stacked along the edge of the sheet, holding the architect's details, the scale and the revisions.
    Returns the bands [x0, y0, x1, y1] that hold it; nothing inside them is furniture */
-export function titleBands(rects) {
+export function titleBands(rects, mpp = 0) {
   if (rects.length < 8) return [];
   const X0 = Math.min(...rects.map(r => r.cx - r.w / 2)), X1 = Math.max(...rects.map(r => r.cx + r.w / 2)), Y0 = Math.min(...rects.map(r => r.cy - r.h / 2)), Y1 = Math.max(...rects.map(r => r.cy + r.h / 2)), W = X1 - X0, H = Y1 - Y0, out = [];
   for (const hz of [false, true]) {
@@ -465,6 +465,31 @@ export function titleBands(rects) {
       if (a - c0 > cross * .12 && c0 + cross - b > cross * .12) continue;       /* and stand at its edge */
       const m = cross * .01; out.push(hz ? [X0 - 1, a - m, X1 + 1, b + m] : [a - m, Y0 - 1, b + m, Y1 + 1]); }
   }
+  return out.concat(gridTables(rects, mpp));
+}
+/* a ruled table anywhere on the sheet (the title block in a corner, a legend, a schedule of doors): six boxes and more standing edge to edge in rows and in columns,
+   of differing sizes, filling their common rectangle. Furniture does not tile like that: desks in a group are of one size, and most of a table's cells are not desk-sized.
+   Returns [x0, y0, x1, y1] of each table with a small margin; nothing inside is furniture (owner's rule, sweeping) */
+export function gridTables(rects, mpp = 0) {
+  const R0 = rects.filter(r => !r.x && r.w > 3 && r.h > 3).map(r => ({ x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2, w: r.w, h: r.h }));
+  /* only the innermost boxes count: a table's cells hold no other box, while a desk holds its tag or the drawer unit under it. (The cells' rows, columns and frame, read as larger boxes, are set aside the same way) */
+  const R = R0.filter(a => !R0.some(b => b !== a && b.w * b.h < a.w * a.h * .9 && (b.x0 + b.x1) / 2 > a.x0 && (b.x0 + b.x1) / 2 < a.x1 && (b.y0 + b.y1) / 2 > a.y0 && (b.y0 + b.y1) / 2 < a.y1)), n = R.length; if (n < 6 || n > 4000) return [];
+  const par = R.map((_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  const ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0), ed = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = R[i], b = R[j], t = Math.max(1.5, Math.min(a.w, a.h, b.w, b.h) * .06);
+    const side = (Math.abs(a.x1 - b.x0) < t || Math.abs(b.x1 - a.x0) < t) && ov(a.y0, a.y1, b.y0, b.y1) > Math.min(a.h, b.h) * .6;
+    const top = (Math.abs(a.y1 - b.y0) < t || Math.abs(b.y1 - a.y0) < t) && ov(a.x0, a.x1, b.x0, b.x1) > Math.min(a.w, b.w) * .6;
+    if (side || top) { par[find(i)] = find(j); ed.push([i, side ? 0 : 1]); } }
+  const g = new Map(); R.forEach((r, i) => { const k = find(i); (g.get(k) || g.set(k, []).get(k)).push(r); });
+  const nb = new Map(); ed.forEach(([i, t]) => { const k = find(i), v = nb.get(k) || nb.set(k, [0, 0]).get(k); v[t]++; });   /* neighbours side by side, and one above the other: a table has both; a row of windows has one */
+  const out = [];
+  for (const [gk, L] of g) { if (L.length < 6) continue; const v = nb.get(gk) || [0, 0]; if (v[0] < 2 || v[1] < 2) continue;
+    const x0 = Math.min(...L.map(r => r.x0)), x1 = Math.max(...L.map(r => r.x1)), y0 = Math.min(...L.map(r => r.y0)), y1 = Math.max(...L.map(r => r.y1));
+    const q = v => Math.round(v / 3), cols = new Set(L.map(r => q(r.x0))).size, rows = new Set(L.map(r => q(r.y0))).size; if (cols < 2 || rows < 2) continue;
+    const ar = L.map(r => r.w * r.h); if (Math.max(...ar) < Math.min(...ar) * 1.3) continue;
+    if (ar.reduce((a, b) => a + b, 0) < (x1 - x0) * (y1 - y0) * .9) continue;
+    if (mpp) { const dk = L.filter(r => { const a = Math.max(r.w, r.h) * mpp, b = Math.min(r.w, r.h) * mpp; return a >= 1 && a <= 2.05 && b >= .55 && b <= .92; }).length; if (dk >= L.length * .4) continue; }
+    const m = Math.max(4, (x1 - x0) * .02); out.push([x0 - m, y0 - m, x1 + m, y1 + m]); }
   return out;
 }
 /* the drawing's scale from its own dimensions: a written number (cm) beside a line of matching direction gives a ratio; the standard ratio most of them agree on wins.
@@ -479,7 +504,7 @@ export function scaleFromDims(sh, s) {
   return top[0][0];
 }
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
-  const bands = titleBands(rects), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
+  const bands = titleBands(rects, mpp), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
   const cm = v => v * mpp * 100, DW = [120, 140, 150, 160, 170, 180, 200], DD = [60, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
@@ -492,6 +517,25 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
     else if (L >= 50 && L <= 160 && S >= 35 && S <= 65.5) rets.push({ ...b, kind: 'ret' });   /* any box standing at the end of a desk, whatever is written in it ("מדפסת"), is its return (owner's rule) */
   }
+  /* a "meeting table" that is really a group of desks standing face to face: its rectangle is filled by desk-sized boxes (two and more), or cut by lines
+     running right across it into desk-sized cells. The big rectangle is dropped and the cells are the desks (owner's rule) */
+  { const deskLike = (l, s2) => l >= 100 && l <= 205 && s2 >= 55 && s2 <= 92, e = .04 / mpp;
+    for (const m of tables.filter(t => t.kind === 'meeting')) {
+      const inn = rects.filter(r => !r.x && r.cx - r.w / 2 > m.x0 - e && r.cx + r.w / 2 < m.x1 + e && r.cy - r.h / 2 > m.y0 - e && r.cy + r.h / 2 < m.y1 + e && deskLike(cm(Math.max(r.w, r.h)), cm(Math.min(r.w, r.h))));
+      const W = m.x1 - m.x0, H = m.y1 - m.y0;
+      if (inn.length >= 2 && inn.reduce((a, r) => a + r.w * r.h, 0) >= W * H * .75) { m.drop = true; continue; }
+      if (!lines) continue;
+      const xs = [...new Set((lines.vs || []).filter(([x, a, b]) => x > m.x0 + e * 3 && x < m.x1 - e * 3 && a < m.y0 + H * .06 && b > m.y1 - H * .06).map(l => Math.round(l[0])))].sort((a, b) => a - b).filter((x, i, A) => !i || x - A[i - 1] > e * 3);
+      const ys = [...new Set((lines.hs || []).filter(([y, a, b]) => y > m.y0 + e * 3 && y < m.y1 - e * 3 && a < m.x0 + W * .06 && b > m.x1 - W * .06).map(l => Math.round(l[0])))].sort((a, b) => a - b).filter((y, i, A) => !i || y - A[i - 1] > e * 3);
+      if (!xs.length && !ys.length) continue;
+      const X = [m.x0, ...xs, m.x1], Y = [m.y0, ...ys, m.y1], cells = [];
+      for (let i = 0; i + 1 < X.length; i++) for (let j = 0; j + 1 < Y.length; j++) cells.push([X[i], Y[j], X[i + 1], Y[j + 1]]);
+      if (cells.length < 2 || !cells.every(c => deskLike(cm(Math.max(c[2] - c[0], c[3] - c[1])), cm(Math.min(c[2] - c[0], c[3] - c[1]))))) continue;
+      m.drop = true;
+      for (const c of cells) { const w = c[2] - c[0], h = c[3] - c[1], cx = (c[0] + c[2]) / 2, cy = (c[1] + c[3]) / 2; if (tables.some(t => t.kind === 'desk' && Math.hypot(t.cx - cx, t.cy - cy) * mpp < .15)) continue;
+        const L = cm(Math.max(w, h)), S = cm(Math.min(w, h)), hz = w >= h, std = is(L, DW, 1.5) && is(S, DD, 1.5);
+        tables.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: c[0], x1: c[2], y0: c[1], y1: c[3], kind: 'desk', st: std ? 'ok' : 'check', why: std ? '' : `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` }); } }
+    for (let i = tables.length - 1; i >= 0; i--) if (tables[i].drop) tables.splice(i, 1); }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
