@@ -271,7 +271,7 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
     const sg = group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3);
     /* how many chairs stand on this side: chairs side by side merge into one wide group, so count by width (a chair with its arms is about 60 cm, two guest chairs over a metre) */
     const runs = []; sg.forEach(c => { const r = runs[runs.length - 1]; if (r && c.a - r.b < .22) r.b = c.b; else runs.push({ a: c.a, b: c.b }); });
-    return { count: runs.reduce((k, r) => k + Math.max(1, Math.round((r.b - r.a) / .58)), 0),
+    return { count: runs.reduce((k, r) => k + Math.max(1, Math.floor((r.b - r.a) / .56)), 0),
       strong: sg.flatMap(c => t.kind === 'meeting' ? split(c) : [mid(c)]),
       weak: group(.2).filter(c => c.n >= 8 && Math.max(c.b - c.a, c.hi - c.lo) >= .08).map(mid) };   /* weak: the round back of a guest chair, seen from above */ };
   const ink = (t, s) => { const nx = -t.uy * s, ny = t.ux * s, d0 = (t.S / 2 + .08) / mpp, d1 = (t.S / 2 + .62) / mpp, hl = t.L * .4 / mpp; let n = 0, k = 0;
@@ -416,7 +416,7 @@ export function classifyRects(rects, mpp, thinPairs = []) {
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
     else if (L >= 200 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
-    else if (L >= 60 && L <= 160 && S >= 38 && S <= 50) rets.push({ ...b, kind: 'ret' });
+    else if (L >= 50 && L <= 160 && S >= 35 && S <= 65.5) rets.push({ ...b, kind: 'ret' });   /* any box standing at the end of a desk, whatever is written in it ("מדפסת"), is its return (owner's rule) */
   }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);

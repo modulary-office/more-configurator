@@ -64,3 +64,9 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - MODULARY sells the desks, not yet the chairs: automatic detection places desks, returns, shared stations, meeting tables, cabinets and partitions, and no chairs (work or guest). The chairs drawn still decide which way each desk faces.
 - The review bar has "+ הוספת כיסאות" to add the chairs the drawing shows. The focus is on desks and returns being exact.
 - Also: nothing in the sheet's title block is furniture; a box full of writing is not a table; a labelled box (a printer) is not a chair.
+
+## Returns by any box at the desk's end; legs with pictures (owner's rules, v1.53.0)
+- Any box standing at the end of a desk, at a right angle and reaching beyond its depth, is the desk's return, whatever is written in it (e.g. "מדפסת"). Size 50–160 × 35–65 cm.
+- An L-shaped desk faces the side its return reaches out to (the worker sits in the inner corner). This decides the desk's direction before any chair count. Checked on three plans by eye.
+- The planner's edit screen shows the leg models with their pictures above the configurator, as on the site's desk page.
+- Plans are examples for learning rules; no rule may know a particular plan.

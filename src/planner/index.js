@@ -82,7 +82,7 @@ function boot() {
     <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
       <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save" title="מוריד קובץ אחד עם השרטוט וכל הפריטים, כדי לפתוח את התכנון במחשב אחר או לשמור אותו בתיק הלקוח">שמירה כקובץ</button><button class="mpl-b" data-a="open" title="פותח תכנון שנשמר כקובץ">פתיחת קובץ</button><button class="mpl-b" data-a="new">תכנון חדש</button></div></aside>
   </div>
-  <div class="mpl-cfg" hidden><div class="mpl-cfgbar"><b></b><span class="mpl-sp"></span><button class="mpl-b" data-a="cfg-cancel">ביטול</button><button class="mpl-b mpl-pri" data-a="cfg-ok">הצב בשרטוט</button></div><div class="mpl-cfgbody"></div></div>
+  <div class="mpl-cfg" hidden><div class="mpl-cfgbar"><b></b><span class="mpl-sp"></span><button class="mpl-b" data-a="cfg-cancel">ביטול</button><button class="mpl-b mpl-pri" data-a="cfg-ok">הצב בשרטוט</button></div><div class="mpl-legs" hidden></div><div class="mpl-cfgbody"></div></div>
   <div class="mpl-toast" hidden></div>
   <input type="file" hidden data-f="plan" accept="image/*,application/pdf,.pdf"><input type="file" hidden data-f="proj" accept=".json,application/json">`;
   document.body.appendChild(el);
@@ -344,10 +344,23 @@ function boot() {
 
   /* ---------------- the regular configurator, opened for one item ---------------- */
   let ctx = null;
+  /* the leg models with their pictures, as on the site's desk page: a strip above the configurator. A tap sets the leg in the open configurator */
+  const LEGIMG = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@62dc2c6707ec7644747e4955d766d603c029f5e0/modulary/desks/';
+  async function legStrip(pid, cur) {
+    const box = $('.mpl-legs'); box.hidden = true; box.innerHTML = '';
+    let pd; try { pd = pdata[pid] = pdata[pid] || await prod(pid); } catch (e) { return; }
+    if (!ctx || ctx.product !== pid) return;
+    let fr = null; (pd.product.sections || []).forEach(sec => (sec.controls || []).forEach(k => { if (k.key === 'frame' && k.options) fr = k; }));
+    if (!fr) return;
+    cur = cur || (pd.product.defaults || {}).frame;
+    box.innerHTML = fr.options.map(o => `<button type="button" data-leg="${esc(o.v)}"${o.v === cur ? ' class="on"' : ''}><img src="${LEGIMG}${esc(o.v)}.webp" alt="" loading="lazy" decoding="async" onerror="this.closest('button').hidden=true"><span>${esc(o.label || o.v)}</span></button>`).join('');
+    box.hidden = false; const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
   async function openCfg(pid, c) {
     ctx = { ...c, product: pid }; const box = $('.mpl-cfg'), body = $('.mpl-cfgbody'); box.hidden = false;
     $('.mpl-cfgbar b').textContent = (PRODUCTS.find(p => p[0] === pid) || [0, ''])[1]; $('[data-a="cfg-ok"]').textContent = c.edit ? 'עדכון בשרטוט' : 'הצב בשרטוט';
     const hash = c.edit ? c.edit.hash : '';
+    legStrip(pid, c.edit && c.edit.state && c.edit.state.frame);
     if (!window.MRCFG) {
       body.innerHTML = `<div id="mrcfg-mount" data-product="${pid}" data-quote="/contact/"></div>`;
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./mrcfg.min.css', import.meta.url).href; document.head.appendChild(l);
@@ -472,6 +485,8 @@ function boot() {
       if (view === '3d') { if (f === 'fit') { cam.r = Math.max(D.iw, D.ih) * mpp() * 1.5 + 3; cam.tx = cam.tz = 0; } else cam.r = Math.max(1.5, Math.min(250, cam.r * (f === 'in' ? .8 : 1.25))); return; }
       if (f === 'fit') fit(); else { const k = f === 'in' ? 1.25 : .8, cx2 = stage.clientWidth / 2, cy2 = stage.clientHeight / 2, [ix, iy] = toImg(cx2, cy2); V.z = Math.max(.02, Math.min(40, V.z * k)); V.ox = cx2 - ix * V.z; V.oy = cy2 - iy * V.z; }
       draw(); return; }
+    const lg = e.target.closest('[data-leg]');
+    if (lg) { const r = document.getElementById('mrcfg'); if (r && r._set) { r._set({ frame: lg.dataset.leg }); el.querySelectorAll('.mpl-legs button').forEach(b => b.classList.toggle('on', b === lg)); } else toast('הקונפיגורטור עדיין נטען'); return; }
     if (e.target.closest('.mpl-cfgbody')) return;                    /* the configurator's own buttons (its options use data-v too) are not the planner's */
     const t = e.target.closest('[data-a],[data-v],[data-p],[data-i]'); if (!t) return;
     if (t.dataset.v) { view = t.dataset.v; mark(); $$('[data-v]').forEach(b => b.classList.toggle('on', b === t)); cv.hidden = view !== '2d'; $('.mpl-3d').hidden = view !== '3d'; closePop(); setMode('');
@@ -710,7 +725,9 @@ function boot() {
     let found;
     if (pr && pr.tables.length) { const tx = shapeC.sh.texts || [];
       /* a box full of writing (six lines or more) is a note or a title cell, not a table */
-      found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
+      found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); /* an L-shaped desk: the worker sits in the inner corner, on the side the return reaches out to. This holds whatever chairs are drawn */
+      found.forEach(t => { if (t.kind !== 'desk' || !t.ret) return; const sd = Math.sign((t.ret.cx - t.cx) * -t.uy + (t.ret.cy - t.cy) * t.ux) || 1; t.sit = sd; t.seen = true; t.unsure = ''; });
+      found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
     const chairAt = (x, y, rot) => ({ src: { product: 'task-chair', name: 'כיסא עובד', state: ch, w: .62, d: .62 }, px: x, py: y, rot: (rot + 360) % 360, state: ch, swap: false, w: .62, d: .62 });
