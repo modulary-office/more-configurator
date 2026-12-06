@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
+const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
 const encHash = S => { try { return '#cfg=' + btoa(unescape(encodeURIComponent(JSON.stringify(S)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); } catch (e) { return ''; } };
@@ -634,7 +634,7 @@ function boot() {
     });
   }
   const live = ok => DET.cand.filter(c => !c.off && c.s >= DET.thr && (!ok || c.st !== 'check'));
-  const TYPE_N = { bench: ['עמדה משותפת', 'עמדות משותפות'], pod: ['עמדה במחיצה פריימלס', 'עמדות במחיצות פריימלס'], desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
+  const TYPE_N = { bench: ['עמדה משותפת', 'עמדות משותפות'], pod: ['עמדה במחיצה פריימלס', 'עמדות במחיצות פריימלס'], desk: ['שולחן עבודה', 'שולחנות עבודה'], meeting: ['שולחן ישיבות', 'שולחנות ישיבות'], counter: ['דלפק קבלה', 'דלפקי קבלה'], cabinet: ['ארון', 'ארונות'], partition: ['מחיצה', 'מחיצות'] };
   function detReviewBar() {
     if (DET.kind === 'all' || DET.cand.some(c => c.st)) {
       const on = DET.cand.filter(c => !c.off), by = {}; on.forEach(c => { by[c.type] = (by[c.type] || 0) + 1; });
@@ -763,6 +763,7 @@ function boot() {
     const guestAt = (x, y, rot) => ({ src: { product: 'guest-chair', name: 'כיסא אורח', state: gs, w: .5, d: .55 }, px: x, py: y, rot: (rot + 360) % 360, state: gs, swap: false, w: .5, d: .55 });
     /* two desks back to back along their long edge, a chair on each outer side: one shared workstation (owner's rule), unless the designer chose frameless booths */
     const podMode = DET.pod || 'none', pdBench = pdata['bench-desk'] = pdata['bench-desk'] || await prod('bench-desk');
+    const pdC = pdata.counter = pdata.counter || await prod('counter');
     found.forEach(t => { t.mate = null; t.skip = false; });
     if (podMode !== 'frameless') found.forEach(t => { if (t.kind !== 'desk' || t.mate || t.skip || t.ret) return;
       const m = found.find(o => o !== t && o.kind === 'desk' && !o.mate && !o.skip && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
@@ -775,6 +776,15 @@ function boot() {
         const W = t.L, Dp = t.S * 2, items = [{ src: { product: 'bench-desk', name: 'עמדות עבודה משותפות', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
         [t, m].forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(mx + nx * s2 * (t.S + .3) / mpp(), my + ny * s2 * (t.S + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
         return { s: 1, off: false, type: 'bench', st: 'ok', why: '', items }; }
+      /* a long table with one single chair, on one side only, is a reception counter and not a meeting table: nobody holds a meeting alone.
+         The clerk sits where the chair is drawn, the front faces the other way */
+      if (t.kind === 'meeting' && t.chairs && t.chairs[0].length + t.chairs[1].length === 1) {
+        const s = t.chairs[0].length ? 1 : -1, rot = (deg(t.ux, t.uy) + (s > 0 ? 180 : 0)) % 360;
+        const st = sanitize(pdC.product, pdC.cat, { ...pdC.product.defaults, style: 'plain', w: Math.max(100, Math.min(500, Math.round(t.L * 10) * 10)) });
+        const items = [{ src: { product: 'counter', name: 'דלפק קבלה', state: st, w: st.w / 100, d: .8 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: .8 }];
+        const [x, y] = P(t.chairs[0][0] !== undefined ? t.chairs[0][0] : t.chairs[1][0], s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0)));
+        const deep = t.S > 1.0;
+        return { s: 1, off: false, type: 'counter', st: deep ? 'check' : t.st, why: deep ? `שולחן ארוך עם כיסא אחד, אבל עומק ${Math.round(t.S * 100)} ס״מ: דלפק קבלה או שולחן ישיבות?` : t.why, items }; }
       if (t.kind === 'meeting') {
         const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
         const items = [{ src: { product: 'meeting-table', name: 'שולחן ישיבות', state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot: deg(t.ux, t.uy), state: st, swap: false, w: st.w / 100, d: st.d / 100 }];
