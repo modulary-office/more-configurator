@@ -149,7 +149,8 @@
     "pos": "sit",
     "pbox": false,
     "rtype": "ride",
-    "rped": "dr"
+    "rped": "dr",
+    "rtop": "m8205"
   },
   "sections": [
     {
@@ -1468,6 +1469,22 @@
               "right",
               "left"
             ]
+          }
+        },
+        {
+          "type": "swatch",
+          "key": "rtop",
+          "label": "גוון הקסקט של השלוחה",
+          "catalog": "decors",
+          "style": "decor",
+          "out": "{he}",
+          "showWhen": {
+            "layout": "single",
+            "ret": [
+              "right",
+              "left"
+            ],
+            "rtype": "ride"
           }
         },
         {

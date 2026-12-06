@@ -122,7 +122,7 @@ export function findColorBars(cv, rgba, f, mpp, rgb = null) {
 /* ---------- 4. walls and the glass facade ---------- */
 /* heavy: Mat of the heavy lines only (white on black), struct: Mat of grey structure fills, both at drawing scale.
    Returns { walls: [{o,h}], glass: [{o,h}] } in drawing pixels */
-export function findWalls(cv, heavy, struct, mpp, ink = null, doors = null) {
+export function findWalls(cv, heavy, struct, mpp, ink = null, doors = null, furn = null) {
   /* grey strokes packed into a solid band are a wall's fill: closed over their gaps, then anything thinner than 8 cm (a lone grey line, a dashed swing) is dropped */
   if (ink && struct) { const p0 = m => Math.max(1, Math.round(m / mpp)), k1 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(p0(.06), p0(.06))), k2 = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(p0(.08), p0(.08))), t = new cv.Mat();
     cv.morphologyEx(ink, t, cv.MORPH_CLOSE, k1); cv.morphologyEx(t, t, cv.MORPH_OPEN, k2); cv.bitwise_or(struct, t, struct); t.delete(); k1.delete(); k2.delete(); }
@@ -152,9 +152,28 @@ export function findWalls(cv, heavy, struct, mpp, ink = null, doors = null) {
   const er = new cv.Mat(), k3 = K(px(.75)); cv.erode(foot, er, k3); k3.delete(); const band = new cv.Mat(); cv.subtract(foot, er, band); er.delete();
   const glass = new cv.Mat(); cv.bitwise_and(all, band, glass);
   const nb = new cv.Mat(); cv.bitwise_not(band, nb); const walls = new cv.Mat(); cv.bitwise_and(all, nb, walls);
+  /* inside the building a wall is a long straight run; furniture, chairs and marks are short. Of the heavy lines only straight runs of 2.2 m and more are kept
+     (no desk is that long), together with the short pieces right beside a door, which are its jambs. What stands on a piece of furniture already found is taken off.
+     Owner's rule: outer walls and the walls doors stand in, and nothing inside the rooms */
+  { const n = px(2.2), kh = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(n, 1)), kv = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(1, n)), a = new cv.Mat(), b = new cv.Mat();
+    cv.morphologyEx(walls, a, cv.MORPH_OPEN, kh); cv.morphologyEx(walls, b, cv.MORPH_OPEN, kv); cv.bitwise_or(a, b, a); kh.delete(); kv.delete(); b.delete();
+    if (doors && doors.length) { const dm = cv.Mat.zeros(walls.rows, walls.cols, cv.CV_8UC1); doors.forEach(d => cv.circle(dm, new cv.Point(Math.round(d[0]), Math.round(d[1])), Math.round(d[2] * .85 + .2 / mpp), new cv.Scalar(255), -1)); cv.bitwise_and(dm, walls, dm);
+      /* beside a door only straight pieces count (40 cm and more): a round table or a chair standing by the door is curved and falls away */
+      { const m = px(.4), jh = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(m, 1)), jv = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(1, m)), u = new cv.Mat(), v = new cv.Mat(); cv.morphologyEx(dm, u, cv.MORPH_OPEN, jh); cv.morphologyEx(dm, v, cv.MORPH_OPEN, jv); cv.bitwise_or(u, v, dm); u.delete(); v.delete(); jh.delete(); jv.delete(); }
+      cv.bitwise_or(a, dm, a); dm.delete(); }
+    if (furn && furn.length) { const g = Math.round(.03 / mpp); furn.forEach(([x0, y0, x1, y1]) => cv.rectangle(a, new cv.Point(Math.round(x0) - g, Math.round(y0) - g), new cv.Point(Math.round(x1) + g, Math.round(y1) + g), new cv.Scalar(0), -1)); }
+    /* a wall has body: a single thin line that long is a dimension line, an axis or a table's ruling. Anything under about 5 cm thick is dropped */
+    { const tk = Math.max(3, px(.05)), ko = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(tk, tk)); cv.morphologyEx(a, a, cv.MORPH_OPEN, ko); ko.delete(); }
+    a.copyTo(walls); a.delete(); }
   if (struct) { const sIn = new cv.Mat(); cv.bitwise_and(struct, foot, sIn); const ng = new cv.Mat(); cv.bitwise_not(glass, ng); cv.bitwise_and(sIn, ng, sIn);
     /* a drawing whose walls are filled in (grey or hatched) says itself what is a wall: the fills alone are taken, and the heavy lines (furniture, chairs, item tags) are not.
        Only a drawing with hardly any fill falls back on its heavy lines */
+    /* a wall's fill is long; a filled chair, a plant or a small mark is not. Filled pieces under 1.2 m are dropped, and so is whatever lies on a piece of furniture already found */
+    { if (furn && furn.length) furn.forEach(([x0, y0, x1, y1]) => cv.rectangle(sIn, new cv.Point(Math.round(x0), Math.round(y0)), new cv.Point(Math.round(x1), Math.round(y1)), new cv.Scalar(0), -1));
+      const lb = new cv.Mat(), s2 = new cv.Mat(), c2 = new cv.Mat(), nn = cv.connectedComponentsWithStats(sIn, lb, s2, c2), keep = new Uint8Array(nn), S2 = s2.data32S, L2 = lb.data32S, dd = sIn.data;
+      for (let i = 1; i < nn; i++) keep[i] = Math.max(S2[i * 5 + 2], S2[i * 5 + 3]) * mpp >= 1.2 ? 1 : 0;
+      for (let i = 0; i < L2.length; i++) if (dd[i] && !keep[L2[i]]) dd[i] = 0;
+      lb.delete(); s2.delete(); c2.delete(); }
     let byFill = false;
     if (doors && doors.length >= 3) { const sd = sIn.data, W = sIn.cols, Hh = sIn.rows; let hit = 0;
       for (const d of doors) { const rr = Math.round(d[2] * .8 + .25 / mpp), cx = Math.round(d[0]), cy = Math.round(d[1]); let ok = false;
@@ -190,7 +209,7 @@ export async function pdfLayers(pdfjs, bytes, s) {
     greyInk = c => c[0] >= 60 && c[0] < 200 && Math.abs(c[0] - c[1]) < 12 && Math.abs(c[1] - c[2]) < 12;   /* a wall filled by thousands of grey strokes laid side by side */
   const trace = g => { g.beginPath(); path.forEach(sp => { sp.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (sp.closed) g.closePath(); }); };
   const strokeIt = () => { const sc2 = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), wpt = lw * sc2 / s; if (wpt >= .65 && black(stc)) { hg.lineWidth = Math.max(1.5, lw * sc2); trace(hg); hg.stroke(); } else if (wpt >= .4 && greyInk(stc)) { gg.lineWidth = Math.max(2, lw * sc2); trace(gg); gg.stroke(); } };
-  const fillIt = () => { if (grey(flc)) { trace(sg); sg.fill('evenodd'); } };
+  const fillIt = () => { if (grey(flc)) { trace(sg); sg.fill('evenodd'); } else if (black(flc)) { trace(hg); hg.fill('evenodd'); } };   /* a wall poured in solid black is as heavy as a heavy line */
   const fn = ol.fnArray, args = ol.argsArray;
   for (let i = 0; i < fn.length; i++) {
     const f = fn[i], a = args[i];

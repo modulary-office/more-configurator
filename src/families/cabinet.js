@@ -473,7 +473,9 @@ export const cabinet = {
       for (let i = chairsG.children.length - 1; i >= 0; i--) chairsG.remove(chairsG.children[i]);
       if (kind === 'counter') info = buildCounter();
       else if (kind === 'kitchen') info = buildKitchen();
-      else info = buildBox(W, H, D, resolveTpl(M, S));
+      else { info = buildBox(W, H, D, resolveTpl(M, S));
+        /* top cap (קסקט): a 28 mm board over the cabinet in a decor of its own, a hair over the front and the ends */
+        if (S.capOn) G.top.add(board(W + .012, .028, D + .016, decMat(S.capdec || S.face), 0, H + .014, .004)); }
       void info;
       const Ht = kind === 'kitchen' ? (S.upper ? 2.15 : .9) : H, Dt = kind === 'kitchen' ? .6 : D;
       const corner = kind === 'counter' && isCorner(S);
