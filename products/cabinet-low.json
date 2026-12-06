@@ -44,7 +44,9 @@
     "back": false,
     "side28": false,
     "shelves": 0,
-    "hcolor": "black"
+    "hcolor": "black",
+    "capOn": false,
+    "capdec": "m5173"
   },
   "sections": [
     {
@@ -202,6 +204,23 @@
           "catalog": "decors",
           "style": "decor",
           "out": "{he}"
+        },
+        {
+          "type": "toggle",
+          "key": "capOn",
+          "title": "קסקט עליון",
+          "sub": "פלטה 28 מ״מ מעל הארון, בגוון משלה"
+        },
+        {
+          "type": "swatch",
+          "key": "capdec",
+          "label": "גוון הקסקט",
+          "catalog": "decors",
+          "style": "decor",
+          "out": "{he}",
+          "showWhen": {
+            "capOn": true
+          }
         }
       ]
     },

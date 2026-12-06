@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.62.1';
+const PVER = '1.63.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -33,11 +33,25 @@ const rad = d => d * Math.PI / 180;
 
 /* ---------------- data ---------------- */
 async function getJSON(path) { const r = await fetch(new URL(path, ROOT), { cache: 'force-cache' }); if (!r.ok) throw new Error('planner: cannot load ' + path); return r.json(); }
+const OAK = 'm5173', BLK = 'm3199';   /* cleft oak ("אלון מבוקע"), black */
+const HOUSE = {
+  'office-desk': { frame: 'rose', fcolor: '9005', decor: OAK, rtype: 'att', rbody: BLK, rtop: OAK, rfaceOn: false },
+  'manager-desk': { frame: 'barcelona', fcolor: '9005', decor: OAK, rtype: 'ride', rbody: BLK, rtop: OAK, rfaceOn: false },
+  'bench-desk': { frame: 'rose', fcolor: '9005', decor: OAK },
+  'meeting-table': { decor: OAK, ral: '9005', ecol: '9005' },
+  'round-table': { decor: OAK, ral: '9005', ecol: '9005', legs: 'pizza' },
+  'cabinet-low': { body: BLK, face: BLK, capOn: true, capdec: OAK },
+  'drawer-unit': { body: BLK, face: BLK, capOn: true, capdec: OAK },
+  counter: { body: BLK, face: OAK },
+  _cabinet: { body: BLK, face: BLK }
+};
 const pcache = {};
 function prod(id) {
   return pcache[id] || (pcache[id] = (async () => {
     const product = await getJSON(`products/${id}.json`), cat = {};
     await Promise.all([...new Set(controlsOf(product).filter(c => c.catalog).map(c => c.catalog))].map(async n => { cat[n] = await getJSON(`catalogs/${n}.json`); }));
+    /* the house look for everything placed on a drawing (owner's choice): black metal and bodies, cleft-oak tops. Any of it can be changed per item */
+    const st = HOUSE[id] || (product.family === 'cabinet' ? HOUSE._cabinet : null); if (st) product.defaults = { ...product.defaults, ...st };
     return { product, cat, family: FAMILIES[product.family] };
   })());
 }
@@ -369,7 +383,9 @@ function boot() {
   async function openCfg(pid, c) {
     ctx = { ...c, product: pid }; const box = $('.mpl-cfg'), body = $('.mpl-cfgbody'); box.hidden = false;
     $('.mpl-cfgbar b').textContent = (PRODUCTS.find(p => p[0] === pid) || [0, ''])[1]; $('[data-a="cfg-ok"]').textContent = c.edit ? 'עדכון בשרטוט' : 'הצב בשרטוט';
-    const hash = c.edit ? c.edit.hash : '';
+    /* a new item opens in the house look, not in the product's own defaults */
+    let hash = c.edit ? c.edit.hash : '';
+    if (!c.edit) { try { const pd = await prod(pid); hash = encHash(sanitize(pd.product, pd.cat, pd.product.defaults)); } catch (e) { console.warn(e); } }
     legStrip(pid, c.edit && c.edit.state && c.edit.state.frame);
     if (!window.MRCFG) {
       body.innerHTML = `<div id="mrcfg-mount" data-product="${pid}" data-quote="/contact/"></div>`;
@@ -939,8 +955,10 @@ function boot() {
     {
       const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
       const L = await pdfLayers(pdfjs, pdfBytes, pdfS || D.pdfS || 1), toM = c => { const m = cvm.imread(c), g = new cvm.Mat(); cvm.cvtColor(m, g, cvm.COLOR_RGBA2GRAY); cvm.threshold(g, g, 60, 255, cvm.THRESH_BINARY); m.delete(); return g; };
-      const pr0 = await pdfRead(), cu0 = (pr0 && shapeC && shapeC.sh.curves) || [], doors = cu0.filter(c => c[3] && c[2] * mpp() >= .55 && c[2] * mpp() <= 1.25);
-      const heavy = toM(L.heavy), struct = toM(L.struct), ink = toM(L.ink), res = findWalls(cvm, heavy, struct, mpp(), ink, doors); heavy.delete(); struct.delete(); ink.delete();
+      const pr0 = await pdfRead(), cu0 = (pr0 && shapeC && shapeC.sh.curves) || [], dr0 = cu0.filter(c => c[3] && c[2] * mpp() >= .55 && c[2] * mpp() <= 1.25),
+        /* a door stands alone or as a pair; three arcs and more within 1.3 m are the chairs round a table */
+        doors = dr0.filter(c => dr0.filter(o => o !== c && Math.hypot(o[0] - c[0], o[1] - c[1]) * mpp() < 1.3).length < 2);
+      const heavy = toM(L.heavy), struct = toM(L.struct), ink = toM(L.ink), furn = pr0 ? [...pr0.tables, ...pr0.rets, ...pr0.cabs].filter(t => t.x0 !== undefined).map(t => [t.x0, t.y0, t.x1, t.y1]) : [], res = findWalls(cvm, heavy, struct, mpp(), ink, doors, furn); heavy.delete(); struct.delete(); ink.delete();
       /* a wall is what a door stands in: a piece of "wall" with no door leaf swinging beside it is furniture or a mark, and is left out (owner's rule).
          The doors are the large quarter-circle arcs of the drawing, 55–125 cm */
       { if (doors.length >= 2) { const dSeg = (px, py, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy) / l2)); return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); };
