@@ -164,6 +164,14 @@ function boot() {
       (function walk(o) { if (!o.visible || (o.userData && o.userData.aux)) return; if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } o.children.forEach(walk); })(inner);
       if (box.isEmpty()) box.set(new THREE.Vector3(-.5, 0, -.5), new THREE.Vector3(.5, 1, .5));
       inner.position.set(-(box.min.x + box.max.x) / 2, 0, -(box.min.z + box.max.z) / 2);
+      /* the item's point on the drawing is the middle of its whole footprint, while the product is built round its main top:
+         with a return the two differ. Keep the main top where it stands: an item read from the drawing lands on its drawn rectangle,
+         and adding, removing or resizing a return no longer slides the desk */
+      { /* a desk with a return: the main top is the first S.d of the depth, the return carries on from it toward the sitter (the family centres the whole shape) */
+        const hasR = product.family === 'desk' && (S.layout || 'single') === 'single' && (S.ret === 'right' || S.ret === 'left');
+        const ox = 0, oz = hasR ? Math.max(0, ((box.max.z - box.min.z) - (Number(S.d) || 70) / 100) / 2) : 0;
+        if (it.ox !== undefined && D.mpp) { const dx = ox - it.ox, dz = oz - it.oz, a = rad(it.rot || 0); if (Math.abs(dx) + Math.abs(dz) > .002) { it.px += (dx * Math.cos(a) - dz * Math.sin(a)) / mpp(); it.py += (dx * Math.sin(a) + dz * Math.cos(a)) / mpp(); dirty(); } }
+        it.ox = +ox.toFixed(4); it.oz = +oz.toFixed(4); }
       it.w = +(box.max.x - box.min.x).toFixed(3); it.d = +(box.max.z - box.min.z).toFixed(3);
       rt[it.id] = { host, inner, P, thumb: null, m: .75 }; scene.add(host); place(it);
       shoot(it); [1200, 3500].forEach(ms => setTimeout(() => { if (rt[it.id] && rt[it.id].host === host) { shoot(it); draw(); } }, ms));   /* decor pictures arrive a little later */
@@ -653,8 +661,9 @@ function boot() {
   async function detPlace(onlyOk) {
     const todo = live(onlyOk === true); let n = 0;
     for (const c of todo) for (const i of c.items) {
-      if (D.items.some(o => o.product === i.src.product && Math.hypot(o.px - i.px, o.py - i.py) * mpp() < .25)) continue;
-      const it = JSON.parse(JSON.stringify(i.src)); Object.assign(it, { id: uid(), n: ++D.seq, px: i.px, py: i.py, rot: i.rot, state: JSON.parse(JSON.stringify(i.state)) });
+      const org = o => { const a = rad(o.rot || 0), x = o.ox || 0, z = o.oz || 0; return [o.px - (x * Math.cos(a) - z * Math.sin(a)) / mpp(), o.py - (x * Math.sin(a) + z * Math.cos(a)) / mpp()]; };
+      if (D.items.some(o => { const [qx, qy] = org(o); return o.product === i.src.product && Math.hypot(qx - i.px, qy - i.py) * mpp() < .25; })) continue;
+      const it = JSON.parse(JSON.stringify(i.src)); Object.assign(it, { id: uid(), n: ++D.seq, px: i.px, py: i.py, rot: i.rot, ox: 0, oz: 0, state: JSON.parse(JSON.stringify(i.state)) });
       if (!it.name) it.name = (PRODUCTS.find(p => p[0] === it.product) || [0, it.product])[1];
       D.items.push(it); n++; if (n % 8 === 0) { detBarSet(`<span class="mpl-spin"></span><span>מציב… ${n}</span>`); await new Promise(r => setTimeout(r, 0)); }
       if (!pdata[it.product]) pdata[it.product] = await prod(it.product);
@@ -988,7 +997,7 @@ function boot() {
 
   if (NO3D) { const b3 = $('[data-v="3d"]'); b3.disabled = true; b3.title = 'תלת מימד לא זמין בדפדפן הזה. השרטוט, הזיהוי והרשימה עובדים כרגיל'; const bl = $('[data-a="look"]'); if (bl) bl.hidden = true; }
   /* test hook */
-  el._mpl = { detAll, det: DET, pdfRead, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
+  el._mpl = { view: (x, y, z) => { V.z = z; V.ox = stage.clientWidth / 2 - x * z; V.oy = stage.clientHeight / 2 - y * z; draw(); }, detAll, det: DET, pdfRead, detChair, shoot3, detRectSet: r => { DET.rect = r; }, detFind, detCabs, detParts, detWalls, detPlace, lookSet, buildArch, knob: () => { if (!knobG.visible) return null; const v = new THREE.Vector3(); knob.getWorldPosition(v); v.project(camera); const b = renderer.domElement.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, get data() { return D; }, loadFile, setScale: scaleSet, cam, place: (pid, px, py) => openCfg(pid, { px, py }), ok: okCfg, addState: (pid, state, px, py, extra = {}) => { const it = { id: uid(), n: ++D.seq, px, py, rot: 0, w: 0, d: 0, product: pid, name: (PRODUCTS.find(p => p[0] === pid) || [0, pid])[1], state, hash: '', sum: '', code: '', ...extra }; D.items.push(it); return build(it); } };
 
   idb.get('current').then(d => { if (d && (d.img || (d.items && d.items.length))) loadProject(d).then(() => { if (D.pdfS) idb.get('pdf').then(b => { if (b) pdfBytes = b; }); }); });
   draw();
