@@ -89,14 +89,33 @@ export function findColorBars(cv, rgba, f, mpp, rgb = null) {
     md[i] = rgb ? (pl > 55 && Math.max(pr, pg, pb) - Math.min(pr, pg, pb) > 35 && (pr * ir + pg * ig + pb * ib) / (pl * il) > .965 ? 255 : 0)
       : (r > 170 && g < 110 && b < 110 && r - g > 90) || (b > 170 && r < 110 && g < 150 && b - r > 90) ? 255 : 0; }
   const k = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5)); cv.morphologyEx(mask, mask, cv.MORPH_CLOSE, k); k.delete();
-  const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(mask, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE); const out = [];
-  for (let i = 0; i < cs.size(); i++) {
-    const c = cs.get(i), rr = cv.minAreaRect(c); c.delete();
-    let { width: a, height: b } = rr.size, ang = rr.angle; if (a < b) { [a, b] = [b, a]; ang += 90; }
-    const len = a * m, th = b * m; if (len < .4 || th > .25) continue;
-    out.push({ cx: rr.center.x / f, cy: rr.center.y / f, len, rot: ((Math.round(ang / 90) * 90) % 180 + 180) % 180 });
-  }
-  cs.delete(); hi.delete(); mask.delete();
+  const out = [];
+  const scan = (src, only) => { const cs = new cv.MatVector(), hi = new cv.Mat(); cv.findContours(src, cs, hi, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+    for (let i = 0; i < cs.size(); i++) {
+      const c = cs.get(i), rr = cv.minAreaRect(c); c.delete();
+      let { width: a, height: b } = rr.size, ang = rr.angle; if (a < b) { [a, b] = [b, a]; ang += 90; }
+      const len = a * m, th = b * m; if (len < .4 || th > .25) continue;
+      const o = { cx: rr.center.x / f, cy: rr.center.y / f, len, rot: ((Math.round(ang / 90) * 90) % 180 + 180) % 180 };
+      if (only !== undefined && o.rot !== only) continue;
+      /* the same bar found twice (whole, and as a leg of a frame): keep one */
+      const hl = len / 2 / mpp, hz = o.rot === 0;
+      if (out.some(q => q.rot === o.rot && Math.abs(hz ? q.cy - o.cy : q.cx - o.cx) * mpp < .12 && Math.abs(hz ? q.cx - o.cx : q.cy - o.cy) < hl + q.len / 2 / mpp - .2 / mpp)) continue;
+      out.push(o); }
+    cs.delete(); hi.delete(); };
+  scan(mask);
+  /* a partition drawn as one outline that turns corners (an L, a U, a frame round a group of desks) is one shape, too thick to be a bar:
+     take its straight legs apart, the horizontal ones and the vertical ones separately */
+  const n = Math.max(3, Math.round(.4 / m));
+  [[n, 1, 0], [1, n, 90]].forEach(([kw, kh, rot]) => { const kk = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(kw, kh)), t = new cv.Mat(); cv.morphologyEx(mask, t, cv.MORPH_OPEN, kk); kk.delete(); scan(t, rot); t.delete(); });
+  mask.delete();
+  /* a black line crossing a coloured bar cuts it in two: pieces on one line with a gap under 20 cm are one bar */
+  for (let again = true; again;) { again = false;
+    outer: for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) { const a = out[i], b = out[j]; if (a.rot !== b.rot) continue; const hz = a.rot === 0;
+      if (Math.abs(hz ? a.cy - b.cy : a.cx - b.cx) * mpp > .08) continue;
+      const a0 = (hz ? a.cx : a.cy) - a.len / 2 / mpp, a1 = a0 + a.len / mpp, b0 = (hz ? b.cx : b.cy) - b.len / 2 / mpp, b1 = b0 + b.len / mpp;
+      if (Math.max(a0, b0) - Math.min(a1, b1) > .2 / mpp) continue;
+      const lo = Math.min(a0, b0), hi2 = Math.max(a1, b1), c = (lo + hi2) / 2, o = (hz ? a.cy + b.cy : a.cx + b.cx) / 2;
+      out[i] = { cx: hz ? c : o, cy: hz ? o : c, len: (hi2 - lo) * mpp, rot: a.rot }; out.splice(j, 1); again = true; break outer; } }
   return out;
 }
 

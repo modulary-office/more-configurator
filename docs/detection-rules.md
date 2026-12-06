@@ -75,3 +75,9 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - The partition question now offers: none / "the partitions are marked in colour" (an aluminium partition on every coloured line that stands by a desk, red, blue or other; none in rooms without such a line) / frameless booths / aluminium on the thin double lines. Thin double lines are never used unless chosen.
 - Coloured lines are matched by the direction of their ink, so thin outlined bars count too.
 - A return drawn without its own box (one line leaving the desk's long edge at a right angle, 35–65 cm in from its end, 50–160 cm long) is taken as the return and the desk is marked "דורש בדיקה".
+
+## 1.55.0
+
+- מחיצה צבעונית שמצוירת כמסגרת אחת עם פינות (צורת ר, ח או מסגרת סביב קבוצת שולחנות) מפורקת לצלעות ישרות, וכל צלע היא מחיצה.
+- צלע צבעונית שנפגשת בקצה שלה עם מחיצה שכבר זוהתה שייכת לאותו רצף, גם אם אין שולחן צמוד אליה.
+- קו שחור שחוצה פס צבעוני לא מפצל אותו: חלקים על אותו קו עם רווח של פחות מ-20 ס"מ הם מחיצה אחת.
