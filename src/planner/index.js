@@ -77,7 +77,7 @@ function boot() {
     <div class="mpl-stage">
       <canvas class="mpl-2d"></canvas><div class="mpl-3d" hidden></div>
       <div class="mpl-empty"><b>מתחילים משרטוט</b><ol class="mpl-steps"><li>מעלים תמונה או PDF של תוכנית הקומה</li><li>מסמנים מידה אחת ידועה, כדי שהכול יהיה בקנה מידה אמיתי</li><li>לוחצים על מקום בשרטוט, בוחרים רהיט ומעצבים אותו</li><li>צופים בחלל בתלת מימד</li></ol><span>השרטוט נשאר בדפדפן שלכם בלבד ולא נשלח לשום מקום.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
-      <div class="mpl-zoom" hidden><button type="button" data-z="in" aria-label="הגדלה">+</button><button type="button" data-z="out" aria-label="הקטנה">−</button><button type="button" data-z="fit" aria-label="כל השרטוט">⤢</button></div><div class="mpl-hint"></div><div class="mpl-pop" hidden></div><div class="mpl-det" hidden></div>
+      <button type="button" class="mpl-sidetog" data-a="side" aria-label="הסתרת רשימת הפריטים" title="הסתרה או הצגה של רשימת הפריטים">‹</button><div class="mpl-zoom" hidden><button type="button" data-z="in" aria-label="הגדלה">+</button><button type="button" data-z="out" aria-label="הקטנה">−</button><button type="button" data-z="fit" aria-label="כל השרטוט">⤢</button></div><div class="mpl-hint"></div><div class="mpl-pop" hidden></div><div class="mpl-det" hidden></div>
     </div>
     <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
       <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save" title="מוריד קובץ אחד עם השרטוט וכל הפריטים, כדי לפתוח את התכנון במחשב אחר או לשמור אותו בתיק הלקוח">שמירה כקובץ</button><button class="mpl-b" data-a="open" title="פותח תכנון שנשמר כקובץ">פתיחת קובץ</button><button class="mpl-b" data-a="new">תכנון חדש</button></div></aside>
@@ -498,6 +498,11 @@ function boot() {
       case 'upload': $('[data-f="plan"]').click(); break;
       case 'detect': if (view !== '2d') $('[data-v="2d"]').click(); detMenu(t); break;
       case 'look': lookMenu(t); break;
+      case 'side': { const mn = $('.mpl-main'), w0 = stage.clientWidth, h0 = stage.clientHeight, [ix, iy] = toImg(w0 / 2, h0 / 2), off = mn.classList.toggle('noside');
+        t.textContent = off ? '›' : '‹'; t.setAttribute('aria-label', off ? 'הצגת רשימת הפריטים' : 'הסתרת רשימת הפריטים');
+        try { localStorage.setItem('mpl-noside', off ? '1' : ''); } catch (e2) {}
+        /* the drawing keeps its centre, and grows with the room it gets */
+        const w1 = stage.clientWidth, h1 = stage.clientHeight; if (D.iw && view === '2d') { V.z *= (w1 / w0) || 1; V.ox = w1 / 2 - ix * V.z; V.oy = h1 / 2 - iy * V.z; draw(); } break; }
       case 'scale': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'scale' ? '' : 'scale'); break;
       case 'add': if (view !== '2d') $('[data-v="2d"]').click(); setMode(mode === 'add' ? '' : 'add'); break;
       case 'scale-ok': { const cm = parseFloat(pop.querySelector('[data-i="cm"]').value.replace(',', '.')), dpx = Math.hypot(sc2[1][0] - sc2[0][0], sc2[1][1] - sc2[0][1]); scaleSet(cm / 100 / dpx); break; }
@@ -788,7 +793,12 @@ function boot() {
         const all = (D.colors && D.colors.length ? D.colors.flatMap(x => findColorBars(cvm, rgba, f, mpp(), x.rgb)) : findColorBars(cvm, rgba, f, mpp()));
         const nearDesk = b => !ds.length || ds.some(t => { const x0 = t.x0 !== undefined ? t.x0 : t.cx - (t.ux ? t.L : t.S) / 2 / mpp(), x1 = t.x1 !== undefined ? t.x1 : t.cx + (t.ux ? t.L : t.S) / 2 / mpp(), y0 = t.y0 !== undefined ? t.y0 : t.cy - (t.ux ? t.S : t.L) / 2 / mpp(), y1 = t.y1 !== undefined ? t.y1 : t.cy + (t.ux ? t.S : t.L) / 2 / mpp();
           const hl = b.len / 2 / mpp(), hz = b.rot % 180 === 0, bx0 = b.cx - (hz ? hl : 0), bx1 = b.cx + (hz ? hl : 0), by0 = b.cy - (hz ? 0 : hl), by1 = b.cy + (hz ? 0 : hl); return bx0 - g < x1 && x0 - g < bx1 && by0 - g < y1 && y0 - g < by1; });
-        bars = all.filter(nearDesk).filter((b, i, a) => !a.slice(0, i).some(o => Math.hypot(o.cx - b.cx, o.cy - b.cy) * mpp() < .15)); }
+        const uniq = all.filter((b, i, a) => !a.slice(0, i).some(o => Math.hypot(o.cx - b.cx, o.cy - b.cy) * mpp() < .15)), okB = new Set(uniq.filter(nearDesk));
+        /* a partition run turns corners: a coloured bar whose end meets a bar already taken belongs to the same run, even with no desk right beside it */
+        const box = b => { const hl = b.len / 2 / mpp(), hz = b.rot % 180 === 0; return [b.cx - (hz ? hl : 0), b.cy - (hz ? 0 : hl), b.cx + (hz ? hl : 0), b.cy + (hz ? 0 : hl)]; }, tg = .15 / mpp();
+        const meets = (a, b) => { if (a.rot === b.rot) return false; const A = box(a), B = box(b); return A[0] - tg < B[2] && B[0] - tg < A[2] && A[1] - tg < B[3] && B[1] - tg < A[3]; };
+        for (let grew = true; grew;) { grew = false; uniq.forEach(b => { if (!okB.has(b) && [...okB].some(o => meets(b, o))) { okB.add(b); grew = true; } }); }
+        bars = uniq.filter(b => okB.has(b)); }
       rgba.delete();
       const base = JSON.parse(JSON.stringify(pd.product.defaults || {}));
       /* frameless screens round the desks of an open space: thin double lines touching a desk */
