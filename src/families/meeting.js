@@ -12,11 +12,12 @@ import { makeChair, chairTone } from '../engine/chair.js';
 const FALLBACK = { id: '', he: '', hex: '#2b2b2d' };
 const byId = (arr, id) => (arr || []).find(x => x.id === id) || (arr || [])[0] || FALLBACK;
 const SHAPES = { rect: 'ישרה', round: 'פינות מעוגלות', ellipse: 'אליפסה', oval: 'אובאלית', egg: 'ביצתית' };
-const LEGS = { cone: 'רגלי קונוס', wave: 'רגלי גלי', posts: 'אינטל, רגל ישרה', loop: 'רוז, מסגרת סגורה', xleg: 'איקס', aframe: 'ברצלונה', trapez: 'לוטוס, טרפז' };
+const LEGS = { cone: 'רגלי קונוס', wave: 'רגלי גלי', posts: 'אינטל, רגל ישרה', loop: 'רוז, מסגרת סגורה', xleg: 'איקס', aframe: 'ברצלונה', trapez: 'לוטוס, טרפז',
+  pizza: 'רגל פיצה, בסיס עגול שטוח', bonfire: 'רגל מדורה, מוטות מצטלבים' };
 const EDGES = { straight: 'קנט ישר', bevel: 'קנט מדוקק' };
 const H = .75, T = .028;
 const MIDS = { cabinet: 'תיבה 40×40 ס״מ באמצע', hh: 'רגלי ח פנימיות' };
-const PEDESTAL = k => k === 'cone' || k === 'wave';
+const PEDESTAL = k => k === 'cone' || k === 'wave' || k === 'pizza' || k === 'bonfire';
 /* one top up to 240 × 120 cm; a bigger table is made of two or more tops, none longer than 240 cm */
 const partsOf = (w, d) => (w <= 240 && d <= 120) ? 1 : Math.max(2, Math.ceil(w / 240 - 1e-6));
 /* seats along each long side and at each end */
@@ -51,19 +52,21 @@ function outline(shape, L, D, inset = 0) {
   return pts;
 }
 
+/* a round table (product.model.circle): one size, the diameter. Its depth always follows its width */
+const circleOf = (product, S) => { const c = !!(product && product.model && product.model.circle); if (c && !Object.getOwnPropertyDescriptor(S, 'd')?.get) { delete S.d; Object.defineProperty(S, 'd', { get() { return S.w; }, set() {}, enumerable: true, configurable: true }); } return c; };
 export const meeting = {
   ui(product, cat, S) {
-    const { DEC, RAL } = lists(cat);
+    const { DEC, RAL } = lists(cat), circle = circleOf(product, S);
     const dec = () => byId(DEC, S.decor), ral = () => byId(RAL, S.ral), ecol = () => byId(RAL, S.ecol);
     const seats = () => { const { side, end } = seatPlan(S); return 2 * side + 2 * end; };
     const parts = () => partsOf(S.w, S.d);
     const midTxt = () => !PEDESTAL(S.legs) && S.w > 320 ? `, תמיכה פנימית: ${MIDS[S.mid] || MIDS.cabinet}` : '';
     const edgeTxt = () => `${EDGES[S.edge] || EDGES.straight}, ${S.edgec === 'color' ? `RAL ${ecol().id} ${ecol().he}` : 'PVC תואם'}`;
     const boxes = () => boxesOf(S);
-    const sizeTxt = () => `${S.w} × ${S.d} × 75 ס״מ`;
+    const sizeTxt = () => circle ? `קוטר ${S.w} ס״מ, גובה 75 ס״מ` : `${S.w} × ${S.d} × 75 ס״מ`;
     return {
       metrics: () => ({ lengthM: S.w / 100, areaM2: S.w * S.d / 1e4, topParts: parts(), boxes: boxes(), seats: seats() }),
-      outputs: () => ({ dimtag: `${sizeTxt()}<small>${SHAPES[S.shape] || SHAPES.rect} · כ־${seats()} מקומות ישיבה</small>`, summary: `${sizeTxt()} · ${SHAPES[S.shape] || SHAPES.rect}` }),
+      outputs: () => ({ dimtag: `${sizeTxt()}<small>${circle ? 'עגול' : SHAPES[S.shape] || SHAPES.rect} · כ־${seats()} מקומות ישיבה</small>`, summary: circle ? sizeTxt() : `${sizeTxt()} · ${SHAPES[S.shape] || SHAPES.rect}` }),
       sectionValue: k => ({
         shape: SHAPES[S.shape] || SHAPES.rect,
         size: `${sizeTxt()} · כ־${seats()} מקומות`,
@@ -80,14 +83,14 @@ export const meeting = {
         if (k === 'shape') return [`פלטה ${SHAPES[S.shape] || SHAPES.rect}`];
         return [`${sizeTxt()} · ${parts() > 1 ? parts() + ' פלטות' : 'פלטה אחת'} · כ־${seats()} מקומות`];
       },
-      code: () => `${product.codePrefix || 'MT'}-${String(S.shape).toUpperCase()}-${S.w}x${S.d}-${(dec().code || S.decor)}-${S.edge === 'bevel' ? 'BV' : 'ST'}${S.edgec === 'color' ? 'R' + ecol().id : ''}-${String(S.legs).toUpperCase()}${!PEDESTAL(S.legs) && S.w > 320 ? (S.mid === 'hh' ? '-HH' : '-CAB') : ''}-R${ral().id}${boxes() ? '-PB' + boxes() : ''}`,
-      summary: () => [`שולחן ישיבות, פלטה ${SHAPES[S.shape] || SHAPES.rect}`, `מידות ${sizeTxt()}, כ־${seats()} מקומות ישיבה`, `פלטה: ${dec().he}, 28 מ״מ, ${parts() > 1 ? `${parts()} פלטות של ${Math.round(S.w / parts())}×${S.d} ס״מ` : 'פלטה אחת'}`, edgeTxt(),
+      code: () => `${product.codePrefix || 'MT'}-${circle ? 'D' + S.w : String(S.shape).toUpperCase() + '-' + S.w + 'x' + S.d}-${(dec().code || S.decor)}-${S.edge === 'bevel' ? 'BV' : 'ST'}${S.edgec === 'color' ? 'R' + ecol().id : ''}-${String(S.legs).toUpperCase()}${!PEDESTAL(S.legs) && S.w > 320 ? (S.mid === 'hh' ? '-HH' : '-CAB') : ''}-R${ral().id}${boxes() ? '-PB' + boxes() : ''}`,
+      summary: () => [circle ? 'שולחן עגול' : `שולחן ישיבות, פלטה ${SHAPES[S.shape] || SHAPES.rect}`, `מידות ${sizeTxt()}, כ־${seats()} מקומות ישיבה`, `פלטה: ${dec().he}, 28 מ״מ, ${parts() > 1 ? `${parts()} פלטות של ${Math.round(S.w / parts())}×${S.d} ס״מ` : 'פלטה אחת'}`, edgeTxt(),
         `רגליים: ${LEGS[S.legs] || LEGS.cone}${midTxt()}, RAL ${ral().id} · ${ral().he}`, boxes() === 1 ? 'תיבת תקשורת שחורה באמצע הפלטה' : boxes() ? 'שתי תיבות תקשורת שחורות, מימין ומשמאל' : '']
     };
   },
 
   create({ THREE, scene, maxAniso, ao, S, product, cat, tweenColor, showDims }) {
-    const { DEC, RAL } = lists(cat);
+    const { DEC, RAL } = lists(cat); circleOf(product, S);
     const hexOf = id => byId(RAL, id).hex || '#1d1d1f';
     const legMat = new THREE.MeshStandardMaterial({ color: hexOf(S.ral), roughness: .42, metalness: .35, envMapIntensity: .9 });
     const edgeMat = new THREE.MeshStandardMaterial({ color: hexOf(S.ecol), roughness: .5, metalness: .05 });
@@ -140,10 +143,26 @@ export const meeting = {
       let railX = null;
       if (PEDESTAL(style)) {
         /* pedestals on the centre line: their number follows the length, their size the depth */
-        const n = L <= 3.4 ? 2 : 3, endIn = Math.max(.55, L * (shape === 'ellipse' ? .24 : .2));
-        const xs = Array.from({ length: n }, (_, i) => -L / 2 + endIn + i * (L - 2 * endIn) / (n - 1));
+        const n = L <= 1.6 ? 1 : L <= 3.4 ? 2 : 3, endIn = Math.max(.55, L * (shape === 'ellipse' ? .24 : .2));
+        const xs = n === 1 ? [0] : Array.from({ length: n }, (_, i) => -L / 2 + endIn + i * (L - 2 * endIn) / (n - 1));
         xs.forEach(x => {
-          if (style === 'cone') {
+          if (style === 'pizza') {
+            /* "pizza" leg: a flat round plate on the floor, a slim column, and a plate under the top */
+            const rb = Math.min(.36, Math.max(.2, Math.min(L, D) * .29));
+            G.legs.add(mk(new THREE.CylinderGeometry(rb, rb, .012, 64), legMat, x, .006, 0));
+            G.legs.add(mk(new THREE.CylinderGeometry(rb * .92, rb, .006, 64), legMat, x, .015, 0));
+            G.legs.add(mk(new THREE.CylinderGeometry(.038, .038, yt - .024, 32), legMat, x, (yt - .024) / 2 + .018, 0));
+            G.legs.add(mk(new THREE.CylinderGeometry(.16, .16, .006, 32), legMat, x, yt - .003, 0));
+          } else if (style === 'bonfire') {
+            /* "bonfire" leg: straight rods leaning through one another like the sticks of a campfire, a ring where they cross */
+            const rb = Math.min(.34, Math.max(.2, Math.min(L, D) * .28)), rt = rb * .8, nR = 4, yc = yt * .5;
+            for (let i = 0; i < nR; i++) { const a = i / nR * Math.PI * 2 + Math.PI / nR, p0 = new THREE.Vector3(x + rb * Math.cos(a), .004, rb * Math.sin(a)), p1 = new THREE.Vector3(x - rt * Math.cos(a), yt - .004, -rt * Math.sin(a));
+              const len = p0.distanceTo(p1), rod = mk(new THREE.CylinderGeometry(.014, .014, len, 16), legMat, (p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2);
+              rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p1.clone().sub(p0).normalize()); G.legs.add(rod);
+              G.legs.add(mk(new THREE.CylinderGeometry(.022, .022, .006, 16), footMat, p0.x, .003, p0.z)); }
+            G.legs.add(mk(new THREE.TorusGeometry(.03, .008, 12, 32).rotateX(Math.PI / 2), legMat, x, yc, 0));
+            G.legs.add(mk(new THREE.CylinderGeometry(rt + .03, rt + .03, .006, 32), legMat, x, yt - .003, 0));
+          } else if (style === 'cone') {
             const rb = Math.min(.34, Math.max(.22, D * .27)), rt = rb * .5;
             G.legs.add(mk(new THREE.CylinderGeometry(rt, rb, yt - .004, 48), legMat, x, (yt - .004) / 2 + .004, 0));
             G.legs.add(mk(new THREE.CylinderGeometry(rb + .004, rb + .004, .004, 48), footMat, x, .002, 0));
