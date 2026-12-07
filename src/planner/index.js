@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.75.0';
+const PVER = '1.75.1';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];

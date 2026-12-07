@@ -18,6 +18,8 @@ const GROUPS = [
 /* the desks, one card per frame: [frame id, name, top shade and frame colour it opens with]. Shown on category pages that list the group שולחנות;
    a card opens the desk builder locked to that frame (?p=office-desk&desk=<frame>). The full builder page keeps every frame in one product. */
 const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספיידר', 'm7903', '8017'], ['barcelona', 'ברצלונה', 'm8200', '9005'], ['lotus', 'לוטוס', 'm7903', '9005'], ['trapez', 'טרפז', 'm5172', '9005'], ['rose', 'רוז', 'm8200', '9016'], ['bari', 'בארי', 'm7905', '9005'], ['wood', 'עץ', 'm6810', '9005'], ['latte', 'לאטה', 'm8206', '9016'], ['intel', 'אינטל', 'm5172', '9005'], ['x', 'איקס', 'm6810', '8017'], ['verona', 'ורונה', 'm7905', '9005'], ['arco', 'ארקו', 'm8200', '9005'], ['quadro', 'קואדרו', 'm7905', '8017'], ['joy-open', 'ג׳וי פתוח', 'm5172', '9005'], ['joy-closed', 'ג׳וי חלון סגור', 'm8200', '9016'], ['electric', 'חשמלי מתכוונן', 'm8200', '9016'], ['torino', 'טורינו מתקפל', 'm5172', '9005'], ['napoli', 'נאפולי מתקפל', 'm8200', '9016'], ['sydney', 'סידני מתקפל', 'm7903', '9016'], ['play', 'FLY', 'm8206', '9016']];
+/* the reception counter, one card per look. A card opens the counter builder with that look fixed (?p=counter&look=<look>); the pictures come with the engine */
+const LOOKS = [['berlin', 'Berlin'], ['milano', 'Milano'], ['paris', 'Paris'], ['vienna', 'Vienna'], ['brooklyn', 'Brooklyn'], ['chicago', 'Chicago'], ['london', 'London'], ['boston', 'Boston']];
 const host = document.getElementById('mb3d');
 if (host) {
   /* on a category page only the groups that belong there are offered: data-groups="name,name", data-default="product id",
@@ -31,7 +33,8 @@ if (host) {
   /* desk cards: on a category page with the desks group. With no desk asked for, the first one opens – unless the link carries a saved configuration */
   const deskMode = want.includes('שולחנות') && ALL.includes('office-desk');
   const desk = deskMode && id === 'office-desk' ? (DESKS.find(d => d[0] === qd) || (/cfg=/.test(location.hash) ? null : DESKS[0])) : null;
-  const name = desk ? 'שולחן ' + desk[1] : GROUPS.flatMap(g => g[1]).find(p => p[0] === id)[1];
+  const look = id === 'counter' ? LOOKS.find(l => l[0] === qs.get('look')) || null : null, lookMode = ALL.includes('counter');
+  const name = desk ? 'שולחן ' + desk[1] : look ? 'דלפק קבלה ' + look[1] : GROUPS.flatMap(g => g[1]).find(p => p[0] === id)[1];
   const img = f => new URL('desks/' + f + '.webp', import.meta.url).href;
   /* every product is a card with its picture (from the 3D engine, transparent). A card switches the builder below in place; on the full builder
      page choosing a category also opens its first product, so the click visibly does something, and each category links to its own page. */
@@ -44,6 +47,8 @@ if (host) {
   const more = g => CATPAGE[g] ? `<a class="mb3d-all" href="${CATPAGE[g]}">לעמוד ${g} המלא <span aria-hidden="true">←</span></a>` : '';
   const panel = (g, ps) => (deskMode && g === 'שולחנות'
     ? `<div class="mb3d-desks">${DESKS.map(([f, he]) => `<a class="mb3d-desk" href="?p=office-desk&desk=${f}#mb3d-build"${desk && desk[0] === f ? ' aria-current="page"' : ''}><img src="${img(f)}" alt="שולחן ${he}" width="748" height="592" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${cards(ps.filter(p => p[0] !== 'office-desk'))}</div>`
+    : lookMode && ps.some(p => p[0] === 'counter')
+    ? `<div class="mb3d-desks">${LOOKS.map(([l, he]) => `<a class="mb3d-desk" href="?p=counter&look=${l}#mb3d-build"${look && look[0] === l ? ' aria-current="page"' : ''}><img src="${ENGINE}../products/pics/counter/${l}.webp" alt="דלפק קבלה ${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${cards(ps.filter(p => p[0] !== 'counter'))}</div>`
     : cards(ps)) + more(g);
   const svg = b => `<svg viewBox="0 0 48 48" fill="none" stroke="#1C1C1A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
   const ICONS = {
@@ -64,7 +69,7 @@ if (host) {
     `<button type="button" role="tab" id="mb3d-t${i}" aria-controls="mb3d-p${i}" aria-selected="${i === cur}" tabindex="${i === cur ? 0 : -1}">${svg(ICONS[g] || '')}<span>${g}</span><small>${ps.length}</small></button>`).join('')}</div>
     ${GROUPS.map(([g, ps], i) => `<div class="mb3d-g mb3d-gd" role="tabpanel" id="mb3d-p${i}" aria-labelledby="mb3d-t${i}"${i === cur ? '' : ' hidden'}>${panel(g, ps)}</div>`).join('')}</nav>
     <div id="mb3d-build"></div>
-    <div id="mrcfg-mount" data-product="${id}" data-quote="${QUOTE}"${desk ? ` data-name="${name}" data-lock='{"frame":"${desk[0]}"}' data-init='{"decor":"${desk[2]}","fcolor":"${desk[3]}"}'` : ''}></div>
+    <div id="mrcfg-mount" data-product="${id}" data-quote="${QUOTE}"${desk ? ` data-name="${name}" data-lock='{"frame":"${desk[0]}"}' data-init='{"decor":"${desk[2]}","fcolor":"${desk[3]}"}'` : look ? ` data-name="${name}" data-lock='{"look":"${look[0]}"}'` : ''}></div>
     <p class="mb3d-note">המידות, הגימורים והגוונים במסך להמחשה. אחרי שבניתם, שלחו לנו את התצורה ונחזור עם הצעת מחיר מדויקת.</p>`;
   const tabs = [...host.querySelectorAll('.mb3d-tabs [role="tab"]')];
   const pick = (i, focus) => { tabs.forEach((t, j) => { const on = j === i; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; host.querySelector('#mb3d-p' + j).hidden = !on; }); if (focus) tabs[i].focus(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); };

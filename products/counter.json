@@ -3,7 +3,7 @@
   "name": "דלפק קבלה",
   "family": "cabinet",
   "codePrefix": "MCK",
-  "subtitle": "דלפק קבלה בשבעה סגנונות: ישר, מעוגל, מחורץ, אלכסוני, עם לוח חזית, עם קסקט חיצוני או דו־מפלסי. גובה 117 ס״מ.",
+  "subtitle": "דלפק קבלה בשמונה סגנונות: ישר, מעוגל עם פסים, מעוגל חלק, מחורץ, אלכסוני, עם לוח חזית, עם קסקט חיצוני או דו־מפלסי. גובה 117 ס״מ.",
   "note": "הגוונים במסך להמחשה. נשמח לשלוח דוגמאות פיזיות של הגימורים.",
   "model": {
     "kind": "counter",
@@ -57,6 +57,10 @@
             {
               "v": "milano",
               "label": "Milano"
+            },
+            {
+              "v": "paris",
+              "label": "Paris"
             },
             {
               "v": "vienna",
@@ -115,6 +119,7 @@
           "showWhen": {
             "look": [
               "milano",
+              "paris",
               "vienna"
             ]
           },
@@ -141,6 +146,7 @@
           "showWhen": {
             "look": [
               "milano",
+              "paris",
               "vienna",
               "brooklyn",
               "chicago",
@@ -354,6 +360,7 @@
           "showWhen": {
             "look": [
               "milano",
+              "paris",
               "vienna",
               "brooklyn",
               "chicago",
@@ -515,6 +522,7 @@
       {
         "look": [
           "milano",
+          "paris",
           "vienna",
           "brooklyn",
           "chicago",

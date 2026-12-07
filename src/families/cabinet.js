@@ -412,16 +412,18 @@ export const cabinet = {
       const glowFloor = (w, d, z) => { if (!led) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, 'rgba(255,226,170,.5)'); g.addColorStop(.55, 'rgba(255,226,170,.16)'); g.addColorStop(1, 'rgba(255,226,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
         const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.scale.set(w, d, 1); m.position.set(0, .004, z); m.userData.glow = true; m.renderOrder = 3; G.base.add(m); };
       const pl = .09;                                                       /* plinth height */
+      /* a recessed kick under the front and the two ends only: nothing lies on the floor on the clerk's side */
+      const kick = (x0 = -W / 2, x1 = W / 2) => { G.base.add(board(x1 - x0 - .1, pl, .018, dark, (x0 + x1) / 2, pl / 2, D / 2 - .09)); [x0 + .05, x1 - .05].forEach(x => G.base.add(board(.018, pl, D - .14, dark, x, pl / 2, -.03))); };
       let screenAt = [0, -D * .1];                                         /* where a screen stands on the work surface: for scale only, not part of the order */
-      if (look === 'milano' || look === 'vienna') {
+      if (look === 'milano' || look === 'vienna' || look === 'paris') {
         const fl = look === 'vienna', r0 = Math.min(fl ? .46 : .34, D - .1, W / 2 - .05), rl = S.round === 'right' ? 0 : r0, rr = S.round === 'left' ? 0 : r0;
-        const out = rounded(W, D, rl, rr), sk = fl ? .012 : .028, wall = inset(out, sk);        /* the carcass sits behind the slats / flutes */
-        band(wall, t, pl, H - t, fl ? bm : im);
+        const smooth = look === 'paris', out = rounded(W, D, rl, rr), sk = smooth ? 0 : fl ? .012 : .028, wall = inset(out, sk);   /* paris: the same outline with a smooth glued skin, no slats */        /* the carcass sits behind the slats / flutes */
+        band(wall, t, pl, H - t, fl || smooth ? bm : im);
         band(inset(out, sk + .03), .02, 0, pl, fl && led ? ledMat : dark, G.base);
         fill(inset(out, sk + t + .002), ws - t, ws, wm, G.top);                                   /* work surface */
         band(inset(out, -.012), Math.min(rd, r0 - .06), H - t, H, fm, G.top);                                        /* the rider follows the outline */
         const hs = H - t - pl - .012;
-        if (fl) { const cg = new THREE.CylinderGeometry(.011, .011, hs, 10); walk(out, .0235, (x, z, tx, tz) => { const m = sh(new THREE.Mesh(cg, bm)); m.position.set(x - tz * .012, pl + .006 + hs / 2, z + tx * .012); G.fronts.add(m); }); }
+        if (smooth) { /* nothing on the skin */ } else if (fl) { const cg = new THREE.CylinderGeometry(.011, .011, hs, 10); walk(out, .0235, (x, z, tx, tz) => { const m = sh(new THREE.Mesh(cg, bm)); m.position.set(x - tz * .012, pl + .006 + hs / 2, z + tx * .012); G.fronts.add(m); }); }
         else walk(out, .058, (x, z, tx, tz) => { const m = board(.03, hs, .028, bm, x - tz * .014, pl + .006 + hs / 2, z + tx * .014); m.rotation.y = Math.atan2(-tz, tx); G.fronts.add(m); });
         glowFloor(W + 1.1, D + 1.3, .1);
         logoSpot = { x: 0, y: (pl + H) / 2, z: D / 2 + .002, w: W - rl - rr - .2 };
@@ -435,11 +437,10 @@ export const cabinet = {
         B(W - t + .03, t, D - .03, wm, -(t + .03) / 2 + .015, ws - t / 2, -.015, G.top);         /* one desk top right through */
         const poly = (pts, z0, mat) => { const s2 = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s2.lineTo(x, y) : s2.moveTo(x, y))); s2.closePath(); const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(s2, { depth: t, bevelEnabled: false }), mat)); m.position.z = z0; G.body.add(m); return m; };
         poly([[xb, pl], [W / 2, pl], [W / 2, Hp], [xt, Hp]], D / 2 - t, bm);                     /* the high front, cut on the diagonal */
-        poly([[xd(ws) + .001, ws + .001], [W / 2 - t, ws + .001], [W / 2 - t, Hp], [xt + .001, Hp]], D / 2 - rd, bm);   /* its back, the same cut: the high part is a closed box above the desk top */
         B(t, Hp - pl, D - t, bm, W / 2 - t / 2, pl + (Hp - pl) / 2, -t / 2);
-        { const y0 = ws + .001, len = Math.hypot(xd(y0) - xt, Hp - y0), e = board(t, len, rd - t, bm, (xd(y0) + xt) / 2 + t * .45, (y0 + Hp) / 2, D / 2 - t - (rd - t) / 2); e.rotation.z = Math.atan2(xd(y0) - xt, Hp - y0); G.body.add(e); }   /* the sloping end closes the box */
+        /* behind the diagonal the high part is left open: the front, the end panel and the rider only */
         B(W / 2 - xt + .012, t, rd + .012, bm, (W / 2 + xt) / 2, H - t / 2, D / 2 - rd / 2, G.top);
-        G.base.add(board(W - .08, pl, D - .14, dark, 0, pl / 2, -.03));
+        kick();
         if (led) { const len = Math.hypot(xb - xt, Hp - pl), e = sh(new THREE.Mesh(new THREE.BoxGeometry(.012, len, .012), ledMat)); e.position.set((xb + xt) / 2 - .008, (Hp + pl) / 2, D / 2 - t - .004); e.rotation.z = Math.atan2(xb - xt, Hp - pl); G.fronts.add(e);
           G.fronts.add(board(W / 2 - xb, .012, .012, ledMat, (W / 2 + xb) / 2, pl - .006, D / 2 - .03)); glowFloor(W * .9, 1.5, D / 2 + .25); }
         logoSpot = { x: (xb + W / 2) / 2 + .04, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xb) * .8 }; screenAt = [-W * .22, -D * .12];
@@ -453,7 +454,7 @@ export const cabinet = {
         B(W - 2 * t, Hb - ws - t, t, bm, 0, ws + (Hb - ws - t) / 2, D / 2 - rd + t / 2);
         G.fronts.add(board(pw, H - p0, t, fm, px, p0 + (H - p0) / 2, D / 2 + .012 + t / 2));                 /* the hung board, a hand above the floor */
         G.top.add(board(pw, t, rd + .05, fm, px, H + t / 2, D / 2 + .012 + t - (rd + .05) / 2));          /* and its fold over the top */
-        G.base.add(board(W - .08, pl, D - .14, dark, 0, pl / 2, -.03));
+        kick();
         if (led) { G.fronts.add(board(W - .1, .012, .012, ledMat, 0, pl - .006, D / 2 - .05)); glowFloor(W + .9, 1.5, D / 2 + .2); }
         logoSpot = { x: px, y: p0 + (H - p0) * .55, z: D / 2 + .012 + t + .001, w: pw * .7 };
       } else {                                                                                  /* boston */
@@ -463,10 +464,10 @@ export const cabinet = {
         B(W - t + .02, t, D - .02, wm, -(t + .02) / 2 + .01, ws - t / 2, -.01, G.top); screenAt = [-W * .22, -D * .12];
         B(W / 2 - xj, Hp - pl, t, bm, (W / 2 + xj) / 2, pl + (Hp - pl) / 2, D / 2 - t / 2);
         B(t, Hp - pl, D - t, bm, W / 2 - t / 2, pl + (Hp - pl) / 2, -t / 2);
-        B(t, Hp - pl, rd + .08, bm, xj + t / 2, pl + (Hp - pl) / 2, D / 2 - t - (rd + .08) / 2);
+        B(t, Hp - ws, rd - t, bm, xj + t / 2, ws + (Hp - ws) / 2, D / 2 - t - (rd - t) / 2);            /* in line with the rider above it, standing on the desk top */
         B(W / 2 - xj + .01, t, rd + .01, bm, (W / 2 + xj) / 2, H - t / 2, D / 2 - rd / 2, G.top);
         B(W / 2 - xj - 2 * t, H - ws - t, t, bm, (W / 2 + xj) / 2, ws + (H - ws - t) / 2, D / 2 - rd + t / 2);
-        G.base.add(board(W - .08, pl, D - .14, dark, 0, pl / 2, -.03));
+        kick();
         if (led) { G.fronts.add(board(W / 2 - xj - .04, .012, .012, ledMat, (W / 2 + xj) / 2, pl - .006, D / 2 - .03)); glowFloor(W * .8, 1.4, D / 2 + .2); }
         logoSpot = { x: (W / 2 + xj) / 2, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xj) * .8 };
       }
