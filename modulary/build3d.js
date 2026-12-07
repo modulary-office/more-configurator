@@ -23,11 +23,12 @@ const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספייד
 const LOOKS = [['berlin', 'Berlin'], ['milano', 'Milano'], ['paris', 'Paris'], ['vienna', 'Vienna'], ['brooklyn', 'Brooklyn'], ['chicago', 'Chicago'], ['london', 'London'], ['boston', 'Boston']];
 /* the explainer film at the top of the builder page follows the category: [film, seconds, what is seen]. The films are served from a fixed commit */
 const FILM_AT = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@0af99d16d1002832016232ca5b7a2ad8cd770084/modulary/film3d/modulary-3d-';
-const FILM_NEW = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@f22b57c233feb9d7fde08cc6344c643193b990ba/modulary/film3d/modulary-3d-';
+const FILM_NEW = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@4452d5a61e19a739b234eb54b7326f1be12b090c/modulary/film3d/modulary-3d-';
 const FILMS = {
   'שולחנות': ['desks', 'שולחן עבודה: מחליפים רגליים, מידה וגוון, ורואים את המידות ואיך הוא בנוי.'],
-  'עמדות עבודה': ['open-space', 'עמדות עבודה ומחיצות: מוסיפים עמדות, מחליפים מחיצה ובד, ורואים את המידות.'],
-  'מחיצות Open Space': ['open-space', 'עמדות עבודה ומחיצות: מוסיפים עמדות, מחליפים מחיצה ובד, ורואים את המידות.'],
+  'עמדות עבודה': ['workstations', 'עמדות עבודה משותפות: מחליפים שלד, מוסיפים מחיצה אקוסטית על השולחן בגובה 40 ס״מ, רואים עם כיסאות ובלי, ואחריהן Duo Bench.', FILM_NEW],
+  'מחיצות Open Space': ['partitions', 'מחיצות: מחיצה דקה בכמה תצורות ובדים, מחיצה עבה עם זכוכית, ומחיצה פריימלס עם פלטות עבודה.', FILM_NEW],
+  'שילוט': ['signs', 'שלט לוגו: צורת השלט, חלק או בולט, תאורה פנימית חמה או קרה, מידה, ותלייה על קיר או עמידה על בסיס.', FILM_NEW],
   'חדרי שקט': ['quiet-rooms', 'חדר שקט: בוחרים מידה, פינות, גוון ואבזור פנימי.'],
   'ארונות ואחסון': ['storage', 'ארונות: בוחרים דגם, רוחב, חזיתות וגוון, ורואים איך הארון בנוי.'],
   'קונסולות וספריות מתכת': ['storage', 'ארונות: בוחרים דגם, רוחב, חזיתות וגוון, ורואים איך הארון בנוי.'],
