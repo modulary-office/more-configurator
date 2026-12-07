@@ -23,6 +23,7 @@ const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספייד
 const LOOKS = [['berlin', 'Berlin'], ['milano', 'Milano'], ['paris', 'Paris'], ['vienna', 'Vienna'], ['brooklyn', 'Brooklyn'], ['chicago', 'Chicago'], ['london', 'London'], ['boston', 'Boston']];
 /* the explainer film at the top of the builder page follows the category: [film, seconds, what is seen]. The films are served from a fixed commit */
 const FILM_AT = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@0af99d16d1002832016232ca5b7a2ad8cd770084/modulary/film3d/modulary-3d-';
+const FILM_NEW = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@f22b57c233feb9d7fde08cc6344c643193b990ba/modulary/film3d/modulary-3d-';
 const FILMS = {
   'שולחנות': ['desks', 'שולחן עבודה: מחליפים רגליים, מידה וגוון, ורואים את המידות ואיך הוא בנוי.'],
   'עמדות עבודה': ['open-space', 'עמדות עבודה ומחיצות: מוסיפים עמדות, מחליפים מחיצה ובד, ורואים את המידות.'],
@@ -30,8 +31,8 @@ const FILMS = {
   'חדרי שקט': ['quiet-rooms', 'חדר שקט: בוחרים מידה, פינות, גוון ואבזור פנימי.'],
   'ארונות ואחסון': ['storage', 'ארונות: בוחרים דגם, רוחב, חזיתות וגוון, ורואים איך הארון בנוי.'],
   'קונסולות וספריות מתכת': ['storage', 'ארונות: בוחרים דגם, רוחב, חזיתות וגוון, ורואים איך הארון בנוי.'],
-  'דלפקים': ['carpentry', 'דלפק קבלה: בוחרים סגנון, אורך וגוון, ואחריו מטבחון.'],
-  'מטבחים': ['carpentry', 'דלפק קבלה ומטבחון: בוחרים רוחב, משטח, כיור וברז, ורואים איך זה בנוי.'],
+  'דלפקים': ['counters', 'דלפקי קבלה: שמונת הסגנונות אחד אחרי השני, לוגו מואר על החזית, תאורת לד נסתרת בבסיס, ובחירת אורך עם מידות.', FILM_NEW],
+  'מטבחים': ['kitchens', 'מטבחון: בוחרים רוחב, מחליפים גוון, מוסיפים משטח אבן, כיור וברז, ארון עליון וידיות, ורואים איך הוא בנוי.', FILM_NEW],
   'ספות וישיבה': ['seating', 'ספות וכורסאות: מחליפים דגם, בד וצבע.'],
   'כורסאות': ['seating', 'ספות וכורסאות: מחליפים דגם, בד וצבע.'],
   'הדומים': ['seating', 'ספות וכורסאות: מחליפים דגם, בד וצבע.']
@@ -105,7 +106,7 @@ if (host) {
   /* swap the film in the page's hero (.mbv) for the one of the chosen category; the hero's own script keeps handling play, pause and the progress bar */
   let filmNow = null, desc0 = null, k0 = null;
   const setFilm = g => { const f = FILMS[g], sec = document.querySelector('.mbv'), v = sec && sec.querySelector('video'), key = f ? f[0] : 'general'; if (!v || (filmNow || 'general') === key) return; filmNow = key;
-    const mob = matchMedia('(max-width:767px)').matches, d = v.dataset, base = f && FILM_AT + f[0] + (mob ? '-9x16' : '-16x9'), was = !v.paused, ol = sec.querySelector('#mbv-desc'), k = sec.querySelector('.mbv-k span');
+    const mob = matchMedia('(max-width:767px)').matches, d = v.dataset, base = f && (f[2] || FILM_AT) + f[0] + (mob ? '-9x16' : '-16x9'), was = !v.paused, ol = sec.querySelector('#mbv-desc'), k = sec.querySelector('.mbv-k span');
     if (desc0 === null) { desc0 = ol ? ol.innerHTML : ''; k0 = k ? k.textContent : ''; }
     v.pause(); v.querySelectorAll('source').forEach(x => x.remove()); v.removeAttribute('src'); v.poster = f ? base + '-poster.webp' : d[mob ? 'mPoster' : 'dPoster'];
     [['webm', 'video/webm'], ['mp4', 'video/mp4']].forEach(([e, t]) => { const x = document.createElement('source'); x.src = f ? base + '.' + e : d[(mob ? 'm' : 'd') + e[0].toUpperCase() + e.slice(1)]; x.type = t; v.appendChild(x); });
