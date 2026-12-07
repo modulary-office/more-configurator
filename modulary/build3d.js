@@ -21,6 +21,21 @@ const GROUPS = [
 const DESKS = [['venice', 'ונציה', 'm6810', '9005'], ['spider', 'ספיידר', 'm7903', '8017'], ['barcelona', 'ברצלונה', 'm8200', '9005'], ['lotus', 'לוטוס', 'm7903', '9005'], ['trapez', 'טרפז', 'm5172', '9005'], ['rose', 'רוז', 'm8200', '9016'], ['bari', 'בארי', 'm7905', '9005'], ['wood', 'עץ', 'm6810', '9005'], ['latte', 'לאטה', 'm8206', '9016'], ['intel', 'אינטל', 'm5172', '9005'], ['x', 'איקס', 'm6810', '8017'], ['verona', 'ורונה', 'm7905', '9005'], ['arco', 'ארקו', 'm8200', '9005'], ['quadro', 'קואדרו', 'm7905', '8017'], ['joy-open', 'ג׳וי פתוח', 'm5172', '9005'], ['joy-closed', 'ג׳וי חלון סגור', 'm8200', '9016'], ['electric', 'חשמלי מתכוונן', 'm8200', '9016'], ['torino', 'טורינו מתקפל', 'm5172', '9005'], ['napoli', 'נאפולי מתקפל', 'm8200', '9016'], ['sydney', 'סידני מתקפל', 'm7903', '9016'], ['play', 'FLY', 'm8206', '9016']];
 /* the reception counter, one card per look. A card opens the counter builder with that look fixed (?p=counter&look=<look>); the pictures come with the engine */
 const LOOKS = [['berlin', 'Berlin'], ['milano', 'Milano'], ['paris', 'Paris'], ['vienna', 'Vienna'], ['brooklyn', 'Brooklyn'], ['chicago', 'Chicago'], ['london', 'London'], ['boston', 'Boston']];
+/* the explainer film at the top of the builder page follows the category: [film, seconds, what is seen]. The films are served from a fixed commit */
+const FILM_AT = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@0af99d16d1002832016232ca5b7a2ad8cd770084/modulary/film3d/modulary-3d-';
+const FILMS = {
+  'שולחנות': ['desks', 'שולחן עבודה: מחליפים רגליים, מידה וגוון, ורואים את המידות ואיך הוא בנוי.'],
+  'עמדות עבודה': ['open-space', 'עמדות עבודה ומחיצות: מוסיפים עמדות, מחליפים מחיצה ובד, ורואים את המידות.'],
+  'מחיצות Open Space': ['open-space', 'עמדות עבודה ומחיצות: מוסיפים עמדות, מחליפים מחיצה ובד, ורואים את המידות.'],
+  'חדרי שקט': ['quiet-rooms', 'חדר שקט: בוחרים מידה, פינות, גוון ואבזור פנימי.'],
+  'ארונות ואחסון': ['storage', 'ארונות: בוחרים דגם, רוחב, חזיתות וגוון, ורואים איך הארון בנוי.'],
+  'קונסולות וספריות מתכת': ['storage', 'ארונות: בוחרים דגם, רוחב, חזיתות וגוון, ורואים איך הארון בנוי.'],
+  'דלפקים': ['carpentry', 'דלפק קבלה: בוחרים סגנון, אורך וגוון, ואחריו מטבחון.'],
+  'מטבחים': ['carpentry', 'דלפק קבלה ומטבחון: בוחרים רוחב, משטח, כיור וברז, ורואים איך זה בנוי.'],
+  'ספות וישיבה': ['seating', 'ספות וכורסאות: מחליפים דגם, בד וצבע.'],
+  'כורסאות': ['seating', 'ספות וכורסאות: מחליפים דגם, בד וצבע.'],
+  'הדומים': ['seating', 'ספות וכורסאות: מחליפים דגם, בד וצבע.']
+};
 const host = document.getElementById('mb3d');
 if (host) {
   /* on a category page only the groups that belong there are offered: data-groups="name,name", data-default="product id",
@@ -87,11 +102,23 @@ if (host) {
   const tabs = [...host.querySelectorAll('.mb3d-tabs [role="tab"]')];
   const pick = (i, focus) => { tabs.forEach((t, j) => { const on = j === i; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; host.querySelector('#mb3d-p' + j).hidden = !on; }); if (focus) tabs[i].focus(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
   /* switch the builder to another product without leaving the page */
+  /* swap the film in the page's hero (.mbv) for the one of the chosen category; the hero's own script keeps handling play, pause and the progress bar */
+  let filmNow = null, desc0 = null, k0 = null;
+  const setFilm = g => { const f = FILMS[g], sec = document.querySelector('.mbv'), v = sec && sec.querySelector('video'), key = f ? f[0] : 'general'; if (!v || (filmNow || 'general') === key) return; filmNow = key;
+    const mob = matchMedia('(max-width:767px)').matches, d = v.dataset, base = f && FILM_AT + f[0] + (mob ? '-9x16' : '-16x9'), was = !v.paused, ol = sec.querySelector('#mbv-desc'), k = sec.querySelector('.mbv-k span');
+    if (desc0 === null) { desc0 = ol ? ol.innerHTML : ''; k0 = k ? k.textContent : ''; }
+    v.pause(); v.querySelectorAll('source').forEach(x => x.remove()); v.removeAttribute('src'); v.poster = f ? base + '-poster.webp' : d[mob ? 'mPoster' : 'dPoster'];
+    [['webm', 'video/webm'], ['mp4', 'video/mp4']].forEach(([e, t]) => { const x = document.createElement('source'); x.src = f ? base + '.' + e : d[(mob ? 'm' : 'd') + e[0].toUpperCase() + e.slice(1)]; x.type = t; v.appendChild(x); });
+    v.load(); const bar = sec.querySelector('.mbv-bar i'); if (bar) bar.style.transform = 'scaleX(0)';
+    if (ol) ol.innerHTML = f ? '<li>' + f[1] + '</li>' : desc0;
+    if (k) k.textContent = f ? '· סרטון קצר, בלי קול' : k0;
+    if (was) { const r = v.play(); if (r && r.catch) r.catch(() => {}); } };
+  const groupOf = pid => (GROUPS.find(g => g[1].some(p => p[0] === pid)) || [])[0];
   let curId = id;
   const show = (pid, scroll) => { if (!window.MRCFG || !ALL.includes(pid)) return false;
     const m = document.getElementById('mrcfg-mount'); if (!m) return false; ['lock', 'init', 'name'].forEach(k => delete m.dataset[k]);
     try { history.replaceState(null, '', location.pathname + '?p=' + pid); } catch (e) {}
-    curId = pid; host.querySelectorAll('.mb3d-card,.mb3d-desk').forEach(a => { if (a.dataset.pid === pid) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    setFilm(groupOf(pid)); curId = pid; host.querySelectorAll('.mb3d-card,.mb3d-desk').forEach(a => { if (a.dataset.pid === pid) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
     if (host.dataset.title !== 'off') document.title = GROUPS.flatMap(g => g[1]).find(p => p[0] === pid)[1] + ' – בונים בתלת־ממד | ' + BRAND;
     const hh = m.offsetHeight; if (hh) { m.style.minHeight = hh + 'px'; setTimeout(() => { m.style.minHeight = ''; }, 5000); }   /* the page must not collapse (and lose its scroll) while the next product loads */
     window.MRCFG.load(pid);
@@ -109,4 +136,5 @@ if (host) {
   if (host.dataset.lazy && 'IntersectionObserver' in window && !q && !qd) { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); load(); } }, { rootMargin: '600px 0px' }); io.observe(host); }
   else load();
   if (host.dataset.title !== 'off') document.title = name + ' – בונים בתלת־ממד | ' + BRAND;
+  if (q) setFilm(groupOf(id));   /* a link to one product opens with that category's film */
 }

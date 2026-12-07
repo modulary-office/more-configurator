@@ -36,7 +36,7 @@
     "logobg": "auto",
     "look": "berlin",
     "round": "both",
-    "led": true,
+    "led": false,
     "work": "m5172",
     "inner": "m8205",
     "ledb": false
@@ -138,32 +138,6 @@
               "label": "ימין בלבד"
             }
           ]
-        },
-        {
-          "type": "toggle",
-          "key": "led",
-          "title": "תאורת לד נסתרת בבסיס",
-          "sub": "פס לד בין הצוקל לגוף הדלפק, שמאיר את הרצפה למרגלותיו",
-          "showWhen": {
-            "look": [
-              "milano",
-              "paris",
-              "vienna",
-              "brooklyn",
-              "chicago",
-              "london",
-              "boston"
-            ]
-          }
-        },
-        {
-          "type": "toggle",
-          "key": "ledb",
-          "title": "תאורת לד נסתרת בבסיס",
-          "sub": "הדלפק מוגבה על צוקל שקוע, ופס לד מתחת לחזית מאיר את הרצפה. התאורה מתומחרת בהצעת מחיר",
-          "showWhen": {
-            "look": "berlin"
-          }
         }
       ]
     },
@@ -277,7 +251,7 @@
     },
     {
       "id": "logo",
-      "title": "לוגו מואר",
+      "title": "תוספות: תאורה ולוגו",
       "controls": [
         {
           "type": "toggle",
@@ -337,6 +311,32 @@
               "label": "לבן קר"
             }
           ]
+        },
+        {
+          "type": "toggle",
+          "key": "led",
+          "title": "תאורת לד נסתרת בבסיס",
+          "sub": "פס לד בין הצוקל לגוף הדלפק, שמאיר את הרצפה למרגלותיו. תוספת בתשלום, לפי הצעת מחיר",
+          "showWhen": {
+            "look": [
+              "milano",
+              "paris",
+              "vienna",
+              "brooklyn",
+              "chicago",
+              "london",
+              "boston"
+            ]
+          }
+        },
+        {
+          "type": "toggle",
+          "key": "ledb",
+          "title": "תאורת לד נסתרת בבסיס",
+          "sub": "הדלפק מוגבה על צוקל שקוע, ופס לד מתחת לחזית מאיר את הרצפה. תוספת בתשלום, לפי הצעת מחיר",
+          "showWhen": {
+            "look": "berlin"
+          }
         }
       ]
     },
