@@ -9,6 +9,7 @@
 import { easeBox } from '../engine/geo.js';
 import { genTop, topTexture, thumbTop } from '../engine/textures.js';
 import { makeChair, chairTone } from '../engine/chair.js';
+import { makeSign, dropSign, sample, whenBrand } from '../engine/logoart.js';
 
 
 const FALLBACK = { id: '', he: '', hex: '#999999', base: '#d8d2c8', kind: 'solid' };
@@ -153,6 +154,7 @@ export const cabinet = {
           if (c.type === 'seg') out.push(`${c.label}: ${c.key === 'w2' ? S.w2 + ' ס״מ' : optLabel(product, c.key, S[c.key])}`);
           if (c.type === 'swatch') { const it = byId(c.catalog === 'ral' ? RAL : c.catalog === 'stone' ? STN : DEC, S[c.key]); out.push(`${c.label}: ${c.catalog === 'ral' ? 'RAL ' + it.id + ' ' : ''}${it.he}`); }
           if (c.type === 'toggle' && S[c.key]) out.push(c.title);
+          if (c.type === 'upload') out.push(S[c.key] ? `קובץ הלוגו: ${String(S[c.key]).split('|')[0]} (נשלח בוואטסאפ)` : 'קובץ הלוגו טרם הועלה');
           if (c.type === 'stepper' && S[c.key]) out.push(`${c.label}: ${S[c.key]}`);
         });
         return out;
@@ -228,6 +230,21 @@ export const cabinet = {
     const G = { body: new THREE.Group(), fronts: new THREE.Group(), base: new THREE.Group(), top: new THREE.Group(), dims: new THREE.Group() };
     Object.values(G).forEach(g => scene.add(g));
     const chairsG = new THREE.Group(); chairsG.userData.aux = true; scene.add(chairsG);   /* chairs for scale only */
+    /* a lit logo on the counter's front: the customer's own logo (or the site's, until one is uploaded), built as the printed sign is.
+       It lives in a group of its own and is rebuilt only when the picture or its options change, not on every frame of a size change */
+    const logoHost = new THREE.Group(); scene.add(logoHost); let logoKey = '';
+    const upFile = k => (typeof window !== 'undefined' && window.__mrcfgFiles && window.__mrcfgFiles[k]) || null;
+    function placeLogo() {
+      const drop = () => { while (logoHost.children.length) { const o = logoHost.children[0]; logoHost.remove(o); dropSign(o); } logoKey = ''; };
+      if (kind !== 'counter' || !S.logo) { drop(); return; }
+      const own = upFile('logofile'), img = own || sample(), key = [own ? S.logofile : 'brand:' + (img.src || 'wait'), S.logotone, S.logobg].join('|');
+      if (key !== logoKey) { drop(); logoHost.add(makeSign(THREE, img, { shape: 'outline', relief: .0008, long: .7, maxH: .36, depth: .03, side: 0x151517, face: '#f4f3f0', lit: true,
+        tone: S.logotone === 'cool' ? 0xf0f6ff : 0xfff0d8, bg: own ? (S.logobg || 'auto') : 'keep' })); logoKey = key; }
+      const g = logoHost.children[0], u = g.userData, { W, H, D, W2 } = dims, corner = isCorner(S) && W2 > .3, Hp = S.rider !== false ? H - .028 : H;
+      const st = S.style === 'alucorner' ? 'alu' : (S.style || 'plain'), k = Math.min(1, W * .55 / u.w, Hp * .4 / u.h);
+      g.scale.setScalar(k); g.position.set(0, Hp * .52 - u.h * k / 2, D / 2 + (st === 'strips' ? .028 : st === 'alu' ? .006 : 0) + u.d * k / 2 + .001 + (corner ? W2 / 2 : 0));
+    }
+    whenBrand(() => { if (S.logo && !upFile('logofile')) build(); });
     let hotPts = {}, dimLabels = [], dims = null, dimT = null;
     const target = () => ({ W: S.w / 100, H: (S.h || M.h || 75) / 100, D: (S.d || M.d || 40) / 100, W2: (S.w2 || 0) / 100 });
     dims = target();
@@ -476,7 +493,7 @@ export const cabinet = {
       else { info = buildBox(W, H, D, resolveTpl(M, S));
         /* top cap (קסקט): a 28 mm board over the cabinet in a decor of its own, a hair over the front and the ends */
         if (S.capOn) G.top.add(board(W + .012, .028, D + .016, decMat(S.capdec || S.face), 0, H + .014, .004)); }
-      void info;
+      void info; placeLogo();
       const Ht = kind === 'kitchen' ? (S.upper ? 2.15 : .9) : H, Dt = kind === 'kitchen' ? .6 : D;
       const corner = kind === 'counter' && isCorner(S);
       ao.scale.set(W + .6, (corner ? dims.W2 + Dt : Dt) + .6, 1); ao.position.z = 0;
@@ -511,7 +528,7 @@ export const cabinet = {
       build();
       if (dimT.t >= 1) { dimT = null; return 'settled'; }
     }
-    function explode(ex) { chairsG.visible = ex < .05; G.fronts.position.z = .22 * ex; G.top.position.y = .2 * ex; G.base.position.y = -.04 * ex; }
+    function explode(ex) { chairsG.visible = ex < .05; logoHost.position.z = .22 * ex; G.fronts.position.z = .22 * ex; G.top.position.y = .2 * ex; G.base.position.y = -.04 * ex; }
 
     const height = () => kind === 'kitchen' ? (S.upper ? 2.15 : .9) : dims.H;
     return {

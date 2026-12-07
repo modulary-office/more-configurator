@@ -29,7 +29,11 @@
     "face": "m5172",
     "side": "left",
     "rider": true,
-    "chairs": false
+    "chairs": false,
+    "logo": false,
+    "logofile": "",
+    "logotone": "warm",
+    "logobg": "auto"
   },
   "sections": [
     {
@@ -162,6 +166,71 @@
           "key": "rider",
           "title": "רוכב",
           "sub": "מדף גבוה בראש הדלפק, בולט פנימה מעל משטח העבודה"
+        }
+      ]
+    },
+    {
+      "id": "logo",
+      "title": "לוגו מואר",
+      "controls": [
+        {
+          "type": "toggle",
+          "key": "logo",
+          "title": "לוגו מואר על החזית",
+          "sub": "הלוגו שלכם מודפס בתלת־ממד עם תאורה פנימית, במרכז חזית הדלפק"
+        },
+        {
+          "type": "upload",
+          "key": "logofile",
+          "label": "קובץ הלוגו",
+          "showWhen": {
+            "logo": true
+          }
+        },
+        {
+          "type": "seg",
+          "key": "logobg",
+          "label": "ניקוי הרקע",
+          "layout": "list",
+          "showWhen": {
+            "logo": true
+          },
+          "options": [
+            {
+              "v": "auto",
+              "label": "אוטומטי"
+            },
+            {
+              "v": "flat",
+              "label": "רקע בצבע אחיד"
+            },
+            {
+              "v": "lines",
+              "label": "קווים בלבד (צילום של ציור)"
+            },
+            {
+              "v": "keep",
+              "label": "בלי ניקוי"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "logotone",
+          "label": "גוון התאורה",
+          "showWhen": {
+            "logo": true
+          },
+          "options": [
+            {
+              "v": "warm",
+              "label": "לבן חם"
+            },
+            {
+              "v": "cool",
+              "label": "לבן קר"
+            }
+          ]
         }
       ]
     },
@@ -320,5 +389,9 @@
         ]
       }
     ]
+  },
+  "whatsapp": {
+    "MODULARY": "972505679244",
+    "MORE": "972505679244"
   }
 }

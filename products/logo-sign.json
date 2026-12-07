@@ -17,7 +17,9 @@
     "light": "none",
     "side": "black",
     "face": "white",
-    "mount": "wall"
+    "mount": "wall",
+    "bg": "auto",
+    "relief": "flat"
   },
   "sections": [
     {
@@ -30,6 +32,30 @@
           "label": "קובץ הלוגו",
           "title": "העלאת לוגו",
           "sub": "PNG, JPG, SVG או WEBP, עד 20MB. רקע שקוף נותן את התוצאה הטובה ביותר"
+        },
+        {
+          "type": "seg",
+          "key": "bg",
+          "label": "ניקוי הרקע",
+          "layout": "list",
+          "options": [
+            {
+              "v": "auto",
+              "label": "אוטומטי"
+            },
+            {
+              "v": "flat",
+              "label": "רקע בצבע אחיד"
+            },
+            {
+              "v": "lines",
+              "label": "קווים בלבד (צילום של ציור)"
+            },
+            {
+              "v": "keep",
+              "label": "בלי ניקוי"
+            }
+          ]
         }
       ]
     },
@@ -37,6 +63,22 @@
       "id": "shape",
       "title": "צורה",
       "controls": [
+        {
+          "type": "seg",
+          "key": "relief",
+          "label": "פני השלט",
+          "layout": "list",
+          "options": [
+            {
+              "v": "flat",
+              "label": "חלק: הלוגו שטוח על פני השלט"
+            },
+            {
+              "v": "raised",
+              "label": "בולט: חלקי הלוגו בולטים מהגב"
+            }
+          ]
+        },
         {
           "type": "seg",
           "key": "shape",
