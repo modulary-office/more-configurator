@@ -409,7 +409,7 @@ export const cabinet = {
       const band = (pts, thick, y0, y1, mat, g) => { const inn = inset(pts, thick), s2 = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s2.lineTo(x, -z) : s2.moveTo(x, -z))); for (let i = inn.length - 1; i >= 0; i--) s2.lineTo(inn[i][0], -inn[i][1]); return slab(s2, y0, y1, mat, g); };
       const fill = (pts, y0, y1, mat, g) => { const s2 = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s2.lineTo(x, -z) : s2.moveTo(x, -z))); return slab(s2, y0, y1, mat, g); };
       const walk = (pts, step, f) => { let acc = step / 2; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); while (acc <= l) { const k = acc / l, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; f(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, tx, tz); acc += step; } acc -= l; } };
-      const glowFloor = (w, d, z) => { if (!led) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, 'rgba(255,226,170,.5)'); g.addColorStop(.55, 'rgba(255,226,170,.16)'); g.addColorStop(1, 'rgba(255,226,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+      const glowFloor = (w, d, z) => { if (!led) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, 'rgba(255,222,160,.72)'); g.addColorStop(.55, 'rgba(255,226,170,.24)'); g.addColorStop(1, 'rgba(255,226,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
         const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.scale.set(w, d, 1); m.position.set(0, .004, z); m.userData.glow = true; m.renderOrder = 3; G.base.add(m); };
       const pl = .09;                                                       /* plinth height */
       /* a recessed kick under the front and the two ends only: nothing lies on the floor on the clerk's side */
@@ -420,6 +420,7 @@ export const cabinet = {
         const smooth = look === 'paris', out = rounded(W, D, rl, rr), sk = smooth ? 0 : fl ? .012 : .028, wall = inset(out, sk);   /* paris: the same outline with a smooth glued skin, no slats */        /* the carcass sits behind the slats / flutes */
         band(wall, t, pl, H - t, fl || smooth ? bm : im);
         band(inset(out, sk + .03), .02, 0, pl, fl && led ? ledMat : dark, G.base);
+        if (led && !fl) band(inset(out, .004), .014, pl - .024, pl - .002, ledMat, G.fronts);                /* the hidden strip: a lit line between the plinth and the slats, all round */
         fill(inset(out, sk + t + .002), ws - t, ws, wm, G.top);                                   /* work surface */
         band(inset(out, -.012), Math.min(rd, r0 - .06), H - t, H, fm, G.top);                                        /* the rider follows the outline */
         const hs = H - t - pl - .012;
@@ -442,7 +443,7 @@ export const cabinet = {
         B(W / 2 - xt + .012, t, rd + .012, bm, (W / 2 + xt) / 2, H - t / 2, D / 2 - rd / 2, G.top);
         kick();
         if (led) { const len = Math.hypot(xb - xt, Hp - pl), e = sh(new THREE.Mesh(new THREE.BoxGeometry(.012, len, .012), ledMat)); e.position.set((xb + xt) / 2 - .008, (Hp + pl) / 2, D / 2 - t - .004); e.rotation.z = Math.atan2(xb - xt, Hp - pl); G.fronts.add(e);
-          G.fronts.add(board(W / 2 - xb, .012, .012, ledMat, (W / 2 + xb) / 2, pl - .006, D / 2 - .03)); glowFloor(W * .9, 1.5, D / 2 + .25); }
+          G.fronts.add(board(W / 2 - xb, .022, .012, ledMat, (W / 2 + xb) / 2, pl - .013, D / 2 - .008)); G.fronts.add(board(xb + W / 2 - .01, .022, .012, ledMat, (xb - W / 2) / 2 + .005, pl - .013, f0 + .02)); glowFloor(W + .9, 1.5, D / 2 + .25); }
         logoSpot = { x: (xb + W / 2) / 2 + .04, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xb) * .8 }; screenAt = [-W * .22, -D * .12];
       } else if (look === 'chicago' || look === 'london') {
         /* chicago: the board covers about two thirds, set to one side; london: a cassette centred on the counter, 20 cm of the body left bare at each end */
@@ -455,7 +456,7 @@ export const cabinet = {
         G.fronts.add(board(pw, H - p0, t, fm, px, p0 + (H - p0) / 2, D / 2 + .012 + t / 2));                 /* the hung board, a hand above the floor */
         G.top.add(board(pw, t, rd + .05, fm, px, H - t / 2, D / 2 + .012 + t - (rd + .05) / 2));          /* and its fold over the top: it lies on the body's own rider, board on board, nothing hangs in the air */
         kick();
-        if (led) { G.fronts.add(board(W - .1, .012, .012, ledMat, 0, pl - .006, D / 2 - .05)); glowFloor(W + .9, 1.5, D / 2 + .2); }
+        if (led) { G.fronts.add(board(W - .01, .022, .012, ledMat, 0, pl - .013, D / 2 - .008)); glowFloor(W + .9, 1.5, D / 2 + .2); }
         logoSpot = { x: px, y: p0 + (H - p0) * .55, z: D / 2 + .012 + t + .001, w: pw * .7 };
       } else {                                                                                  /* boston */
         const xj = W * .1, Hp = H - t, f0 = D / 2 - .04;
@@ -468,7 +469,7 @@ export const cabinet = {
         B(W / 2 - xj + .01, t, rd + .01, bm, (W / 2 + xj) / 2, H - t / 2, D / 2 - rd / 2, G.top);
         B(W / 2 - xj - 2 * t, H - ws - t, t, bm, (W / 2 + xj) / 2, ws + (H - ws - t) / 2, D / 2 - rd + t / 2);
         kick();
-        if (led) { G.fronts.add(board(W / 2 - xj - .04, .012, .012, ledMat, (W / 2 + xj) / 2, pl - .006, D / 2 - .03)); glowFloor(W * .8, 1.4, D / 2 + .2); }
+        if (led) { G.fronts.add(board(W / 2 - xj - .01, .022, .012, ledMat, (W / 2 + xj) / 2, pl - .013, D / 2 - .008)); G.fronts.add(board(xj + W / 2 - .01, .022, .012, ledMat, (xj - W / 2) / 2 + .005, pl - .013, f0 - .008)); glowFloor(W + .9, 1.5, D / 2 + .2); }
         logoSpot = { x: (W / 2 + xj) / 2, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xj) * .8 };
       }
       if (S.chairs) { const tone = chairTone(S.face || S.body); const c = makeChair(THREE, tone); c.position.set(screenAt[0], 0, -D / 2 - .3); c.rotation.y = Math.PI; chairsG.add(c);
@@ -482,33 +483,38 @@ export const cabinet = {
       const { W, H, D, W2 } = dims, bm = bodyMat(), fm = faceMat(), t = .028, rd = .32, ws = .75, e = .001;
       const corner = isCorner(S) && W2 > .3, rider = S.rider !== false, sx = S.side === 'right' ? 1 : -1;
       const Hp = rider ? H - t : H, zo = corner ? W2 / 2 : 0;          /* zo centres the L in the view */
+      const lit = !!S.ledb, y00 = lit ? .09 : 0;                       /* with the hidden strip the fronts stop 9 cm above the floor, on a recessed kick */
       const st = S.style === 'alucorner' ? 'alu' : (S.style || 'plain');
       const B = (w, h, d, m, x, y, z, g = G.body) => g.add(board(w, h, d, m, x, y, z + zo));
       /* fronts and sides */
-      B(W, Hp, t, bm, 0, Hp / 2, D / 2 - t / 2);
-      [-1, 1].forEach(q => { if (corner && q === sx) return; B(t, Hp, D - t - e, bm, q * (W / 2 - t / 2), Hp / 2, -t / 2); });
+      B(W, Hp - y00, t, bm, 0, (Hp + y00) / 2, D / 2 - t / 2);
+      [-1, 1].forEach(q => { if (corner && q === sx) return; B(t, Hp - y00, D - t - e, bm, q * (W / 2 - t / 2), (Hp + y00) / 2, -t / 2); });
       /* work surface: between the side panels and behind the front, so nothing shows through */
       B(W - 2 * t - 2 * e, t, D - t - 2 * e, fm, 0, ws - t / 2, -t / 2, G.top);
       if (rider) {
         B(W + .01, t, rd, fm, 0, H - t / 2, D / 2 - rd / 2, G.top);
         B(W - 2 * t - 2 * e - (corner ? rd - t : 0), H - ws - t, t, bm, corner ? -sx * (rd - t) / 2 : 0, ws + (H - ws - t) / 2, D / 2 - rd + t / 2);
       }
-      G.base.add(board(W - .1, .05, D - .12, dark, 0, .025, -.03 + zo));
+      G.base.add(board(W - .1, lit ? .09 : .05, D - .12, dark, 0, lit ? .045 : .025, -.03 + zo));
+      if (lit) { G.fronts.add(board(W - .01, .022, .012, ledMat, 0, .077, D / 2 - .008 + zo));
+        const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, 'rgba(255,222,160,.72)'); g.addColorStop(.55, 'rgba(255,226,170,.24)'); g.addColorStop(1, 'rgba(255,226,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+        const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.scale.set(W + .9, 1.5, 1); m.position.set(0, .004, D / 2 + .2 + zo); m.userData.glow = true; m.renderOrder = 3; G.base.add(m); }
       /* decoration on the front */
-      const y0 = .03, y1 = Hp - .03;
+      const y0 = y00 + .03, y1 = Hp - .03;
       if (st === 'alu') for (let y = .22; y < Hp - .1; y += .24) B(W - .004, .006, .004, metal, 0, y, D / 2 + .002);
       if (st === 'strips') { const n = Math.floor((W + .03) / .058), x0 = -(n * .058 - .03) / 2 + .014; for (let k = 0; k < n; k++) B(.028, y1 - y0, .028, fm, x0 + k * .058, (y0 + y1) / 2, D / 2 + .014, G.fronts); }
       if (corner) {
         const L2 = W2 + D, zc = -W2 / 2, xo = sx * (W / 2 - t / 2);
-        B(t, Hp, L2 - e, bm, xo, Hp / 2, zc - e / 2);                                  /* outer panel: the side of the run and the front of the return, one board */
-        B(D - t - e, Hp, t, bm, sx * (W / 2 - t - (D - t) / 2), Hp / 2, -D / 2 - W2 + t / 2);   /* end panel */
+        B(t, Hp - y00, L2 - e, bm, xo, (Hp + y00) / 2, zc - e / 2);                                  /* outer panel: the side of the run and the front of the return, one board */
+        B(D - t - e, Hp - y00, t, bm, sx * (W / 2 - t - (D - t) / 2), (Hp + y00) / 2, -D / 2 - W2 + t / 2);   /* end panel */
         B(D - t - 2 * e, t, W2 - t - e, fm, sx * (W / 2 - t - (D - t) / 2), ws - t / 2, -D / 2 - (W2 - t) / 2, G.top);
         if (rider) {
           const rl = W2 + D - rd, rz = (-W2 - rd) / 2;
           B(rd, t, rl + .005, fm, sx * (W / 2 - rd / 2 + .005), H - t / 2, rz - .0025, G.top);
           B(t, H - ws - t, rl - t, bm, sx * (W / 2 - rd + t / 2), ws + (H - ws - t) / 2, rz + t / 2);
         }
-        G.base.add(board(D - .12, .05, W2 - .05, dark, sx * (W / 2 - D / 2 - .03), .025, -D / 2 - W2 / 2 + zo));
+        G.base.add(board(D - .12, lit ? .09 : .05, W2 - .05, dark, sx * (W / 2 - D / 2 - .03), lit ? .045 : .025, -D / 2 - W2 / 2 + zo));
+        if (lit) G.fronts.add(board(.012, .022, L2 - .01, ledMat, sx * (W / 2 - .008), .077, zc + zo));
         if (st === 'alu') for (let y = .22; y < Hp - .1; y += .24) B(.004, .006, L2 - .004, metal, sx * (W / 2 + .002), y, zc);
         if (st === 'strips') { const n = Math.floor((L2 + .03) / .058), z0 = zc - (n * .058 - .03) / 2 + .014; for (let k = 0; k < n; k++) B(.028, y1 - y0, .028, fm, sx * (W / 2 + .014), (y0 + y1) / 2, z0 + k * .058, G.fronts); }
       }
