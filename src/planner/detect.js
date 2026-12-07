@@ -520,6 +520,50 @@ export function isRamp(lines, mpp, t, texts = []) {
     return (p && +p[1] >= 2 && +p[1] <= 12) || (r && +r[1] >= 8 && +r[1] <= 20); })());
 }
 
+/* ---------- chairs drawn without a single curve (v1.67.0, from the drawing-conventions study of 7 Dec 2026) ---------- */
+/* Many block libraries, Revit at a coarse detail level and ArchiCAD at a small scale draw a chair as a nearly square box (38–80 cm, sides within 1:1.3)
+   with a narrow strip along one side (the back), or along three (the back and the two arms). Such a box counts as a chair only where a chair stands:
+   beyond a long edge of a desk or a meeting table, no further than 60 cm from it, with the back on the side away from the table. A box that touches the
+   table or goes in under it needs all three strips (a drawer unit has one line, its front, and that faces the sitter). A box with writing in it is not a chair.
+   Returns [{ cx, cy, w, h, t, s, al, gap, dep, wid }] : t the table, s the side of it (+1 | -1), in drawing px and metres */
+export function boxChairs(rects, mpp, lines, tables) {
+  if (!lines || !mpp || !tables || !tables.length) return [];
+  const hs = lines.hs || [], vs = lines.vs || [], texts = lines.texts || [], tol = .02 / mpp, out = [];
+  const thinBy = rects.filter(q => { const a = Math.min(q.w, q.h) * mpp; return a >= .03 && a <= .14; });
+  for (const r of rects) {
+    if (r.x) continue;
+    const w = r.w * mpp, h = r.h * mpp, L = Math.max(w, h), S = Math.min(w, h); if (S < .38 || L > .8 || L / S > 1.3) continue;
+    const x0 = r.cx - r.w / 2, x1 = r.cx + r.w / 2, y0 = r.cy - r.h / 2, y1 = r.cy + r.h / 2;
+    if (texts.some(t => t[0] > x0 && t[0] < x1 && t[1] > y0 && t[1] < y1)) continue;
+    /* a strip inside the box: a line parallel to a side, 3–14 cm in from it, along most of it. Or outside: a thin box lying against the side */
+    const inner = (arr, c, sgn, lo, hi) => arr.some(l => { const d = (l[0] - c) * sgn * mpp; return d >= .03 && d <= .14 && l[1] >= lo - tol && l[2] <= hi + tol && Math.min(l[2], hi) - Math.max(l[1], lo) >= (hi - lo) * .6; });
+    const outer = (hz, c, sgn, lo, hi) => thinBy.some(q => { if (q === r || (q.w >= q.h) !== hz) return false; const ql = hz ? q.cx - q.w / 2 : q.cy - q.h / 2, qh = hz ? q.cx + q.w / 2 : q.cy + q.h / 2, qc = hz ? q.cy : q.cx, th = (hz ? q.h : q.w) / 2;
+      const len = qh - ql; return len >= (hi - lo) * .7 && len <= (hi - lo) * 1.3 && Math.min(qh, hi) - Math.max(ql, lo) >= (hi - lo) * .6 && Math.abs((qc - c) * sgn + th) < tol * 1.5; });
+    const side = { top: inner(hs, y0, 1, x0, x1) || outer(true, y0, 1, x0, x1), bot: inner(hs, y1, -1, x0, x1) || outer(true, y1, -1, x0, x1), lef: inner(vs, x0, 1, y0, y1) || outer(false, x0, 1, y0, y1), rig: inner(vs, x1, -1, y0, y1) || outer(false, x1, -1, y0, y1) };
+    const n = side.top + side.bot + side.lef + side.rig; if (n !== 1 && n !== 3) continue;
+    const opp = { top: 'bot', bot: 'top', lef: 'rig', rig: 'lef' }, back = n === 1 ? Object.keys(side).find(k => side[k]) : opp[Object.keys(side).find(k => !side[k])];
+    let best = null;
+    for (const t of tables) { if (t.x0 === undefined) continue;
+      const hz = t.ux === 1, a0 = hz ? t.x0 : t.y0, a1 = hz ? t.x1 : t.y1, e0 = hz ? t.y0 : t.x0, e1 = hz ? t.y1 : t.x1, ca = hz ? r.cx : r.cy, c0 = hz ? y0 : x0, c1 = hz ? y1 : x1;
+      if (ca < a0 - .1 / mpp || ca > a1 + .1 / mpp) continue;
+      const s = (hz ? r.cy : r.cx) > (e0 + e1) / 2 ? 1 : -1, gap = (s > 0 ? c0 - e1 : e0 - c1) * mpp; if (gap < -.25 || gap > .6) continue;
+      if (back !== (hz ? (s > 0 ? 'bot' : 'top') : (s > 0 ? 'rig' : 'lef'))) continue;
+      if (gap < .03 && n !== 3) continue;
+      if (!best || gap < best.gap) best = { cx: r.cx, cy: r.cy, w: r.w, h: r.h, t, s, gap, al: (ca - (a0 + a1) / 2) * mpp, dep: (c1 - c0) * mpp, wid: (hz ? r.w : r.h) * mpp }; }
+    if (best && !out.some(o => Math.hypot(o.cx - best.cx, o.cy - best.cy) * mpp < .2)) out.push(best);
+  }
+  return out;
+}
+/* each such chair as four "curved pieces" standing where it stands, so that everything that reads chairs from curves (which side of a desk is sat at,
+   one chair facing two, chairs round a meeting table, furniture only where chairs are drawn) counts it like a chair drawn with arcs */
+export function seatPieces(seats, mpp) {
+  const out = [];
+  for (const c of seats) { const t = c.t, nx = -t.uy * c.s, ny = t.ux * c.s, edge = t.S / 2;
+    for (const a of [-.45, .45]) for (const d of [Math.max(c.gap + c.dep * .25, .08), Math.max(c.gap + c.dep * .75, .3)]) { const al = c.al + a * c.wid, ac = edge + d;
+      out.push([t.cx + (t.ux * al + nx * ac) / mpp, t.cy + (t.uy * al + ny * ac) / mpp, .2 / mpp, 1]); } }
+  return out;
+}
+
 /* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
    Every find carries st: 'ok' (exact standard size) or 'check' (something is unclear, with the reason in why) */
 /* the sheet's title block: a column (or a row) of boxes of one width stacked along the edge of the sheet, holding the architect's details, the scale and the revisions.
@@ -600,7 +644,8 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)), hz = r.w >= r.h;
     const b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
     /* deeper than 65 cm a box with an X may be a shaft, a lift or an opening in the floor (from 80 cm it is never taken) */
-    if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
+    /* a small, nearly square box with an X is a chair seen from above (its base's arms cross under the seat), a column or a mark, never a cabinet (v1.67.0) */
+    if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
@@ -632,6 +677,15 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
+  /* chairs drawn as boxes (v1.67.0): never a return, and a cabinet does not stand on one */
+  const seats = lines ? boxChairs(rects, mpp, lines, T) : [];
+  if (seats.length) { const on = o => seats.some(c => Math.abs(c.cx - o.cx) < c.w / 2 && Math.abs(c.cy - o.cy) < c.h / 2);
+    for (let i = rets.length - 1; i >= 0; i--) if (on(rets[i])) rets.splice(i, 1);
+    for (let i = cabs.length - 1; i >= 0; i--) if (on(cabs[i])) cabs.splice(i, 1); }
+  /* a cabinet is drawn with straight lines only. Three curved pieces and more inside an X box (rounded corners, a back, arms) say a chair: marked for a look */
+  if (lines && lines.curves) for (const c of cabs) { if (c.x0 === undefined || c.st !== 'ok') continue; const g = .02 / mpp;
+    const k = lines.curves.filter(q => q[3] && q[2] * mpp <= .7 && q[0] > c.x0 + g && q[0] < c.x1 - g && q[1] > c.y0 + g && q[1] < c.y1 - g).length;
+    if (k >= 3) { c.st = 'check'; c.why = 'יש בתוך התיבה קווים מעוגלים: אולי כיסא או כורסה ולא ארון'; } }
   /* a return touches the end of a desk at a right angle; touching two desks, it is not clear whose it is */
   const gap = .06 / mpp, touch = (a, z) => a.x0 - gap < z.x1 && z.x0 - gap < a.x1 && a.y0 - gap < z.y1 && z.y0 - gap < a.y1;
   for (const r of rets) {
@@ -723,7 +777,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   if (stairs.length) { const m = .05 / mpp, mark = o => { const z = inStair(stairs, o.cx, o.cy, m); if (!z) return true; if (z.sure) return false;
       o.st = 'check'; o.why = 'עומד על מה שנראה כמו מדרגות (קווים מקבילים במרווח קבוע), בלי חץ או קו שבירה שמאשרים'; return true; };
     TT = T.filter(mark); cabs2 = cabs.filter(mark); parts2 = parts.filter(mark); }
-  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs };
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)) };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {

@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.66.0';
+const PVER = '1.67.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -722,6 +722,10 @@ function boot() {
       /* boxes that look like an X in the picture but whose lines in the PDF are not one box with its own diagonals: kept, marked for a look */
       if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => (t.seenRaw !== false || t.ret) && Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);   /* only a table that really is one (a chair or a return beside it) hides a cabinet */
         found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
+          /* what looks like an X in the picture and has curved lines in it, or stands where a chair is drawn as a box, is a chair and not a cabinet (v1.67.0) */
+          .filter(c => { const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp(), hh = (hz ? c.d : c.w) / 2 / mpp();
+            if ((pr.seats || []).some(q => Math.abs(q.cx - c.cx) < hw + q.w / 2 && Math.abs(q.cy - c.cy) < hh + q.h / 2)) return false;
+            return (shapeC.sh.curves || []).filter(q => q[3] && q[2] * mpp() <= .7 && Math.abs(q[0] - c.cx) < hw && Math.abs(q[1] - c.cy) < hh).length < 2; })
           .map(c => ({ ...c, st: 'check', why: 'נראה כמו X בתמונה, אבל בקווי השרטוט האלכסונים לא שייכים לאותה תיבה. אולי פיר, עמוד או סימון' }))); }
       /* a box whose X is filled in solid black (two black triangles) is the mark of a shaft or a duct, never a cabinet: a cabinet's X is two thin lines */
       { const gd = gray.data, gw = gray.cols, gh = gray.rows;
@@ -751,7 +755,10 @@ function boot() {
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
     const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts });
     /* the curves inside a confirmed stair (a curved walking line, a round break mark) are not chairs */
-    r.curves = chairPieces(shapeC.sh, mpp()).filter(c => !inStair(r.stairs, c[0], c[1], 0, true)); shapeC.r = r; shapeC.m = mpp(); return r;
+    r.curves = chairPieces(shapeC.sh, mpp()).filter(c => !inStair(r.stairs, c[0], c[1], 0, true));
+    /* chairs drawn as a box with a back strip and no curve count like chairs drawn with arcs (v1.67.0) */
+    if (r.seats && r.seats.length) r.curves = r.curves.concat(seatPieces(r.seats, mpp()));
+    shapeC.r = r; shapeC.m = mpp(); return r;
   }
   /* the frameless screens touching a desk: along it on the side away from the chair, or closing one of its ends. Marks them used */
   function podFor(t, pr, s) {
