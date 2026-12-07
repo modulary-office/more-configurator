@@ -9,7 +9,8 @@ const GROUPS = [
   ['מחיצות Open Space', [['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']]],
   ['ארונות ואחסון', [['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['cabinet-sliding', 'דלתות הזזה'], ['file-cabinet', 'ארון תיקיות'], ['credenza', 'שלוחת מנהל'], ['drawer-unit', 'מגירות ועגלה'], ['shelf-open', 'כוננית'], ['cubby', 'כוורת תאים']]],
   ['קונסולות וספריות מתכת', [['metal-console', 'קונסולת מתכת'], ['metal-shelf', 'ספריית מתכת']]],
-  ['נגרות', [['counter', 'דלפק קבלה'], ['kitchenette', 'מטבחון']]],
+  ['דלפקים', [['counter', 'דלפק קבלה']]],
+  ['מטבחים', [['kitchenette', 'מטבחון']]],
   ['שילוט', [['logo-sign', 'שלט לוגו']]],
   ['ספות וישיבה', [['hofi', 'Hofi מערכת ישיבה'], ['agatha', 'Agatha'], ['austin', 'Austin'], ['boomer', 'Boomer'], ['break', 'Break'], ['bully', 'Bully'], ['daffy', 'Daffy'], ['dobby', 'Dobby'], ['domino', 'Domino'], ['douglas', 'Douglas'], ['ellipse', 'Ellipse'], ['elora-duo', 'Elora Duo'], ['forma', 'Forma'], ['harley', 'Harley'], ['honey', 'Honey'], ['humi', 'Humi'], ['joyce', 'Joyce'], ['juan', 'Juan'], ['julie', 'Julie'], ['lento', 'Lento'], ['lunaro', 'Lunaro'], ['onem-3-seater', 'Onem 3-Seater'], ['peanut', 'Peanut'], ['rivano', 'Rivano'], ['sorano', 'Sorano'], ['velora', 'Velora'], ['wolf', 'Wolf'], ['zorro', 'Zorro'], ['zoya', 'Zoya']]],
   ['כורסאות', [['bed-lounger', 'כורסת מיטה'], ['alfie', 'Alfie'], ['bailey', 'Bailey'], ['bella', 'Bella'], ['bruno', 'Bruno'], ['charlie', 'Charlie'], ['chester', 'Chester'], ['chico', 'Chico'], ['daisy', 'Daisy'], ['hero', 'Hero'], ['lola', 'Lola'], ['louie', 'Louie'], ['lucky', 'Lucky'], ['milky', 'Milky'], ['moana', 'Moana'], ['mocha', 'Mocha'], ['orven', 'Orven'], ['oscar', 'Oscar'], ['panda', 'Panda'], ['panda-pu', 'Panda PU'], ['petalo', 'Petalo'], ['rex', 'Rex'], ['rio', 'Rio'], ['rocky', 'Rocky'], ['ruby', 'Ruby'], ['simba', 'Simba'], ['sky', 'Sky'], ['teddy', 'Teddy'], ['tito', 'Tito'], ['zeus', 'Zeus']]],
@@ -24,7 +25,8 @@ const host = document.getElementById('mb3d');
 if (host) {
   /* on a category page only the groups that belong there are offered: data-groups="name,name", data-default="product id",
      data-title="off" keeps the page title, data-lazy loads the 3D engine only when the block comes near the screen */
-  const want = (host.dataset.groups || '').split(',').map(x => x.trim()).filter(Boolean);
+  /* 'נגרות' was one group until the counters and the kitchens got a tab each: a page that still asks for it gets both */
+  const want = (host.dataset.groups || '').split(',').map(x => x.trim()).filter(Boolean).flatMap(x => x === 'נגרות' ? ['דלפקים', 'מטבחים'] : [x]);
   if (want.length) { const keep = GROUPS.filter(g => want.includes(g[0])); if (keep.length) GROUPS.splice(0, GROUPS.length, ...keep); }
   const ALL = GROUPS.flatMap(g => g[1].map(p => p[0]));
   const QUOTE = host.dataset.quote || '/צור-קשר/', BRAND = host.dataset.brand || 'מודולרי';
@@ -43,12 +45,13 @@ if (host) {
   const PIC2 = { 'logo-sign': 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@a68b42f1f6522a3d92ab881f259bc31107385870/products/thumbs/logo-sign.webp' };
   const pimg = pid => PIC2[pid] || 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@39b5aa9ca2965f6abbf4ff8e4f818df4911d84a0/modulary/thumbs/' + pid + '.webp';
   const cards = ps => `<div class="mb3d-cards">${ps.map(([pid, he]) => `<a class="mb3d-card" data-pid="${pid}" href="?p=${pid}#mb3d-build"${pid === id && !desk ? ' aria-current="page"' : ''}><img src="${pimg(pid)}" alt="${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div>`;
-  const CATPAGE = BRAND === 'מודולרי' && !want.length ? { 'שולחנות': '/שולחנות/', 'עמדות עבודה': '/open-space/', 'מחיצות Open Space': '/open-space/', 'ארונות ואחסון': '/פתרונות-אחסון/', 'קונסולות וספריות מתכת': '/פתרונות-אחסון/', 'נגרות': '/נגרות-אמן/', 'ספות וישיבה': '/המתנה-ואירוח/', 'כורסאות': '/המתנה-ואירוח/', 'הדומים': '/המתנה-ואירוח/' } : {};
-  const more = g => CATPAGE[g] ? `<a class="mb3d-all" href="${CATPAGE[g]}">לעמוד ${g} המלא <span aria-hidden="true">←</span></a>` : '';
+  const CATPAGE = BRAND === 'מודולרי' && !want.length ? { 'שולחנות': '/שולחנות/', 'עמדות עבודה': '/open-space/', 'מחיצות Open Space': '/open-space/', 'ארונות ואחסון': '/פתרונות-אחסון/', 'קונסולות וספריות מתכת': '/פתרונות-אחסון/', 'דלפקים': '/נגרות-אמן/', 'מטבחים': '/נגרות-אמן/', 'ספות וישיבה': '/המתנה-ואירוח/', 'כורסאות': '/המתנה-ואירוח/', 'הדומים': '/המתנה-ואירוח/' } : {};
+  const CATNAME = { 'דלפקים': 'נגרות אמן', 'מטבחים': 'נגרות אמן' };
+  const more = g => CATPAGE[g] ? `<a class="mb3d-all" href="${CATPAGE[g]}">לעמוד ${CATNAME[g] || g} המלא <span aria-hidden="true">←</span></a>` : '';
   const panel = (g, ps) => (deskMode && g === 'שולחנות'
     ? `<div class="mb3d-desks">${DESKS.map(([f, he]) => `<a class="mb3d-desk" href="?p=office-desk&desk=${f}#mb3d-build"${desk && desk[0] === f ? ' aria-current="page"' : ''}><img src="${img(f)}" alt="שולחן ${he}" width="748" height="592" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${cards(ps.filter(p => p[0] !== 'office-desk'))}</div>`
     : lookMode && ps.some(p => p[0] === 'counter')
-    ? `<div class="mb3d-desks">${LOOKS.map(([l, he]) => `<a class="mb3d-desk" href="?p=counter&look=${l}#mb3d-build"${look && look[0] === l ? ' aria-current="page"' : ''}><img src="${ENGINE}../products/pics/counter/${l}.webp" alt="דלפק קבלה ${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div><div class="mb3d-more">${cards(ps.filter(p => p[0] !== 'counter'))}</div>`
+    ? `<div class="mb3d-desks">${LOOKS.map(([l, he]) => `<a class="mb3d-desk" href="?p=counter&look=${l}#mb3d-build"${look && look[0] === l ? ' aria-current="page"' : ''}><img src="${ENGINE}../products/pics/counter/${l}.webp" alt="דלפק קבלה ${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div>${ps.length > 1 ? `<div class="mb3d-more">${cards(ps.filter(p => p[0] !== 'counter'))}</div>` : ''}`
     : cards(ps)) + more(g);
   const svg = b => `<svg viewBox="0 0 48 48" fill="none" stroke="#1C1C1A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
   const ICONS = {
@@ -59,14 +62,24 @@ if (host) {
     'מחיצות Open Space': '<rect x="8" y="10" width="14" height="26" fill="#F8DC55"/><rect x="8" y="10" width="32" height="26"/><path d="M22 10v26M12 36v4M36 36v4"/>',
     'ארונות ואחסון': '<rect x="8" y="8" width="32" height="32"/><rect x="8" y="8" width="16" height="16" fill="#F8DC55"/><path d="M24 8v32M8 24h32"/>',
     'קונסולות וספריות מתכת': '<rect x="10" y="20" width="28" height="4" fill="#F8DC55"/><path d="M10 6v36M38 6v36M10 8h28M10 34h28M24 8v12M18 24v10"/>',
-    'נגרות': '<path d="M8 34l14-22 18 6-12 20z" fill="#F8DC55"/><path d="M22 12l6 26"/>',
+    'דלפקים': '<rect x="6" y="20" width="36" height="20" fill="#F8DC55"/><path d="M6 20v20M42 20v20M4 40h40M4 20h14M18 20v-7h26M42 13v7M18 20h24M13 26v9M19 26v9M25 26v9"/>',
+    'מטבחים': '<rect x="8" y="28" width="32" height="14" fill="#F8DC55"/><path d="M8 6h32v11H8zM24 6v11M6 28h36M8 28v14M40 28v14M8 42h32M24 28v14M19 33v3M29 33v3M30 28v-5a3 3 0 0 1 6 0v1"/>',
     'כורסאות': '<path d="M12 24v-8a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v8" /><rect x="12" y="24" width="24" height="8" fill="#F8DC55"/><path d="M8 22h4v12H8zM36 22h4v12h-4zM12 34h24M14 34v5M34 34v5"/>',
     'הדומים': '<ellipse cx="24" cy="20" rx="15" ry="6" fill="#F8DC55"/><path d="M9 20v10c0 3.3 6.7 6 15 6s15-2.7 15-6V20"/><ellipse cx="24" cy="20" rx="15" ry="6"/>',
     'ספות וישיבה': '<rect x="10" y="22" width="28" height="8" fill="#F8DC55"/><path d="M12 22v-8h24v8M6 20h4v14H6zM38 20h4v14h-4zM10 34h28M11 34v5M37 34v5"/>'
   };
   const cur = GROUPS.findIndex(g => g[1].some(p => p[0] === id));
-  host.innerHTML = `<nav class="mb3d-nav" aria-label="בחירת מוצר"><div class="mb3d-tabs" role="tablist" aria-label="קטגוריות">${GROUPS.map(([g, ps], i) =>
-    `<button type="button" role="tab" id="mb3d-t${i}" aria-controls="mb3d-p${i}" aria-selected="${i === cur}" tabindex="${i === cur ? 0 : -1}">${svg(ICONS[g] || '')}<span>${g}</span><small>${ps.length}</small></button>`).join('')}</div>
+  /* on a phone every category is in view at once: a grid of bigger tiles in rows, not a strip that scrolls sideways */
+  const ncol = GROUPS.length <= 4 ? GROUPS.length : GROUPS.length <= 6 ? 3 : 4;
+  if (!document.getElementById('mb3d-phone')) { const st = document.createElement('style'); st.id = 'mb3d-phone';
+    st.textContent = '@media (max-width:700px){#mb3d .mb3d-tabs{display:grid;grid-template-columns:repeat(var(--mb3d-n,4),minmax(0,1fr));gap:6px;padding:8px;overflow:visible;border-bottom:0}'
+      + '#mb3d .mb3d-tabs button{min-width:0;padding:10px 4px 8px;gap:5px;border:1px solid #e8e4dc;border-radius:12px;background:#fff;font-size:11.5px;line-height:1.2;justify-content:flex-start}'
+      + '#mb3d .mb3d-tabs button svg{width:40px;height:40px}#mb3d .mb3d-tabs button span{white-space:normal;text-align:center;text-wrap:balance}'
+      + '#mb3d .mb3d-tabs button small{top:4px;inset-inline-end:6px;font-size:10px}'
+      + '#mb3d .mb3d-tabs button[aria-selected="true"]{border-color:#F8DC55;background:#FBF3C8;box-shadow:inset 0 -3px 0 #F8DC55}}';
+    document.head.appendChild(st); }
+  host.innerHTML = `<nav class="mb3d-nav" aria-label="בחירת מוצר"><div class="mb3d-tabs" role="tablist" aria-label="קטגוריות" style="--mb3d-n:${ncol}">${GROUPS.map(([g, ps], i) =>
+    `<button type="button" role="tab" id="mb3d-t${i}" aria-controls="mb3d-p${i}" aria-selected="${i === cur}" tabindex="${i === cur ? 0 : -1}">${svg(ICONS[g] || '')}<span>${g}</span><small>${lookMode && ps.some(p => p[0] === 'counter') ? LOOKS.length + ps.length - 1 : ps.length}</small></button>`).join('')}</div>
     ${GROUPS.map(([g, ps], i) => `<div class="mb3d-g mb3d-gd" role="tabpanel" id="mb3d-p${i}" aria-labelledby="mb3d-t${i}"${i === cur ? '' : ' hidden'}>${panel(g, ps)}</div>`).join('')}</nav>
     <div id="mb3d-build"></div>
     <div id="mrcfg-mount" data-product="${id}" data-quote="${QUOTE}"${desk ? ` data-name="${name}" data-lock='{"frame":"${desk[0]}"}' data-init='{"decor":"${desk[2]}","fcolor":"${desk[3]}"}'` : look ? ` data-name="${name}" data-lock='{"look":"${look[0]}"}'` : ''}></div>
