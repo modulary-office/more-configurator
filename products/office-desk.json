@@ -1962,6 +1962,26 @@
             "layout": [
               "single",
               "row"
+            ],
+            "frame": [
+              "intel",
+              "rose",
+              "lotus",
+              "x",
+              "verona",
+              "latte",
+              "wood",
+              "arco",
+              "quadro",
+              "joy-open",
+              "joy-closed",
+              "bari",
+              "venice",
+              "barcelona",
+              "gesher",
+              "spider",
+              "trapez",
+              "electric"
             ]
           }
         },
@@ -1977,6 +1997,26 @@
             "layout": [
               "single",
               "row"
+            ],
+            "frame": [
+              "intel",
+              "rose",
+              "lotus",
+              "x",
+              "verona",
+              "latte",
+              "wood",
+              "arco",
+              "quadro",
+              "joy-open",
+              "joy-closed",
+              "bari",
+              "venice",
+              "barcelona",
+              "gesher",
+              "spider",
+              "trapez",
+              "electric"
             ]
           }
         },
@@ -3287,6 +3327,39 @@
             "left"
           ],
           "rtype": "ride"
+        }
+      },
+      {
+        "type": "unit",
+        "label": "סינר צניעות מלמין",
+        "per": "units",
+        "amount": 110,
+        "when": {
+          "apron": true,
+          "layout": [
+            "single",
+            "row"
+          ],
+          "frame": [
+            "intel",
+            "rose",
+            "lotus",
+            "x",
+            "verona",
+            "latte",
+            "wood",
+            "arco",
+            "quadro",
+            "joy-open",
+            "joy-closed",
+            "bari",
+            "venice",
+            "barcelona",
+            "gesher",
+            "spider",
+            "trapez",
+            "electric"
+          ]
         }
       }
     ],
