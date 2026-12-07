@@ -1,7 +1,7 @@
 /* MODULARY / MORE – "בונים בתלת־ממד": one page, every configurator product.
    Loads the shared MORE configurator engine (pinned commit) and swaps products with ?p=<id>.
    #mb3d data attributes: data-quote (contact URL), data-brand (title suffix), data-prices="on" to show list prices. */
-const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@afa76cb1917aa2124de41330b1d1901d6752e725/dist/';
+const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@59b0c5ea7ea05d34959c18952685e91f9a9fc8df/dist/';
 const GROUPS = [
   ['שולחנות', [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['desk-frame', 'שלד לשולחן'], ['meeting-table', 'שולחן ישיבות']]],
   ['עמדות עבודה', [['bench-desk', 'עמדות משותפות'], ['duo-bench', 'Duo Bench עם מחיצות']]],
@@ -59,7 +59,7 @@ if (host) {
      page choosing a category also opens its first product, so the click visibly does something, and each category links to its own page. */
   /* pictures from a fixed version of this branch: the CDN stops serving new files once the branch is over 50 MB */
   /* a product added after that version keeps its picture with the engine, which the CDN serves */
-  const PIC2 = { 'logo-sign': 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@afa76cb1917aa2124de41330b1d1901d6752e725/products/thumbs/logo-sign.webp' };
+  const PIC2 = { 'logo-sign': 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@59b0c5ea7ea05d34959c18952685e91f9a9fc8df/products/thumbs/logo-sign.webp' };
   const pimg = pid => PIC2[pid] || 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@39b5aa9ca2965f6abbf4ff8e4f818df4911d84a0/modulary/thumbs/' + pid + '.webp';
   const cards = ps => `<div class="mb3d-cards">${ps.map(([pid, he]) => `<a class="mb3d-card" data-pid="${pid}" href="?p=${pid}#mb3d-build"${pid === id && !desk ? ' aria-current="page"' : ''}><img src="${pimg(pid)}" alt="${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div>`;
   const CATPAGE = BRAND === 'מודולרי' && !want.length ? { 'שולחנות': '/שולחנות/', 'עמדות עבודה': '/open-space/', 'מחיצות Open Space': '/open-space/', 'ארונות ואחסון': '/פתרונות-אחסון/', 'קונסולות וספריות מתכת': '/פתרונות-אחסון/', 'דלפקים': '/נגרות-אמן/', 'מטבחים': '/נגרות-אמן/', 'ספות וישיבה': '/המתנה-ואירוח/', 'כורסאות': '/המתנה-ואירוח/', 'הדומים': '/המתנה-ואירוח/' } : {};
