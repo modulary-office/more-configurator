@@ -244,7 +244,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     const src = renderer.domElement, w = src.width, h = src.height, c = document.createElement('canvas');
     c.width = w; c.height = h + Math.round(h * .16); const x = c.getContext('2d');
     const gr = x.createRadialGradient(w / 2, h * .38, 10, w / 2, h * .5, w * .8); gr.addColorStop(0, '#FFFDF9'); gr.addColorStop(1, '#E9E2D6'); x.fillStyle = gr; x.fillRect(0, 0, w, c.height);
-    x.drawImage(src, 0, 0); watermark(x, w, h);
+    x.drawImage(src, 0, 0); watermark(x, w, h); dimOverlay(x, w, h);
     const fy = h, fh = c.height - h; x.fillStyle = '#1C1C1A'; x.fillRect(0, fy, w, fh);
     const fs = Math.round(fh * .26); x.fillStyle = '#F8DC55'; x.font = `700 ${fs}px sans-serif`; x.textAlign = 'left'; x.fillText(siteBrand(), fh * .3, fy + fh * .45);
     x.fillStyle = '#F3EEE5'; x.font = `500 ${Math.round(fs * .55)}px sans-serif`; x.fillText(`${ui.name} · ${ui.code()}`, fh * .3, fy + fh * .78);
@@ -289,6 +289,26 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
 
   /* picture for a project item: always the same front three-quarter angle, at a fixed 4:3 size, cropped to the product
      (not whatever angle or zoom the visitor happens to be at), on the cream ground, JPEG */
+  /* dimensions on a saved picture: when the dimensions are switched on, their lines are drawn again over the watermark, dark and thicker, and each number sits
+     in a white plate with a dark rim, so the sizes read at a glance whatever lies behind them. (On screen the numbers are page elements, so a picture of the
+     canvas alone would show lines without numbers.) w, h: the size of the rendered frame the picture was taken from; the caller sets any crop as a transform */
+  function dimOverlay(x, w, h) {
+    if (!P.dimsGroup || !P.dimsGroup.visible) return;
+    const v = new THREE.Vector3(), at = p3 => { v.copy(p3).project(camera); return [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h, v.z]; };
+    x.save(); x.strokeStyle = '#1C1C1A'; x.lineWidth = Math.max(2, w * .0022); x.lineCap = 'round';
+    P.dimsGroup.updateWorldMatrix(true, true);
+    P.dimsGroup.traverse(o => { if (!(o.isLine || o.isLineSegments) || !o.geometry || !o.geometry.attributes.position || !o.visible) return;
+      const a = o.geometry.attributes.position, pts = []; for (let i = 0; i < a.count; i++) pts.push(at(new THREE.Vector3().fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld)));
+      const step = o.isLineSegments ? 2 : 1; x.beginPath();
+      for (let i = 0; i + 1 < pts.length; i += step) { if (pts[i][2] > 1 || pts[i + 1][2] > 1) continue; x.moveTo(pts[i][0], pts[i][1]); x.lineTo(pts[i + 1][0], pts[i + 1][1]); }
+      x.stroke(); });
+    const fs = Math.max(20, Math.round(w * .021)); x.font = `800 ${fs}px Heebo, Arial, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl';
+    for (const L of (P.dimLabels ? P.dimLabels() : [])) { if (!L || !L[0] || !L[1]) continue; const q = at(L[0]); if (q[2] > 1) continue;
+      const tw = x.measureText(L[1]).width, bw = tw + fs * 1.1, bh = fs * 1.7, r = bh / 2, bx = q[0] - bw / 2, by = q[1] - bh / 2;
+      x.beginPath(); x.moveTo(bx + r, by); x.arcTo(bx + bw, by, bx + bw, by + bh, r); x.arcTo(bx + bw, by + bh, bx, by + bh, r); x.arcTo(bx, by + bh, bx, by, r); x.arcTo(bx, by, bx + bw, by, r); x.closePath();
+      x.fillStyle = '#FFFFFF'; x.fill(); x.lineWidth = Math.max(2, fs * .1); x.strokeStyle = '#1C1C1A'; x.stroke(); x.fillStyle = '#1C1C1A'; x.fillText(L[1], q[0], q[1] + fs * .04); }
+    x.restore();
+  }
   /* a photo of the item alone, from the angle the user is looking at it now: the whole item fitted in the frame, on the page's paper colour, with the brand burnt
      into the pixels. A visitor's photo carries the full watermark (the logo across the middle and the site address repeated); the admin's carries a clean logo
      in the corner, so it can be sent to a customer. Returns a JPEG blob (or null) */
@@ -311,6 +331,8 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
       if (isAdmin()) { if (logoImg) { const lw = c.width * .2, lh = lw * logoImg.height / logoImg.width, m = c.width * .03; x.globalAlpha = .92; x.drawImage(logoImg, c.width - lw - m, c.height - lh - m, lw, lh); x.globalAlpha = 1; }
         else { x.font = `800 ${Math.round(c.width * .035)}px Heebo, Arial, sans-serif`; x.fillStyle = 'rgba(28,28,26,.8)'; x.textAlign = 'right'; x.fillText(siteBrand(), c.width * .97, c.height * .95); } }
       else watermark(x, c.width, c.height);
+      /* the dimensions, in the cropped picture's own place and scale */
+      x.save(); x.setTransform(k, 0, 0, k, -(x0 - pad - (fw - cw) / 2) * k, -(y0 - pad - (fh - ch) / 2) * k); dimOverlay(x, W, H); x.restore();
     } catch (e) { c = null; }
     Object.assign(cam, keep);
     renderer.setSize(sw || oldW, sh || oldH, false); camera.aspect = (sw || oldW) / (sh || oldH); camera.updateProjectionMatrix();
