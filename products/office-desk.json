@@ -3333,7 +3333,7 @@
         "type": "unit",
         "label": "סינר צניעות מלמין",
         "per": "units",
-        "amount": 110,
+        "amount": 55,
         "when": {
           "apron": true,
           "layout": [
