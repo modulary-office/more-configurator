@@ -446,14 +446,14 @@ export const cabinet = {
         logoSpot = { x: (xb + W / 2) / 2 + .04, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xb) * .8 }; screenAt = [-W * .22, -D * .12];
       } else if (look === 'chicago' || look === 'london') {
         /* chicago: the board covers about two thirds, set to one side; london: a cassette centred on the counter, 20 cm of the body left bare at each end */
-        const Hb = H - .1, lon = look === 'london', pw = lon ? Math.max(.5, W - .4) : W * .68, px = lon ? 0 : W / 2 - pw / 2 + .03, p0 = lon ? .14 : .2;
+        const Hb = H - t, lon = look === 'london', pw = lon ? Math.max(.5, W - .4) : W * .68, px = lon ? 0 : W / 2 - pw / 2 + .03, p0 = lon ? .14 : .2;
         B(W, Hb - pl, t, bm, 0, pl + (Hb - pl) / 2, D / 2 - t / 2);
         [-1, 1].forEach(q => B(t, Hb - pl, D - t - .001, bm, q * (W / 2 - t / 2), pl + (Hb - pl) / 2, -t / 2));
         B(W - 2 * t - .002, t, D - t - .002, wm, 0, ws - t / 2, -t / 2, G.top);
         B(W + .01, t, rd, bm, 0, Hb - t / 2, D / 2 - rd / 2, G.top); screenAt = [0, -D * .12];
         B(W - 2 * t, Hb - ws - t, t, bm, 0, ws + (Hb - ws - t) / 2, D / 2 - rd + t / 2);
         G.fronts.add(board(pw, H - p0, t, fm, px, p0 + (H - p0) / 2, D / 2 + .012 + t / 2));                 /* the hung board, a hand above the floor */
-        G.top.add(board(pw, t, rd + .05, fm, px, H + t / 2, D / 2 + .012 + t - (rd + .05) / 2));          /* and its fold over the top */
+        G.top.add(board(pw, t, rd + .05, fm, px, H - t / 2, D / 2 + .012 + t - (rd + .05) / 2));          /* and its fold over the top: it lies on the body's own rider, board on board, nothing hangs in the air */
         kick();
         if (led) { G.fronts.add(board(W - .1, .012, .012, ledMat, 0, pl - .006, D / 2 - .05)); glowFloor(W + .9, 1.5, D / 2 + .2); }
         logoSpot = { x: px, y: p0 + (H - p0) * .55, z: D / 2 + .012 + t + .001, w: pw * .7 };
