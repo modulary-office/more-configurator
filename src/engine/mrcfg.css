@@ -185,6 +185,10 @@
 #mrcfg .mrc-seg.list button{text-align:right;padding:10px 12px;white-space:normal;line-height:1.35}
 #mrcfg .mrc-seg.wrap{flex-wrap:wrap}
 #mrcfg .mrc-seg.wrap button{flex:1 0 22%}
+#mrcfg .mrc-seg.pics{flex-wrap:wrap;gap:6px;padding:6px}
+#mrcfg .mrc-seg.pics button{flex:1 0 30%;justify-content:center;max-width:calc(33.34% - 4px);display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 4px 8px;white-space:normal;font-size:13px;line-height:1.2;border:1px solid var(--line)}
+#mrcfg .mrc-seg.pics button img{width:100%;aspect-ratio:4/3;object-fit:contain;border-radius:7px;background:#F7F3EC;display:block}
+#mrcfg .mrc-seg.pics button.on{border-color:var(--ink)}
 #mrcfg .mrc-price b.mrc-quote{font-size:17px}
 /* quote bar: below the viewer and the options, across the full width, so it never covers the options */
 #mrcfg .mrc-foot{grid-column:1/-1;display:grid;grid-template-columns:minmax(180px,auto) minmax(0,1fr) minmax(280px,360px);grid-template-areas:"price code cta" "price note row";align-items:center;gap:8px 28px;padding:18px 28px;border-top:1px solid var(--line);background:#fff}

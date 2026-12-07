@@ -21,7 +21,7 @@ import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
-const VERSION = "1.69.2";
+const VERSION = "1.70.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -89,12 +89,14 @@ function start(mount, product, cat, family, pend, rq) {
   root.dataset.version = VERSION;
   root.setAttribute('aria-label', 'קונפיגורטור תלת־ממדי');
 
-  const segButtons = c => (c.optionsBy ? '' : c.options.map(o => `<button data-v="${esc(o.v)}">${esc(o.label ?? o.v)}</button>`).join(''))
+  /* a choice shown with pictures (c.pics names the folder of pictures, one per option): the picture above the name. A picture that fails to load is dropped and the name stays */
+  const PICS = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@62dc2c6707ec7644747e4955d766d603c029f5e0/modulary/';
+  const segButtons = c => (c.optionsBy ? '' : c.options.map(o => `<button data-v="${esc(o.v)}">${c.pics ? `<img src="${PICS}${esc(c.pics)}/${esc(o.v)}.webp" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}${c.pics ? `<span>${esc(o.label ?? o.v)}</span>` : esc(o.label ?? o.v)}</button>`).join(''))
     + (c.custom ? `<button data-v="custom" class="mrc-cbtn">${esc(c.custom.label || 'אחר')}</button>` : '');
   const ctrlHTML = c => c.key in LOCK ? `<div hidden>${ctrlInner(c)}</div>` : c.showWhen ? `<div class="mrc-ctl" data-ctl="${c.key}">${ctrlInner(c)}</div>` : ctrlInner(c);
   const ctrlInner = c => {
     switch (c.type) {
-      case 'seg': return `<div class="mrc-lbl">${esc(c.label)}</div><div class="mrc-seg${c.layout ? ' ' + c.layout : ''}" data-k="${c.key}">${segButtons(c)}</div>`
+      case 'seg': return `<div class="mrc-lbl">${esc(c.label)}</div><div class="mrc-seg${c.layout ? ' ' + c.layout : ''}${c.pics ? ' pics' : ''}" data-k="${c.key}">${segButtons(c)}</div>`
         + (c.custom ? `<div class="mrc-custom" data-ck="${c.key}" hidden><label><span>${esc(c.custom.inputLabel || c.label)}</span><input type="number" inputmode="numeric" min="${c.custom.min}" max="${c.custom.max}" step="${c.custom.step || 1}"></label><em>${esc(c.custom.unit || '')}</em><button type="button" data-apply="${c.key}">עדכון</button><small>${c.custom.min}–${c.custom.max} ${esc(c.custom.unit || '')}</small></div>` : '');
       case 'stepper': return `<div class="mrc-lbl">${esc(c.label)} <b data-out="${c.out || c.key + '-lbl'}"></b></div><div class="mrc-step" data-sk="${c.key}"><button data-step="-1" aria-label="פחות">−</button><output data-out="${c.key}"></output><button data-step="1" aria-label="יותר">+</button></div>`;
       case 'swatch': return `<div class="mrc-lbl">${esc(c.label)} <b data-out="${c.key}"></b></div><div class="mrc-sw${c.style === 'decor' || c.style === 'tex' ? ' sq' : c.style === 'ral' ? ' ral' : ''}" data-k="${c.key}"></div>`;

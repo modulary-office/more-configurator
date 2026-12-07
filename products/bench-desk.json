@@ -149,6 +149,7 @@
           "type": "seg",
           "key": "frame",
           "label": "דגם שלד",
+          "pics": "desks",
           "layout": "wrap",
           "options": [
             {
