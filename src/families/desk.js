@@ -533,12 +533,12 @@ export const desk = {
         const bg = new THREE.ExtrudeGeometry(rr(D - .012, rl - .012, rad), { depth: H - tt - pl, bevelEnabled: false, curveSegments: 14 }); bg.rotateX(-Math.PI / 2);
         const body = sh(new THREE.Mesh(bg, bm)); body.position.set(xc, pl, zc); g.add(body);
         const tg = new THREE.ExtrudeGeometry(rr(D, rl, rad + .006), { depth: tt - .006, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 3, curveSegments: 14 }); tg.rotateX(-Math.PI / 2);
-        const top = sh(new THREE.Mesh(tg, S.rtop ? decMat(S.rtop) : bm)); top.position.set(xc, H - tt + .003, zc); g.add(top);
+        const top = sh(new THREE.Mesh(tg, S.rtop && !o.plainTop ? decMat(S.rtop) : bm)); top.position.set(xc, H - tt + .003, zc); g.add(top);
         roundBase(rbase, xc, z0, z1, D, rad, pl);
       } else {
       /* carcass */
       { const ov = inset ? .006 : .018 + .006, oe = .003;   /* top: stands proud of the fronts so it covers their top edge, overlay or inset; a hair over the ends */
-        g.add(board(D + ov, tt, rl + 2 * oe, S.rtop ? decMat(S.rtop) : bm, xc - rs * ov / 2, H - tt / 2, zc)); }   /* rtop: the return's top board (קסקט) in a decor of its own */
+        g.add(board(D + ov, tt, rl + 2 * oe, S.rtop && !o.plainTop ? decMat(S.rtop) : bm, xc - rs * ov / 2, H - tt / 2, zc)); }   /* rtop: the return's top board (קסקט) in a decor of its own */
       [z0 + t / 2, z1 - t / 2].forEach(z => g.add(board(D, H - tt, t, bm, xc, (H - tt) / 2, z)));          /* ends, to the floor */
       g.add(board(t, H - tt - pl, rl - 2 * t, bm, xo - rs * t / 2, pl + (H - tt - pl) / 2, zc));            /* back (outer side) */
       g.add(board(D - t, t, rl - 2 * t, bm, xc - rs * t / 2, pl + t / 2, zc));                              /* bottom */
@@ -632,7 +632,7 @@ export const desk = {
         const RD = .45, xo = rs * total / 2, xin = xo - rs * RD, xc = (xo + xin) / 2, H = yt;
         const units = S.rped === 'drd' ? [['doors', .40], ['drawers', .40]] : [['drawers', .40]];
         const pw = units.reduce((a, u) => a + u[1], 0) + .036;
-        retBox(xo, xin, rz1 - pw, rz1, rs, pw, { H, tt: .018, mods: units });
+        retBox(xo, xin, rz1 - pw, rz1, rs, pw, { H, tt: .018, mods: units, plainTop: true });   /* no cap of its own: the return's top board, fixed to the desk, is what closes the drawer unit and gives it its finished face (owner's rule) */
         const rtm = topMat(topDef ? S.decor : S.rbody || 'm8205', true), rtt = tt || .028;
         const rg = new THREE.ExtrudeGeometry(rr(RD - .004, rl - .004, .006), { depth: Math.max(.004, rtt - .003), bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 2, curveSegments: 4 });
         rg.rotateX(-Math.PI / 2); const rtop = sh(new THREE.Mesh(rg, rtm)); rtop.position.set(xc, yt + .0015, (rz0 + rz1) / 2); G.top.add(rtop);
