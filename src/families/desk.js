@@ -656,8 +656,11 @@ export const desk = {
       for (let i = 0; i < xs.length - 1; i++) beams(type, xs[i], xs[i + 1], D, yt);
       /* modesty panel (סינר צניעות): a melamine board hung under the top between the legs, on the side away from the sitter, in a decor of its own choice.
          35 cm high, set 12 cm in from the far edge. The perforated aluminium panel of the FLY frame is its own option */
-      if (S.apron && type !== 'tripod' && type !== 'fold') for (let i = 0; i < xs.length - 1; i++) { const len = Math.abs(xs[i + 1] - xs[i]) - .14, cx = (xs[i] + xs[i + 1]) / 2;
-        if (len > .3) G.frame.add(board(len, .35, .018, decMat(S.aprondec || S.decor), cx, yt - .012 - .175, -D / 2 + .12)); }
+      if (S.apron && type !== 'tripod' && type !== 'fold') { const cabIn = ret && !att ? rs * (total / 2 - (S.rshape === 'round' ? .5 : RET_D)) : null;   /* the inner face of a riding return's cabinet */
+        for (let i = 0; i < xs.length - 1; i++) { let a = Math.min(xs[i], xs[i + 1]) + .07, b = Math.max(xs[i], xs[i + 1]) - .07;
+          /* the desk rides on the return there: the panel stops 3 cm short of the cabinet and never enters it (owner's rule) */
+          if (cabIn !== null) { if (rs > 0) b = Math.min(b, cabIn - .03); else a = Math.max(a, cabIn + .03); }
+          if (b - a > .3) G.frame.add(board(b - a, .35, .018, decMat(S.aprondec || S.decor), (a + b) / 2, yt - .012 - .175, -D / 2 + .12)); } }
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
         const sd = ret ? -rs : (S.panel === 'left' ? -1 : 1), desks = lay === 'row' ? n : 1;
