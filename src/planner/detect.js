@@ -375,8 +375,8 @@ export async function pdfShapes(pdfjs, bytes, s) {
   }
   /* every straight piece, indexed by its ends, to look up diagonals */
   const G = 6, idx = new Map(), key = (x, y) => (Math.floor(x / G) * 73856093) ^ Math.floor(y / G);
-  const segs = [];
-  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; segs.push(sg); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
+  const segs = [], sl = [];   /* sl: the slanted straight pieces, with both ends (a stair's break line, an arrowhead's legs) */
+  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; segs.push(sg); if (Math.abs(sg[0][0] - sg[1][0]) > .4 && Math.abs(sg[0][1] - sg[1][1]) > .4) sl.push([sg[0][0], sg[0][1], sg[1][0], sg[1][1]]); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
   const near = (x, y, tol) => { const out = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const l = idx.get(key(x + dx * G, y + dy * G)); if (l) out.push(...l); } return out.filter(sg => sg.some(e => Math.abs(e[0] - x) < tol && Math.abs(e[1] - y) < tol)); };
   const hasLine = (a, b, tol) => near(a[0], a[1], tol).some(sg => { const [p, q] = Math.abs(sg[0][0] - a[0]) < tol && Math.abs(sg[0][1] - a[1]) < tol ? sg : [sg[1], sg[0]]; return Math.abs(q[0] - b[0]) < tol && Math.abs(q[1] - b[1]) < tol; });
   const rects = [];
@@ -444,7 +444,124 @@ export async function pdfShapes(pdfjs, bytes, s) {
   }
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5], i.str.trim()]; }); } catch (e) {}
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs };
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl };
+}
+
+/* ---------- stairs and ramps (v1.66.0, from the drawing-conventions study of 6 Dec 2026) ---------- */
+/* an arrowhead (two short slanted legs) or a start dot (a small curve) at a point: the ends of a stair's walking line or of a ramp's arrow */
+function arrowEnd(lines, mpp, x, y) {
+  const r = .08 / mpp; let n = 0;
+  for (const s of lines.sl || []) { const l = Math.hypot(s[2] - s[0], s[3] - s[1]) * mpp; if (l < .03 || l > .4) continue;
+    if ((Math.hypot(s[0] - x, s[1] - y) < r || Math.hypot(s[2] - x, s[3] - y) < r) && ++n >= 2) return true; }
+  return (lines.curves || []).some(c => c[3] && c[2] * mpp <= .25 && Math.hypot(c[0] - x, c[1] - y) < .12 / mpp);
+}
+/* a stair, however it is drawn (AutoCAD, Revit, ArchiCAD, by hand), is a "comb": parallel treads of one length (80–300 cm) at a steady going of 24–34 cm,
+   their ends on the same two lines. A tread drawn twice (nosing and riser a few cm apart, or boxes sharing an edge) counts once.
+   It is confirmed by any of: a walking line across three treads and more, ending in an arrowhead or starting at a dot; a slanted break line across the treads;
+   UP / DN / עולה / יורד written in it. A box drawn against its first or last tread (the landing, up to 3 m) belongs to it.
+   A comb of more than 24 treads, or crossed by three lines and more along its length, is a floor's tiling, not a stair.
+   Returns [{ x0, y0, x1, y1, sure, n }] in drawing px */
+export function stairZones(lines, mpp, rects = [], texts = null) {
+  if (!lines || !mpp) return [];
+  texts = texts || lines.texts || [];
+  const px = m => m / mpp, out = [], sl = lines.sl || [], word = /^(up|dn|down|עולה|יורד|עלייה|ירידה)\b|\b(up|dn)\b/i;
+  for (const hz of [true, false]) {
+    /* hz: treads drawn horizontal, the flight runs up or down the sheet */
+    const A = ((hz ? lines.hs : lines.vs) || []).filter(l => { const L = (l[2] - l[1]) * mpp; return L >= .8 && L <= 3; }).sort((p, q) => p[0] - q[0]);
+    const P = (hz ? lines.vs : lines.hs) || [], tol = px(.06), used = new Uint8Array(A.length);
+    for (let i = 0; i < A.length; i++) { if (used[i]) continue;
+      const run = [A[i]], gaps = []; let last = A[i];
+      for (let j = i + 1; j < A.length; j++) { const l = A[j], d = (l[0] - last[0]) * mpp; if (d > .36) break;
+        if (Math.abs(l[1] - A[i][1]) > tol || Math.abs(l[2] - A[i][2]) > tol) continue;
+        if (d < .05) { used[j] = 1; continue; }
+        if (d < .235) continue;
+        run.push(l); gaps.push(d); used[j] = 1; last = l; }
+      if (run.length < 4) continue;
+      /* the longest stretch of steady going */
+      const g = [...gaps].sort((a, b) => a - b)[gaps.length >> 1]; if (g < .24 || g > .34) continue;
+      let bs = 0, bl = 0; for (let s = 0; s < gaps.length;) { let e = s; while (e < gaps.length && Math.abs(gaps[e] - g) <= .025) e++; if (e - s > bl) { bl = e - s; bs = s; } s = Math.max(e, s + 1); }
+      const T = run.slice(bs, bs + bl + 1), n = T.length; if (n < 4 || n > 24) continue;
+      const a = Math.min(...T.map(l => l[1])), b = Math.max(...T.map(l => l[2])), p0 = T[0][0], p1 = T[n - 1][0], span = p1 - p0, inner = c => c > a + px(.1) && c < b - px(.1);
+      /* tiling: three lines and more running the whole length of the comb, inside it */
+      const along = P.filter(q => inner(q[0]) && Math.min(q[2], p1) - Math.max(q[1], p0) >= span * .8).map(q => q[0]).sort((u, v) => u - v).filter((c, k, C) => !k || c - C[k - 1] > px(.03));
+      if (along.length >= 3) continue;
+      /* the walking line: inside the comb, across three treads and more, an arrowhead or a dot at one of its ends */
+      const walk = P.some(q => inner(q[0]) && Math.min(q[2], p1) - Math.max(q[1], p0) >= g / mpp * 2.5 && (hz ? arrowEnd(lines, mpp, q[0], q[1]) || arrowEnd(lines, mpp, q[0], q[2]) : arrowEnd(lines, mpp, q[1], q[0]) || arrowEnd(lines, mpp, q[2], q[0])));
+      /* the break line: a slanted line across two treads, or two (a zigzag) across one each */
+      let one = 0, brk = false;
+      for (const s of sl) { const [sx0, sy0, sx1, sy1] = s, u0 = hz ? sy0 : sx0, u1 = hz ? sy1 : sx1, v0 = hz ? sx0 : sy0, v1 = hz ? sx1 : sy1;
+        if (Math.max(u0, u1) < p0 || Math.min(u0, u1) > p1 || Math.max(v0, v1) < a || Math.min(v0, v1) > b || Math.hypot(sx1 - sx0, sy1 - sy0) * mpp < .1) continue;
+        let k = 0; for (const t of T) { const c = t[0]; if ((u0 - c) * (u1 - c) >= 0) continue; const v = v0 + (v1 - v0) * (c - u0) / (u1 - u0); if (v > a && v < b) k++; }
+        if (k >= 2 || (k >= 1 && ++one >= 2)) { brk = true; break; } }
+      const m3 = px(.3), x0 = hz ? a : p0, x1 = hz ? b : p1, y0 = hz ? p0 : a, y1 = hz ? p1 : b;
+      const txt = (texts || []).some(t => t[0] > x0 - m3 && t[0] < x1 + m3 && t[1] > y0 - m3 && t[1] < y1 + m3 && word.test(t[2] || ''));
+      const sure = walk || brk || txt; if (n < 5 && !sure) continue;
+      const z = { x0, y0, x1, y1, sure, n };
+      /* the landing: a box drawn against the first or the last tread, as wide as the flight or wider, up to 3 m deep */
+      for (const r of rects) { const rx0 = r.cx - r.w / 2, rx1 = r.cx + r.w / 2, ry0 = r.cy - r.h / 2, ry1 = r.cy + r.h / 2, lo = hz ? ry0 : rx0, hi = hz ? ry1 : rx1, c0 = hz ? rx0 : ry0, c1 = hz ? rx1 : ry1;
+        if (Math.min(c1, b) - Math.max(c0, a) < (b - a) * .7 || (hi - lo) * mpp > 3 || (c1 - c0) * mpp > 6.5) continue;
+        if (Math.abs(hi - p0) < px(.05)) { if (hz) z.y0 = Math.min(z.y0, lo); else z.x0 = Math.min(z.x0, lo); }
+        else if (Math.abs(lo - p1) < px(.05)) { if (hz) z.y1 = Math.max(z.y1, hi); else z.x1 = Math.max(z.x1, hi); } }
+      out.push(z); } }
+  return out;
+}
+/* the stair zone a point stands in (with a margin in drawing px), or null */
+export function inStair(zones, x, y, m = 0, sureOnly = false) {
+  return (zones || []).find(z => (!sureOnly || z.sure) && x > z.x0 - m && x < z.x1 + m && y > z.y0 - m && y < z.y1 + m) || null;
+}
+/* a ramp: a long box with no treads, an arrow along it (a line over most of its length with an arrowhead or dot at an end) or its slope written in it (5%, 1:12) */
+export function isRamp(lines, mpp, t, texts = []) {
+  if (!lines) return false;
+  const hz = t.ux === 1, A = (hz ? lines.hs : lines.vs) || [], lo = hz ? t.x0 : t.y0, hi = hz ? t.x1 : t.y1, e0 = hz ? t.y0 : t.x0, e1 = hz ? t.y1 : t.x1, g = .05 / mpp;
+  const arrow = A.some(q => q[0] > e0 + g && q[0] < e1 - g && Math.min(q[2], hi) - Math.max(q[1], lo) >= (hi - lo) * .6 && q[1] >= lo - g && q[2] <= hi + g
+    && (hz ? arrowEnd(lines, mpp, q[1], q[0]) || arrowEnd(lines, mpp, q[2], q[0]) : arrowEnd(lines, mpp, q[0], q[1]) || arrowEnd(lines, mpp, q[0], q[2])));
+  if (arrow) return true;
+  return (texts || []).some(q => q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 && (() => { const s = q[2] || '', p = s.match(/(\d+(?:\.\d+)?)\s*%/), r = s.match(/\b1\s*:\s*(\d{1,2})\b/);
+    return (p && +p[1] >= 2 && +p[1] <= 12) || (r && +r[1] >= 8 && +r[1] <= 20); })());
+}
+
+/* ---------- chairs drawn without a single curve (v1.67.0, from the drawing-conventions study of 7 Dec 2026) ---------- */
+/* Many block libraries, Revit at a coarse detail level and ArchiCAD at a small scale draw a chair as a nearly square box (38–80 cm, sides within 1:1.3)
+   with a narrow strip along one side (the back), or along three (the back and the two arms). Such a box counts as a chair only where a chair stands:
+   beyond a long edge of a desk or a meeting table, no further than 60 cm from it, with the back on the side away from the table. A box that touches the
+   table or goes in under it needs all three strips (a drawer unit has one line, its front, and that faces the sitter). A box with writing in it is not a chair.
+   Returns [{ cx, cy, w, h, t, s, al, gap, dep, wid }] : t the table, s the side of it (+1 | -1), in drawing px and metres */
+export function boxChairs(rects, mpp, lines, tables) {
+  if (!lines || !mpp || !tables || !tables.length) return [];
+  const hs = lines.hs || [], vs = lines.vs || [], texts = lines.texts || [], tol = .02 / mpp, out = [];
+  const thinBy = rects.filter(q => { const a = Math.min(q.w, q.h) * mpp; return a >= .03 && a <= .14; });
+  for (const r of rects) {
+    if (r.x) continue;
+    const w = r.w * mpp, h = r.h * mpp, L = Math.max(w, h), S = Math.min(w, h); if (S < .38 || L > .8 || L / S > 1.3) continue;
+    const x0 = r.cx - r.w / 2, x1 = r.cx + r.w / 2, y0 = r.cy - r.h / 2, y1 = r.cy + r.h / 2;
+    if (texts.some(t => t[0] > x0 && t[0] < x1 && t[1] > y0 && t[1] < y1)) continue;
+    /* a strip inside the box: a line parallel to a side, 3–14 cm in from it, along most of it. Or outside: a thin box lying against the side */
+    const inner = (arr, c, sgn, lo, hi) => arr.some(l => { const d = (l[0] - c) * sgn * mpp; return d >= .03 && d <= .14 && l[1] >= lo - tol && l[2] <= hi + tol && Math.min(l[2], hi) - Math.max(l[1], lo) >= (hi - lo) * .6; });
+    const outer = (hz, c, sgn, lo, hi) => thinBy.some(q => { if (q === r || (q.w >= q.h) !== hz) return false; const ql = hz ? q.cx - q.w / 2 : q.cy - q.h / 2, qh = hz ? q.cx + q.w / 2 : q.cy + q.h / 2, qc = hz ? q.cy : q.cx, th = (hz ? q.h : q.w) / 2;
+      const len = qh - ql; return len >= (hi - lo) * .7 && len <= (hi - lo) * 1.3 && Math.min(qh, hi) - Math.max(ql, lo) >= (hi - lo) * .6 && Math.abs((qc - c) * sgn + th) < tol * 1.5; });
+    const side = { top: inner(hs, y0, 1, x0, x1) || outer(true, y0, 1, x0, x1), bot: inner(hs, y1, -1, x0, x1) || outer(true, y1, -1, x0, x1), lef: inner(vs, x0, 1, y0, y1) || outer(false, x0, 1, y0, y1), rig: inner(vs, x1, -1, y0, y1) || outer(false, x1, -1, y0, y1) };
+    const n = side.top + side.bot + side.lef + side.rig; if (n !== 1 && n !== 3) continue;
+    const opp = { top: 'bot', bot: 'top', lef: 'rig', rig: 'lef' }, back = n === 1 ? Object.keys(side).find(k => side[k]) : opp[Object.keys(side).find(k => !side[k])];
+    let best = null;
+    for (const t of tables) { if (t.x0 === undefined) continue;
+      const hz = t.ux === 1, a0 = hz ? t.x0 : t.y0, a1 = hz ? t.x1 : t.y1, e0 = hz ? t.y0 : t.x0, e1 = hz ? t.y1 : t.x1, ca = hz ? r.cx : r.cy, c0 = hz ? y0 : x0, c1 = hz ? y1 : x1;
+      if (ca < a0 - .1 / mpp || ca > a1 + .1 / mpp) continue;
+      const s = (hz ? r.cy : r.cx) > (e0 + e1) / 2 ? 1 : -1, gap = (s > 0 ? c0 - e1 : e0 - c1) * mpp; if (gap < -.25 || gap > .6) continue;
+      if (back !== (hz ? (s > 0 ? 'bot' : 'top') : (s > 0 ? 'rig' : 'lef'))) continue;
+      if (gap < .03 && n !== 3) continue;
+      if (!best || gap < best.gap) best = { cx: r.cx, cy: r.cy, w: r.w, h: r.h, t, s, gap, al: (ca - (a0 + a1) / 2) * mpp, dep: (c1 - c0) * mpp, wid: (hz ? r.w : r.h) * mpp }; }
+    if (best && !out.some(o => Math.hypot(o.cx - best.cx, o.cy - best.cy) * mpp < .2)) out.push(best);
+  }
+  return out;
+}
+/* each such chair as four "curved pieces" standing where it stands, so that everything that reads chairs from curves (which side of a desk is sat at,
+   one chair facing two, chairs round a meeting table, furniture only where chairs are drawn) counts it like a chair drawn with arcs */
+export function seatPieces(seats, mpp) {
+  const out = [];
+  for (const c of seats) { const t = c.t, nx = -t.uy * c.s, ny = t.ux * c.s, edge = t.S / 2;
+    for (const a of [-.45, .45]) for (const d of [Math.max(c.gap + c.dep * .25, .08), Math.max(c.gap + c.dep * .75, .3)]) { const al = c.al + a * c.wid, ac = edge + d;
+      out.push([t.cx + (t.ux * al + nx * ac) / mpp, t.cy + (t.uy * al + ny * ac) / mpp, .2 / mpp, 1]); } }
+  return out;
 }
 
 /* sort the PDF's rectangles by size and shape: desks, meeting tables, returns (given to the desk they touch) and X cabinets.
@@ -526,7 +643,9 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   for (const r of rects) {
     const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)), hz = r.w >= r.h;
     const b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
-    if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2) cabs.push({ ...b, st: S < 35 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : '' }); continue; }
+    /* deeper than 65 cm a box with an X may be a shaft, a lift or an opening in the floor (from 80 cm it is never taken) */
+    /* a small, nearly square box with an X is a chair seen from above (its base's arms cross under the seat), a column or a mark, never a cabinet (v1.67.0) */
+    if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
@@ -558,6 +677,15 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
+  /* chairs drawn as boxes (v1.67.0): never a return, and a cabinet does not stand on one */
+  const seats = lines ? boxChairs(rects, mpp, lines, T) : [];
+  if (seats.length) { const on = o => seats.some(c => Math.abs(c.cx - o.cx) < c.w / 2 && Math.abs(c.cy - o.cy) < c.h / 2);
+    for (let i = rets.length - 1; i >= 0; i--) if (on(rets[i])) rets.splice(i, 1);
+    for (let i = cabs.length - 1; i >= 0; i--) if (on(cabs[i])) cabs.splice(i, 1); }
+  /* a cabinet is drawn with straight lines only. Three curved pieces and more inside an X box (rounded corners, a back, arms) say a chair: marked for a look */
+  if (lines && lines.curves) for (const c of cabs) { if (c.x0 === undefined || c.st !== 'ok') continue; const g = .02 / mpp;
+    const k = lines.curves.filter(q => q[3] && q[2] * mpp <= .7 && q[0] > c.x0 + g && q[0] < c.x1 - g && q[1] > c.y0 + g && q[1] < c.y1 - g).length;
+    if (k >= 3) { c.st = 'check'; c.why = 'יש בתוך התיבה קווים מעוגלים: אולי כיסא או כורסה ולא ארון'; } }
   /* a return touches the end of a desk at a right angle; touching two desks, it is not clear whose it is */
   const gap = .06 / mpp, touch = (a, z) => a.x0 - gap < z.x1 && z.x0 - gap < a.x1 && a.y0 - gap < z.y1 && z.y0 - gap < a.y1;
   for (const r of rets) {
@@ -643,7 +771,13 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   for (const t of desks) { const r = t.ret; if (!r || t.ride || r.line || r.x0 === undefined) continue;
     const pen = (t.ux ? Math.min(r.y1, t.y1) - Math.max(r.y0, t.y0) : Math.min(r.x1, t.x1) - Math.max(r.x0, t.x0)) * mpp;
     if (pen >= .12) { t.ride = true; r.out = Math.max(.3, r.L - pen); } }
-  return { tables: T, rets: rets.filter(r => r.desk), cabs, parts, bands };
+  /* stairs (v1.66.0): nothing of ours stands on a confirmed stair or its landing; what stands on a comb of treads that is not confirmed is marked for a look */
+  const stairs = lines ? stairZones(lines, mpp, rects, lines.texts) : [];
+  let TT = T, cabs2 = cabs, parts2 = parts;
+  if (stairs.length) { const m = .05 / mpp, mark = o => { const z = inStair(stairs, o.cx, o.cy, m); if (!z) return true; if (z.sure) return false;
+      o.st = 'check'; o.why = 'עומד על מה שנראה כמו מדרגות (קווים מקבילים במרווח קבוע), בלי חץ או קו שבירה שמאשרים'; return true; };
+    TT = T.filter(mark); cabs2 = cabs.filter(mark); parts2 = parts.filter(mark); }
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)) };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
