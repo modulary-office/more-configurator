@@ -144,6 +144,8 @@
     "rhcolor": "black",
     "chairs": false,
     "modesty": true,
+    "apron": false,
+    "aprondec": "m3199",
     "nickel": false,
     "panel": "right",
     "pos": "sit",
@@ -1780,6 +1782,33 @@
               "gesher",
               "spider",
               "trapez"
+            ]
+          }
+        },
+        {
+          "type": "toggle",
+          "key": "apron",
+          "title": "סינר צניעות",
+          "sub": "לוח מלמין מתחת לפלטה, בצד הרחוק מהיושב",
+          "showWhen": {
+            "layout": [
+              "single",
+              "row"
+            ]
+          }
+        },
+        {
+          "type": "swatch",
+          "key": "aprondec",
+          "label": "גוון סינר הצניעות",
+          "catalog": "decors",
+          "style": "decor",
+          "out": "{he}",
+          "showWhen": {
+            "apron": true,
+            "layout": [
+              "single",
+              "row"
             ]
           }
         },
