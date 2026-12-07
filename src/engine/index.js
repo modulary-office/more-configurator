@@ -21,7 +21,7 @@ import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
-const VERSION = "1.68.2";
+const VERSION = "1.69.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -119,7 +119,7 @@ function start(mount, product, cat, family, pend, rq) {
     <div class="mrc-badge"><b>3D LIVE</b><span>אצבע אחת: סיבוב · שתיים: זום והזזה</span></div>
     <div class="mrc-dimtag" data-out="dimtag"></div>
     <div class="mrc-tools">
-      <div class="mrc-tgroup"><button class="mrc-tb on" data-tool="rot" data-tip="סיבוב אוטומטי">${ico.rot}</button><button class="mrc-tb" data-tool="dims" data-tip="מידות">${ico.dims}</button><button class="mrc-tb" data-tool="explode" data-tip="תצוגת הרכבה">${ico.explode}</button><button class="mrc-tb" data-tool="full" data-tip="מסך מלא">${ico.full}</button></div>
+      <div class="mrc-tgroup"><button class="mrc-tb on" data-tool="rot" data-tip="סיבוב אוטומטי">${ico.rot}</button><button class="mrc-tb" data-tool="dims" data-tip="מידות">${ico.dims}</button><button class="mrc-tb" data-tool="explode" data-tip="תצוגת הרכבה">${ico.explode}</button><button class="mrc-tb" data-tool="full" data-tip="מסך מלא">${ico.full}</button><button class="mrc-tb" data-tool="photo" data-tip="צילום הפריט">${ico.cam}</button></div>
       <div class="mrc-tgroup v2"><button class="mrc-tb" data-view="hero" data-tip="פרספקטיבה">${ico.persp}</button><button class="mrc-tb" data-view="front" data-tip="חזית">${ico.front}</button><button class="mrc-tb" data-view="side" data-tip="צד">${ico.side}</button><button class="mrc-tb" data-view="top" data-tip="מבט על">${ico.top}</button></div>
     </div>
     <div class="mrc-hint">${ico.drag}גררו לסיבוב · גלגלת לזום · קליק ימני להזזה</div>

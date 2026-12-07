@@ -188,6 +188,11 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     if (t === 'rot') { autoRot = !autoRot; b.classList.toggle('on', autoRot); lastInput = 0; }
     if (t === 'dims') { showDims = !showDims; P.dimsGroup.visible = showDims; b.classList.toggle('on', showDims); ui.toast(showDims ? 'מוצגות מידות' : 'הוסתרו המידות'); }
     if (t === 'explode') { explodeGoal = explodeGoal ? 0 : 1; b.classList.toggle('on', !!explodeGoal); ui.toast(explodeGoal ? 'תצוגת הרכבה' : 'תצוגה רגילה'); if (explodeGoal) { setView('hero'); goal.r = fitR() * 1.3; goal.ty = .7; } }
+    if (t === 'photo') { photo().then(async bl => { if (!bl) { ui.toast('הצילום לא הצליח'); return; }
+        const name = `${siteBrand() === 'MODULARY' ? 'modulary' : 'more'}-${((document.getElementById('mrcfg-mount') || {}).dataset || {}).product || 'item'}-${new Date().toISOString().slice(0, 10)}.jpg`;
+        /* on a phone the share sheet is the way to the photo album; elsewhere the file is downloaded */
+        try { const f = new File([bl], name, { type: 'image/jpeg' }); if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+        const u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); ui.toast('התמונה נשמרה'); }); }
     if (t === 'full') { const on = !root.classList.contains('is-full'); root.classList.toggle('is-full', on); b.classList.toggle('on', on); document.documentElement.style.overflow = on ? 'hidden' : ''; setTimeout(resize, 50); setTimeout(() => setView('hero'), 80); }
   }));
   addEventListener('keydown', e => { if (e.key === 'Escape' && root.classList.contains('is-full')) $('[data-tool="full"]').click(); });
@@ -213,7 +218,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
      pictures cannot be passed on as someone else's work. Not drawn for the admin. */
   /* the logo is loaded once, with CORS, so drawing it does not taint the exported canvas */
   let logoImg = null;
-  if (!isAdmin()) { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { logoImg = im; }; im.src = siteLogo(); }
+  { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { logoImg = im; }; im.src = siteLogo(); }   /* the admin's photo carries the logo too, in a corner */
   function watermark(x, w, h) {
     if (isAdmin()) return;
     const host = siteHost(), fs = Math.max(11, Math.round(w * .026));
@@ -284,6 +289,35 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
 
   /* picture for a project item: always the same front three-quarter angle, at a fixed 4:3 size, cropped to the product
      (not whatever angle or zoom the visitor happens to be at), on the cream ground, JPEG */
+  /* a photo of the item alone, from the angle the user is looking at it now: the whole item fitted in the frame, on the page's paper colour, with the brand burnt
+     into the pixels. A visitor's photo carries the full watermark (the logo across the middle and the site address repeated); the admin's carries a clean logo
+     in the corner, so it can be sent to a customer. Returns a JPEG blob (or null) */
+  function photo() {
+    const W = 2000, H = 1500, keep = { ...cam }, sw = stage.clientWidth, sh = stage.clientHeight, oldW = renderer.domElement.width, oldH = renderer.domElement.height;
+    let c = null;
+    try {
+      renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix();
+      const hv = VIEWS.hero(); Object.assign(cam, { r: (1.5 + 1.5 * P.fitSpan()) * 1.05, tx: hv.tx, ty: hv.ty, tz: hv.tz });   /* the angle stays; the distance takes in the whole item */
+      renderFrame(0);
+      const t = document.createElement('canvas'); t.width = W; t.height = H; const tx = t.getContext('2d'); tx.drawImage(renderer.domElement, 0, 0, W, H);
+      const d = tx.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { x0 = 0; y0 = 0; x1 = W; y1 = H; }
+      const pad = Math.round(Math.max(x1 - x0, y1 - y0) * .09), cw = x1 - x0 + pad * 2, ch = y1 - y0 + pad * 2;
+      let fw = cw, fh = ch; if (fw / fh > 4 / 3) fh = fw * 3 / 4; else fw = fh * 4 / 3;
+      const k = Math.min(1, 1600 / fw); c = document.createElement('canvas'); c.width = Math.round(fw * k); c.height = Math.round(fh * k);
+      const x = c.getContext('2d'); x.fillStyle = '#F3EEE5'; x.fillRect(0, 0, c.width, c.height);
+      x.drawImage(t, x0 - pad - (fw - cw) / 2, y0 - pad - (fh - ch) / 2, fw, fh, 0, 0, c.width, c.height);
+      if (isAdmin()) { if (logoImg) { const lw = c.width * .2, lh = lw * logoImg.height / logoImg.width, m = c.width * .03; x.globalAlpha = .92; x.drawImage(logoImg, c.width - lw - m, c.height - lh - m, lw, lh); x.globalAlpha = 1; }
+        else { x.font = `800 ${Math.round(c.width * .035)}px Heebo, Arial, sans-serif`; x.fillStyle = 'rgba(28,28,26,.8)'; x.textAlign = 'right'; x.fillText(siteBrand(), c.width * .97, c.height * .95); } }
+      else watermark(x, c.width, c.height);
+    } catch (e) { c = null; }
+    Object.assign(cam, keep);
+    renderer.setSize(sw || oldW, sh || oldH, false); camera.aspect = (sw || oldW) / (sh || oldH); camera.updateProjectionMatrix();
+    renderFrame(0);
+    if (!c) return Promise.resolve(null);
+    return new Promise(res => { try { c.toBlob(b => res(b), 'image/jpeg', .92); } catch (e) { res(null); } });
+  }
   function thumb(maxW = 900) {
     const W = 1200, H = 900, keep = { ...cam }, keepEx = explode, oldW = renderer.domElement.width, oldH = renderer.domElement.height, sw = stage.clientWidth, sh = stage.clientHeight;
     let out = '';
