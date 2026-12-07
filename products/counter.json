@@ -3,7 +3,7 @@
   "name": "דלפק קבלה",
   "family": "cabinet",
   "codePrefix": "MCK",
-  "subtitle": "דלפק קבלה ישר או פינתי, עם רוכב ועם פסי קישוט לבחירה. גובה 117 ס״מ.",
+  "subtitle": "דלפק קבלה בשישה סגנונות: ישר, מעוגל, מחורץ, אלכסוני, עם לוח חזית או דו־מפלסי. גובה 117 ס״מ.",
   "note": "הגוונים במסך להמחשה. נשמח לשלוח דוגמאות פיזיות של הגימורים.",
   "model": {
     "kind": "counter",
@@ -33,13 +33,48 @@
     "logo": false,
     "logofile": "",
     "logotone": "warm",
-    "logobg": "auto"
+    "logobg": "auto",
+    "look": "berlin",
+    "round": "both",
+    "led": true
   },
   "sections": [
     {
       "id": "fronts",
       "title": "דגם",
       "controls": [
+        {
+          "type": "seg",
+          "key": "look",
+          "label": "סגנון",
+          "layout": "list",
+          "options": [
+            {
+              "v": "berlin",
+              "label": "Berlin · קווים ישרים, הדלפק הסטנדרטי"
+            },
+            {
+              "v": "milano",
+              "label": "Milano · פינות מעוגלות ופסים אנכיים"
+            },
+            {
+              "v": "vienna",
+              "label": "Vienna · רדיוס רחב ומעטפת מחורצת"
+            },
+            {
+              "v": "brooklyn",
+              "label": "Brooklyn · חיתוך אלכסוני, חלק נמוך וחלק גבוה"
+            },
+            {
+              "v": "chicago",
+              "label": "Chicago · לוח חזית תלוי בגוון שני"
+            },
+            {
+              "v": "boston",
+              "label": "Boston · דו־מפלסי, שני גוונים"
+            }
+          ]
+        },
         {
           "type": "seg",
           "key": "style",
@@ -62,7 +97,50 @@
               "label": "פסי קישוט מלמין – פסים אנכיים 28 מ״מ"
             }
           ],
-          "layout": "list"
+          "layout": "list",
+          "showWhen": {
+            "look": "berlin"
+          }
+        },
+        {
+          "type": "seg",
+          "key": "round",
+          "label": "פינות מעוגלות",
+          "showWhen": {
+            "look": [
+              "milano",
+              "vienna"
+            ]
+          },
+          "options": [
+            {
+              "v": "both",
+              "label": "שתיהן"
+            },
+            {
+              "v": "left",
+              "label": "שמאל בלבד"
+            },
+            {
+              "v": "right",
+              "label": "ימין בלבד"
+            }
+          ]
+        },
+        {
+          "type": "toggle",
+          "key": "led",
+          "title": "תאורת לד בבסיס",
+          "sub": "פס תאורה שמאיר את הרצפה למרגלות הדלפק",
+          "showWhen": {
+            "look": [
+              "milano",
+              "vienna",
+              "brooklyn",
+              "chicago",
+              "boston"
+            ]
+          }
         }
       ]
     },
@@ -128,7 +206,8 @@
             "inputLabel": "כנף בס״מ"
           },
           "showWhen": {
-            "style": "alucorner"
+            "style": "alucorner",
+            "look": "berlin"
           }
         },
         {
@@ -146,7 +225,8 @@
             }
           ],
           "showWhen": {
-            "style": "alucorner"
+            "style": "alucorner",
+            "look": "berlin"
           }
         },
         {
@@ -165,7 +245,10 @@
           "type": "toggle",
           "key": "rider",
           "title": "רוכב",
-          "sub": "מדף גבוה בראש הדלפק, בולט פנימה מעל משטח העבודה"
+          "sub": "מדף גבוה בראש הדלפק, בולט פנימה מעל משטח העבודה",
+          "showWhen": {
+            "look": "berlin"
+          }
         }
       ]
     },
@@ -386,6 +469,17 @@
               "style": "strips"
             }
           }
+        ]
+      }
+    ],
+    "quoteWhen": [
+      {
+        "look": [
+          "milano",
+          "vienna",
+          "brooklyn",
+          "chicago",
+          "boston"
         ]
       }
     ]

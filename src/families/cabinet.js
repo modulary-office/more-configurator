@@ -85,7 +85,7 @@ function resolveTpl(M, S) {
   if (tpl.t === 'sliding' && tpl.rows === 'auto') tpl.rows = (S.h || 90) > 160 ? 2 : 1;
   return tpl;
 }
-const isCorner = S => S.style === 'alucorner' || S.shape === 'corner';
+const isCorner = S => (S.look || 'berlin') === 'berlin' && (S.style === 'alucorner' || S.shape === 'corner');
 
 const count = (cols, k) => cols.reduce((s, c) => s + c.cells.filter(x => x.k === k).length, 0);
 
@@ -120,7 +120,7 @@ export const cabinet = {
       outputs: () => ({
         dimtag: (kind === 'counter' && isCorner(S)
           ? `${S.w} × ${S.w2} × ${Math.round(H() * 100)} ס״מ`
-          : `${S.w} × ${Math.round(D() * 100)} × ${Math.round((kind === 'kitchen' ? (S.upper ? 2.15 : .9) : H()) * 100)} ס״מ`) + `<small>${S[VK] !== undefined ? optLabel(product, VK, S[VK]) : product.name}</small>`,
+          : `${S.w} × ${Math.round(D() * 100)} × ${Math.round((kind === 'kitchen' ? (S.upper ? 2.15 : .9) : H()) * 100)} ס״מ`) + `<small>${kind === 'counter' && S.look && S.look !== 'berlin' ? optLabel(product, 'look', S.look) : S[VK] !== undefined ? optLabel(product, VK, S[VK]) : product.name}</small>`,
         summary: `${S.w}×${Math.round(D() * 100)}×${Math.round(H() * 100)} ס״מ`
       }),
       sectionValue: k => {
@@ -242,6 +242,7 @@ export const cabinet = {
         tone: S.logotone === 'cool' ? 0xf0f6ff : 0xfff0d8, bg: own ? (S.logobg || 'auto') : 'keep' })); logoKey = key; }
       const g = logoHost.children[0], u = g.userData, { W, H, D, W2 } = dims, corner = isCorner(S) && W2 > .3, Hp = S.rider !== false ? H - .028 : H;
       const st = S.style === 'alucorner' ? 'alu' : (S.style || 'plain'), k = Math.min(1, W * .55 / u.w, Hp * .4 / u.h);
+      if (logoSpot) { const k2 = Math.min(1, logoSpot.w / u.w, H * .3 / u.h); g.scale.setScalar(k2); g.position.set(logoSpot.x, logoSpot.y - u.h * k2 / 2, logoSpot.z + (S.look === 'milano' ? .028 : S.look === 'vienna' ? .024 : 0) + u.d * k2 / 2); return; }
       g.scale.setScalar(k); g.position.set(0, Hp * .52 - u.h * k / 2, D / 2 + (st === 'strips' ? .028 : st === 'alu' ? .006 : 0) + u.d * k / 2 + .001 + (corner ? W2 / 2 : 0));
     }
     whenBrand(() => { if (S.logo && !upFile('logofile')) build(); });
@@ -381,7 +382,94 @@ export const cabinet = {
        Corner version: a return of length W2 is ADDED behind one end (left or right, seen from the front); the main run
        keeps its full length. Decoration is applied on the outside of the fronts: horizontal aluminium lines, or
        vertical melamine slats 28 × 28 mm with a 30 mm gap. */
+    /* ---- counter looks beyond the straight standard ("berlin") --------------------------------------------------------
+       milano   – the front corners are rounded and the whole outside carries vertical slats on a dark backing, on a dark plinth
+       vienna   – a wide radius and a fine fluted skin all round, on a recessed plinth, usually lit
+       brooklyn – a low slatted desk part and a high plain part; the high part's front is cut on a diagonal and overlaps the low one
+       chicago  – a plain straight body with a board in a second decor hung on the front, folding over the top as the rider
+       boston   – two levels side by side: a low desk part in one decor, a high reception part in the other
+       All are drawn from the same two decors as the standard: "body" (fronts and sides) and "face" (tops and accents). */
+    const ledMat = new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffdfa8, emissiveIntensity: 1.7, roughness: .4 });
+    let logoSpot = null;
+    function buildLook(look) {
+      const { W, H, D } = dims, bm = bodyMat(), fm = faceMat(), t = .028, rd = .32, ws = .75, led = S.led !== false;
+      const B = (w, h, d, m, x, y, z, g = G.body) => { const o = board(w, h, d, m, x, y, z); g.add(o); return o; };
+      /* plan paths: [x, z] from the back-left end, round the front, to the back-right end; the clerk's side is on the right of travel */
+      const rounded = (w, d, rl, rr) => { const p = [[-w / 2, -d / 2]], arc = (cx, cz, r, a0, a1) => { for (let i = 0; i <= 14; i++) { const a = a0 + (a1 - a0) * i / 14; p.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } };
+        if (rl > .01) arc(-w / 2 + rl, d / 2 - rl, rl, Math.PI, Math.PI / 2); else p.push([-w / 2, d / 2]);
+        if (rr > .01) arc(w / 2 - rr, d / 2 - rr, rr, Math.PI / 2, 0); else p.push([w / 2, d / 2]);
+        p.push([w / 2, -d / 2]); return p; };
+      const nrm = (pts, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; };
+      /* a parallel line d inside the path; at a sharp corner the point moves along the mitre, so both sides stay parallel */
+      const segN = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l]; };
+      const inset = (pts, d) => pts.map((q, i) => { const n1 = segN(pts[Math.max(0, i - 1)], pts[Math.max(1, i)]), n2 = segN(pts[Math.min(pts.length - 2, i)], pts[Math.min(pts.length - 1, i + 1)]);
+        let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const l = Math.hypot(mx, mz) || 1; mx /= l; mz /= l; const k = d / Math.max(.5, mx * n1[0] + mz * n1[1]); return [q[0] + mx * k, q[1] + mz * k]; });
+      const slab = (shape, y0, y1, mat, g = G.body) => { const geo = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false, curveSegments: 4 }); geo.rotateX(-Math.PI / 2); const m = sh(new THREE.Mesh(geo, mat)); m.position.y = y0; g.add(m); return m; };
+      const band = (pts, thick, y0, y1, mat, g) => { const inn = inset(pts, thick), s2 = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s2.lineTo(x, -z) : s2.moveTo(x, -z))); for (let i = inn.length - 1; i >= 0; i--) s2.lineTo(inn[i][0], -inn[i][1]); return slab(s2, y0, y1, mat, g); };
+      const fill = (pts, y0, y1, mat, g) => { const s2 = new THREE.Shape(); pts.forEach(([x, z], i) => (i ? s2.lineTo(x, -z) : s2.moveTo(x, -z))); return slab(s2, y0, y1, mat, g); };
+      const walk = (pts, step, f) => { let acc = step / 2; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); while (acc <= l) { const k = acc / l, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; f(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, tx, tz); acc += step; } acc -= l; } };
+      const glowFloor = (w, d, z) => { if (!led) return; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, 'rgba(255,226,170,.5)'); g.addColorStop(.55, 'rgba(255,226,170,.16)'); g.addColorStop(1, 'rgba(255,226,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+        const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.scale.set(w, d, 1); m.position.set(0, .004, z); m.userData.glow = true; m.renderOrder = 3; G.base.add(m); };
+      const pl = .09;                                                       /* plinth height */
+      if (look === 'milano' || look === 'vienna') {
+        const fl = look === 'vienna', r0 = Math.min(fl ? .46 : .34, D - .1, W / 2 - .05), rl = S.round === 'right' ? 0 : r0, rr = S.round === 'left' ? 0 : r0;
+        const out = rounded(W, D, rl, rr), sk = fl ? .012 : .028, wall = inset(out, sk);        /* the carcass sits behind the slats / flutes */
+        band(wall, t, pl, H - t, fl ? bm : dark);
+        band(inset(out, sk + .03), .02, 0, pl, fl && led ? ledMat : dark, G.base);
+        fill(inset(out, sk + t + .002), ws - t, ws, fm, G.top);                                   /* work surface */
+        band(inset(out, -.012), Math.min(rd, r0 - .06), H - t, H, fm, G.top);                                        /* the rider follows the outline */
+        const hs = H - t - pl - .012;
+        if (fl) { const cg = new THREE.CylinderGeometry(.011, .011, hs, 10); walk(out, .0235, (x, z, tx, tz) => { const m = sh(new THREE.Mesh(cg, bm)); m.position.set(x - tz * .012, pl + .006 + hs / 2, z + tx * .012); G.fronts.add(m); }); }
+        else walk(out, .058, (x, z, tx, tz) => { const m = board(.03, hs, .028, bm, x - tz * .014, pl + .006 + hs / 2, z + tx * .014); m.rotation.y = Math.atan2(-tz, tx); G.fronts.add(m); });
+        glowFloor(W + 1.1, D + 1.3, .1);
+        logoSpot = { x: 0, y: (pl + H) / 2, z: D / 2 + .002, w: W - rl - rr - .2 };
+      } else if (look === 'brooklyn') {
+        const f0 = D / 2 - .04, xb = W * .1, xt = -W * .1, Hp = H - t;                            /* the low front stands 4 cm behind the high one */
+        B(xb + W / 2, ws - pl, t, dark, (xb - W / 2) / 2, pl + (ws - pl) / 2, f0 - t / 2);       /* low front, behind its slats */
+        B(t, ws - pl, D - .04, dark, -W / 2 + t / 2, pl + (ws - pl) / 2, -.02);
+        const hs = ws - t - pl - .01; for (let x = -W / 2 + .03; x < xb - .02; x += .058) G.fronts.add(board(.03, hs, .028, fm, x, pl + .004 + hs / 2, f0 + .014));
+        for (let z = -D / 2 + .03; z < f0 - .02; z += .058) G.fronts.add(board(.028, hs, .03, fm, -W / 2 - .014, pl + .004 + hs / 2, z));
+        B(W - t + .03, t, D - .03, fm, -(t + .03) / 2 + .015, ws - t / 2, -.015, G.top);                /* one desk top right through, in the wood decor */
+        const s2 = new THREE.Shape(); s2.moveTo(xb, pl); s2.lineTo(W / 2, pl); s2.lineTo(W / 2, Hp); s2.lineTo(xt, Hp); s2.closePath();
+        const hp = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(s2, { depth: t, bevelEnabled: false }), bm)); hp.position.z = D / 2 - t; G.body.add(hp);   /* the high front, cut on the diagonal */
+        B(t, Hp - pl, D - t, bm, W / 2 - t / 2, pl + (Hp - pl) / 2, -t / 2);
+        B(t, Hp - ws, rd, bm, xt + t / 2, ws + (Hp - ws) / 2, D / 2 - t - rd / 2);
+        B(W / 2 - xt + .01, t, rd + .01, bm, (W / 2 + xt) / 2, H - t / 2, D / 2 - rd / 2, G.top);
+        B(W / 2 - xt - 2 * t, H - ws - t, t, bm, (W / 2 + xt) / 2, ws + (H - ws - t) / 2, D / 2 - rd + t / 2);
+        G.base.add(board(W - .08, pl, D - .14, dark, 0, pl / 2, -.03));
+        if (led) { const len = Math.hypot(xb - xt, Hp - pl), e = sh(new THREE.Mesh(new THREE.BoxGeometry(.012, len, .012), ledMat)); e.position.set((xb + xt) / 2 - .008, (Hp + pl) / 2, D / 2 - t - .004); e.rotation.z = Math.atan2(xb - xt, Hp - pl); G.fronts.add(e);
+          G.fronts.add(board(W / 2 - xb, .012, .012, ledMat, (W / 2 + xb) / 2, pl - .006, D / 2 - .03)); glowFloor(W * .9, 1.5, D / 2 + .25); }
+        logoSpot = { x: (xb + W / 2) / 2 + .04, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xb) * .8 };
+      } else if (look === 'chicago') {
+        const Hb = H - .1, pw = W * .68, px = W / 2 - pw / 2 + .03, p0 = .2;
+        B(W, Hb - pl, t, bm, 0, pl + (Hb - pl) / 2, D / 2 - t / 2);
+        [-1, 1].forEach(q => B(t, Hb - pl, D - t - .001, bm, q * (W / 2 - t / 2), pl + (Hb - pl) / 2, -t / 2));
+        B(W - 2 * t - .002, t, D - t - .002, bm, 0, ws - t / 2, -t / 2, G.top);
+        B(W + .01, t, rd, bm, 0, Hb - t / 2, D / 2 - rd / 2, G.top);
+        B(W - 2 * t, Hb - ws - t, t, bm, 0, ws + (Hb - ws - t) / 2, D / 2 - rd + t / 2);
+        G.fronts.add(board(pw, H - p0, t, fm, px, p0 + (H - p0) / 2, D / 2 + .012 + t / 2));                 /* the hung board, a hand above the floor */
+        G.top.add(board(pw, t, rd + .05, fm, px, H + t / 2, D / 2 + .012 + t - (rd + .05) / 2));          /* and its fold over the top */
+        G.base.add(board(W - .08, pl, D - .14, dark, 0, pl / 2, -.03));
+        if (led) { G.fronts.add(board(W - .1, .012, .012, ledMat, 0, pl - .006, D / 2 - .05)); glowFloor(W + .9, 1.5, D / 2 + .2); }
+        logoSpot = { x: px, y: p0 + (H - p0) * .55, z: D / 2 + .012 + t + .001, w: pw * .7 };
+      } else {                                                                                  /* boston */
+        const xj = W * .1, Hp = H - t, f0 = D / 2 - .04;
+        B(xj + W / 2, ws - pl, t, fm, (xj - W / 2) / 2, pl + (ws - pl) / 2, f0 - t / 2);
+        B(t, ws - pl, D - .04, fm, -W / 2 + t / 2, pl + (ws - pl) / 2, -.02);
+        B(W - t + .02, t, D - .02, fm, -(t + .02) / 2 + .01, ws - t / 2, -.01, G.top);
+        B(W / 2 - xj, Hp - pl, t, bm, (W / 2 + xj) / 2, pl + (Hp - pl) / 2, D / 2 - t / 2);
+        B(t, Hp - pl, D - t, bm, W / 2 - t / 2, pl + (Hp - pl) / 2, -t / 2);
+        B(t, Hp - pl, rd + .08, bm, xj + t / 2, pl + (Hp - pl) / 2, D / 2 - t - (rd + .08) / 2);
+        B(W / 2 - xj + .01, t, rd + .01, bm, (W / 2 + xj) / 2, H - t / 2, D / 2 - rd / 2, G.top);
+        B(W / 2 - xj - 2 * t, H - ws - t, t, bm, (W / 2 + xj) / 2, ws + (H - ws - t) / 2, D / 2 - rd + t / 2);
+        G.base.add(board(W - .08, pl, D - .14, dark, 0, pl / 2, -.03));
+        if (led) { G.fronts.add(board(W / 2 - xj - .04, .012, .012, ledMat, (W / 2 + xj) / 2, pl - .006, D / 2 - .03)); glowFloor(W * .8, 1.4, D / 2 + .2); }
+        logoSpot = { x: (W / 2 + xj) / 2, y: pl + (Hp - pl) * .6, z: D / 2 + .001, w: (W / 2 - xj) * .8 };
+      }
+      if (S.chairs) { const tone = chairTone(S.face || S.body); const c = makeChair(THREE, tone); c.position.set(0, 0, -D / 2 - .3); c.rotation.y = Math.PI; chairsG.add(c); }
+    }
     function buildCounter() {
+      logoSpot = null; if ((S.look || 'berlin') !== 'berlin') return buildLook(S.look);
       const { W, H, D, W2 } = dims, bm = bodyMat(), fm = faceMat(), t = .028, rd = .32, ws = .75, e = .001;
       const corner = isCorner(S) && W2 > .3, rider = S.rider !== false, sx = S.side === 'right' ? 1 : -1;
       const Hp = rider ? H - t : H, zo = corner ? W2 / 2 : 0;          /* zo centres the L in the view */
