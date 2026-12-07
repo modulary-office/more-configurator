@@ -4,6 +4,7 @@
    (printed one by one, for sizes larger than the printer's bed); rect / round / circle – a plate of a fixed shape with the logo on it.
    The picture on screen is drawn at one comfortable size whatever the real size; the dimension labels carry the real centimetres.
    Owner's facts: printer bed 350 × 325 × 320 mm; larger signs are printed in parts or letter by letter and priced by quote. */
+import { siteLogo } from '../engine/project.js';
 const BED = 35;                                   /* cm: the longest single piece */
 const SHAPES = { outline: 'בקו המתאר של הלוגו', letters: 'כל אות בנפרד', rect: 'לוחית מלבנית', round: 'לוחית מעוגלת', circle: 'לוחית עגולה' };
 const SIDES = { black: ['שחור', 0x151517], white: ['לבן', 0xf2f1ee], grey: ['אפור', 0x8a8c90], silver: ['כסוף', 0xb9c0c8] };
@@ -13,15 +14,17 @@ const MOUNTS = { wall: 'תלייה על קיר', stand: 'עמידה על בסי�
 const pick = (T, v, d) => (v in T ? v : d);
 const files = () => (typeof window !== 'undefined' && window.__mrcfgFiles) || {};
 
-/* the picture shown before a logo is uploaded */
+/* the picture shown before a logo is uploaded: the site's own logo, as a finished sign would carry it. Loaded once, with CORS, so pictures can still be saved */
+let brandImg = null; const brandWait = [];
+if (typeof Image !== 'undefined') { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { brandImg = im; brandWait.splice(0).forEach(f => { try { f(); } catch (e) {} }); }; im.src = siteLogo(); }
 function sample() {
-  const c = document.createElement('canvas'); c.width = 640; c.height = 260; const x = c.getContext('2d');
-  x.fillStyle = '#1f9d55'; x.font = '900 150px Heebo, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('LOGO', 320, 120);
-  x.font = '700 44px Heebo, Arial, sans-serif'; x.fillStyle = '#1c1c1a'; x.fillText('הלוגו שלכם', 320, 222); return c;
+  if (brandImg) return brandImg;
+  const c = document.createElement('canvas'); c.width = 640; c.height = 260; const x = c.getContext('2d');   /* a plain plate for the moment the logo is still on its way */
+  x.fillStyle = '#1c1c1a'; x.fillRect(40, 40, 560, 180); return c;
 }
 /* the logo as a mask on a small grid: what is logo and what is background. A picture with transparency is read by it; one without, by its corner colour */
 function readLogo(img) {
-  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = 220 / Math.max(iw, ih), w = Math.max(8, Math.round(iw * k)), h = Math.max(8, Math.round(ih * k));
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, k = 420 / Math.max(iw, ih), w = Math.max(8, Math.round(iw * k)), h = Math.max(8, Math.round(ih * k));
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h);
   const d = x.getImageData(0, 0, w, h).data, n = w * h, m = new Uint8Array(n); let clear = 0;
   for (let i = 0; i < n; i++) if (d[i * 4 + 3] < 200) clear++;
@@ -31,13 +34,19 @@ function readLogo(img) {
   if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; m.fill(1); }
   return { m, w, h, box: [x0, y0, x1 + 1, y1 + 1], bg: clear > n * .02 ? null : [d[0], d[1], d[2]] };
 }
-/* grow the mask by r cells (a square brush run twice gives a rounded margin) */
+/* grow the mask by about r cells with a round, even margin: the mask is blurred three times (close to a Gaussian) and cut at a low level.
+   Narrow gaps between letters close, so the body comes out as one calm shape rather than following every notch */
 function grow(m, w, h, r) {
-  let a = m; for (let pass = 0; pass < 2; pass++) { const rr = Math.max(1, Math.round(r / 2)), t = new Uint8Array(w * h), o = new Uint8Array(w * h);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let v = 0; for (let k = Math.max(0, i - rr); k <= Math.min(w - 1, i + rr) && !v; k++) v = a[j * w + k]; t[j * w + i] = v; }
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let v = 0; for (let k = Math.max(0, j - rr); k <= Math.min(h - 1, j + rr) && !v; k++) v = t[k * w + i]; o[j * w + i] = v; }
-    a = o; }
-  return a;
+  const rr = Math.max(1, Math.round(r * .62)), n = w * h; let a = new Float32Array(n), t = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = m[i];
+  const pass = (src, dst, len, lines, at) => { for (let l = 0; l < lines; l++) { let sum = 0; const win = rr * 2 + 1;
+    for (let i = -rr; i <= rr; i++) sum += i >= 0 && i < len ? src[at(l, i)] : 0;
+    for (let i = 0; i < len; i++) { dst[at(l, i)] = sum / win; const o = i - rr, e = i + rr + 1; sum += (e < len ? src[at(l, e)] : 0) - (o >= 0 ? src[at(l, o)] : 0); } } };
+  for (let k = 0; k < 3; k++) { pass(a, t, w, h, (l, i) => l * w + i); pass(t, a, h, w, (l, i) => i * w + l); }
+  const o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = a[i] > .035 ? 1 : 0;
+  /* two cells that touch only by a corner would let the outline walk cross itself and lose a part of the body: the corner is filled */
+  for (let again = 1, g = 0; again && g < 6; g++) { again = 0; for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const A = o[j * w + i], B = o[j * w + i + 1], C = o[(j + 1) * w + i], D = o[(j + 1) * w + i + 1];
+    if (A && D && !B && !C) { o[j * w + i + 1] = 1; again = 1; } else if (B && C && !A && !D) { o[j * w + i] = 1; again = 1; } } }
+  return o;
 }
 /* the outer outlines of a mask as closed polygons in cell-corner coordinates (holes are left out: the body is solid) */
 function outlines(m, w, h) {
@@ -49,15 +58,15 @@ function outlines(m, w, h) {
   for (const [k0, list] of next) while (list.length) { const [sx, sy] = k0.split(',').map(Number), loop = [[sx, sy]]; let [cx, cy] = list.pop(), guard = 0;
     while ((cx !== sx || cy !== sy) && guard++ < 200000) { loop.push([cx, cy]); const l = next.get(key(cx, cy)); if (!l || !l.length) break; [cx, cy] = l.pop(); }
     let A = 0; for (let i = 0; i < loop.length; i++) { const p = loop[i], q = loop[(i + 1) % loop.length]; A += p[0] * q[1] - q[0] * p[1]; }
-    if (A < 0 && loop.length >= 8) loops.push(loop); }                              /* y runs down: a negative area here is an outer outline */
+    if (A < 0 && loop.length >= 16) loops.push(loop); }                              /* y runs down: a negative area here is an outer outline */
   return loops.map(smooth).filter(l => l.length >= 6);
 }
-/* stair steps of the grid → a soft line: drop collinear points, thin them, then round the corners once */
+/* stair steps of the grid → a soft line: every unit step is kept, the line is averaged along itself twice, then thinned */
 function smooth(loop) {
-  let p = loop.filter((q, i) => { const a = loop[(i + loop.length - 1) % loop.length], b = loop[(i + 1) % loop.length]; return (q[0] - a[0]) * (b[1] - q[1]) !== (q[1] - a[1]) * (b[0] - q[0]); });
-  const mid = p.map((q, i) => { const b = p[(i + 1) % p.length]; return [(q[0] + b[0]) / 2, (q[1] + b[1]) / 2]; });
-  const out = []; mid.forEach((q, i) => { const b = mid[(i + 1) % mid.length]; out.push([q[0] * .75 + b[0] * .25, q[1] * .75 + b[1] * .25], [q[0] * .25 + b[0] * .75, q[1] * .25 + b[1] * .75]); });
-  return out;
+  let p = loop; const n = p.length; if (n < 12) return p;
+  const R = Math.max(2, Math.min(6, Math.round(n / 60)));
+  for (let k = 0; k < 2; k++) { const q = new Array(n); for (let i = 0; i < n; i++) { let x = 0, y = 0; for (let d = -R; d <= R; d++) { const c = p[(i + d + n * 4) % n]; x += c[0]; y += c[1]; } q[i] = [x / (R * 2 + 1), y / (R * 2 + 1)]; } p = q; }
+  const step = Math.max(1, Math.round(R * .8)); return p.filter((_, i) => i % step === 0);
 }
 
 export const sign = {
@@ -86,10 +95,10 @@ export const sign = {
       const [bx0, by0, bx1, by1] = L.box, lw = bx1 - bx0, lh = by1 - by0;
       /* the body's outline(s), in grid cells */
       let loops, pad;
-      if (shp === 'outline' || shp === 'letters') { pad = shp === 'letters' ? 2 : Math.max(4, Math.round(Math.max(lw, lh) * .05)); const W = L.w + pad * 4, H = L.h + pad * 4, big = new Uint8Array(W * H);
+      if (shp === 'outline' || shp === 'letters') { pad = shp === 'letters' ? Math.max(3, Math.round(Math.max(lw, lh) * .012)) : Math.max(8, Math.round(Math.max(lw, lh) * .06)); const W = L.w + pad * 4, H = L.h + pad * 4, big = new Uint8Array(W * H);
         for (let j = 0; j < L.h; j++) for (let i = 0; i < L.w; i++) if (L.m[j * L.w + i]) big[(j + pad * 2) * W + i + pad * 2] = 1;
         loops = outlines(grow(big, W, H, pad), W, H).map(l => l.map(([x, y]) => [x - pad * 2, y - pad * 2])); }
-      else { pad = Math.max(6, Math.round(Math.max(lw, lh) * .1)); const x0 = bx0 - pad, y0 = by0 - pad, x1 = bx1 + pad, y1 = by1 + pad, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pts = [];
+      else { pad = Math.max(10, Math.round(Math.max(lw, lh) * .1)); const x0 = bx0 - pad, y0 = by0 - pad, x1 = bx1 + pad, y1 = by1 + pad, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, pts = [];
         if (shp === 'circle') { const r = Math.hypot(lw, lh) / 2 + pad * .6; for (let i = 0; i < 72; i++) { const a = -i / 72 * Math.PI * 2; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } }
         else { const r = shp === 'round' ? Math.min(x1 - x0, y1 - y0) * .22 : .01, q = (ox, oy, a0) => { for (let i = 0; i <= 8; i++) { const a = a0 - i / 8 * Math.PI / 2; pts.push([ox + Math.cos(a) * r, oy + Math.sin(a) * r]); } };
           q(x1 - r, y0 + r, 0); q(x0 + r, y0 + r, -Math.PI / 2); q(x0 + r, y1 - r, -Math.PI); q(x1 - r, y1 - r, -Math.PI * 1.5); }
@@ -111,7 +120,7 @@ export const sign = {
         const body = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: dz, bevelEnabled: false, curveSegments: 4 }), side); body.position.set(0, lift, -dz / 2); body.castShadow = body.receiveShadow = true; G.add(body);
         const fg = new THREE.ShapeGeometry(s), uv = fg.attributes.uv, pos = fg.attributes.position;
         for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) / k + mx - X0) / cw, pos.getY(i) / k / ch); uv.needsUpdate = true;
-        const f = new THREE.Mesh(fg, face); f.position.set(0, lift, dz / 2 + .0015); G.add(f); }
+        const f = new THREE.Mesh(fg, face); f.position.set(0, lift, dz / 2 + .003); G.add(f); }
       if (pick(MOUNTS, S.mount, 'wall') === 'stand') { const b = new THREE.Mesh(new THREE.BoxGeometry(box.w * .7, .03, Math.max(dz * 1.6, .12)), side); b.position.set(0, .015, 0); b.castShadow = b.receiveShadow = true; G.add(b); }
       /* a lit sign is shown in a dimmed room, as a light box is judged: the stage goes dark and the sign glows */
       { const r = typeof document !== 'undefined' && document.getElementById('mrcfg'); if (r) r.classList.toggle('mrc-night', lit); }
@@ -119,6 +128,7 @@ export const sign = {
       if (lit) { lamp = new THREE.PointLight(tone, 2.2, 3, 1.5); lamp.position.set(0, lift + box.h * .3, dz / 2 + .25); scene.add(lamp); }
     };
     build();
+    if (!brandImg) brandWait.push(() => { if (!files().logo) build(); });
     const cmW = () => { const s = Math.max(10, Math.min(150, +S.size || 30)); return box.w >= box.h ? [s, Math.round(s * box.h / box.w)] : [Math.round(s * box.w / box.h), s]; };
     return { build, update: build, tick: () => {}, explode: () => {}, isResizing: () => false, dimsGroup: dims,
       fitSpan: () => .62, clampBox: () => ({ lx: box.w, lz: Math.max(.3, box.d * 2) }), targetY: () => .16 + box.h / 2, hero: { th: .42, ph: 1.42 },
