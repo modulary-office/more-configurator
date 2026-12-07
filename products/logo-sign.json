@@ -1,0 +1,246 @@
+{
+  "id": "logo-sign",
+  "name": "שלט לוגו",
+  "family": "sign",
+  "codePrefix": "SGN",
+  "subtitle": "שלט לוגו מודפס בתלת־ממד, לפנים: לוגו לעסק, שלט לבית, שלט כניסה. מעלים לוגו, בוחרים צורה, מידה ותאורה, ושולחים אלינו.",
+  "note": "הלוגו נשאר במכשיר שלכם ולא נשמר באתר. אחרי הבקשה שולחים אותו אלינו בוואטסאפ. הגוונים במסך להמחשה.",
+  "whatsapp": {
+    "MODULARY": "972505679244"
+  },
+  "defaults": {
+    "logo": "",
+    "shape": "outline",
+    "size": 30,
+    "depth": 3,
+    "light": "none",
+    "side": "black",
+    "face": "white",
+    "mount": "wall"
+  },
+  "sections": [
+    {
+      "id": "logo",
+      "title": "הלוגו",
+      "controls": [
+        {
+          "type": "upload",
+          "key": "logo",
+          "label": "קובץ הלוגו",
+          "title": "העלאת לוגו",
+          "sub": "PNG, JPG, SVG או WEBP, עד 20MB. רקע שקוף נותן את התוצאה הטובה ביותר"
+        }
+      ]
+    },
+    {
+      "id": "shape",
+      "title": "צורה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "shape",
+          "label": "צורת השלט",
+          "layout": "list",
+          "options": [
+            {
+              "v": "outline",
+              "label": "בקו המתאר של הלוגו"
+            },
+            {
+              "v": "letters",
+              "label": "כל אות בנפרד"
+            },
+            {
+              "v": "rect",
+              "label": "לוחית מלבנית"
+            },
+            {
+              "v": "round",
+              "label": "לוחית מעוגלת"
+            },
+            {
+              "v": "circle",
+              "label": "לוחית עגולה"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "title": "מידה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "size",
+          "label": "הצלע הארוכה (ס״מ)",
+          "layout": "wrap",
+          "options": [
+            {
+              "v": 15,
+              "label": "15"
+            },
+            {
+              "v": 20,
+              "label": "20"
+            },
+            {
+              "v": 25,
+              "label": "25"
+            },
+            {
+              "v": 30,
+              "label": "30"
+            },
+            {
+              "v": 35,
+              "label": "35"
+            },
+            {
+              "v": 50,
+              "label": "50"
+            },
+            {
+              "v": 70,
+              "label": "70"
+            },
+            {
+              "v": 100,
+              "label": "100"
+            }
+          ],
+          "custom": {
+            "min": 10,
+            "max": 150,
+            "step": 1,
+            "unit": "ס״מ",
+            "label": "מידה אחרת",
+            "inputLabel": "הצלע הארוכה"
+          }
+        },
+        {
+          "type": "seg",
+          "key": "depth",
+          "label": "עומק השלט (ס״מ)",
+          "options": [
+            {
+              "v": 2,
+              "label": "2"
+            },
+            {
+              "v": 3,
+              "label": "3"
+            },
+            {
+              "v": 4,
+              "label": "4"
+            },
+            {
+              "v": 5,
+              "label": "5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "title": "תאורה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "light",
+          "label": "תאורה פנימית",
+          "layout": "list",
+          "options": [
+            {
+              "v": "none",
+              "label": "בלי תאורה"
+            },
+            {
+              "v": "warm",
+              "label": "תאורה פנימית, לבן חם"
+            },
+            {
+              "v": "cool",
+              "label": "תאורה פנימית, לבן קר"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "title": "גימור והתקנה",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "side",
+          "label": "צבע הדופן והגב",
+          "options": [
+            {
+              "v": "black",
+              "label": "שחור"
+            },
+            {
+              "v": "white",
+              "label": "לבן"
+            },
+            {
+              "v": "grey",
+              "label": "אפור"
+            },
+            {
+              "v": "silver",
+              "label": "כסוף"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "face",
+          "label": "רקע החזית",
+          "options": [
+            {
+              "v": "white",
+              "label": "לבן"
+            },
+            {
+              "v": "black",
+              "label": "שחור"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "mount",
+          "label": "התקנה",
+          "options": [
+            {
+              "v": "wall",
+              "label": "תלייה על קיר"
+            },
+            {
+              "v": "stand",
+              "label": "עמידה על בסיס"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pricing": {
+    "_help": "שלט בהתאמה אישית: בלי מחירון. כל תצורה בהצעת מחיר.",
+    "currency": "₪",
+    "label": "מחיר",
+    "note": "",
+    "markup": 0,
+    "vat": 18,
+    "roundTo": 10,
+    "rules": [],
+    "quoteWhen": [
+      {}
+    ],
+    "quoteNote": "שלט בהתאמה אישית מתומחר לפי הלוגו והמידה. לחצו על \"בקשת הצעת מחיר\" ושלחו לנו את הלוגו בוואטסאפ."
+  }
+}

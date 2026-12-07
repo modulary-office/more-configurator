@@ -19,9 +19,10 @@ import { metalshelf } from '../families/metalshelf.js';
 import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
+import { sign } from '../families/sign.js';
 
-const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
-const VERSION = "1.71.0";
+const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair, sign };
+const VERSION = "1.72.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -60,6 +61,8 @@ async function boot() {
 function start(mount, product, cat, family, pend, rq) {
   const NAME = mount.dataset.name || product.name;
   const QUOTE_URL = mount.dataset.quote || '/contact/';
+  /* a product whose file cannot travel with the request (a logo sign): a WhatsApp link to the site's own number carries the details, and the customer attaches the file there */
+  const WA = product.whatsapp && product.whatsapp[project.siteBrand() === 'MODULARY' ? 'MODULARY' : 'MORE'] || '';
   /* every supplier shade comes in several surface finishes (Makor: יער, מטריקס, בטון) – a finish choice follows each decor swatch */
   const DECOR_FIN = cat.decors && cat.decors.finishes;
   if (DECOR_FIN && DECOR_FIN.length) for (const sec of product.sections) {
@@ -100,6 +103,9 @@ function start(mount, product, cat, family, pend, rq) {
         + (c.custom ? `<div class="mrc-custom" data-ck="${c.key}" hidden><label><span>${esc(c.custom.inputLabel || c.label)}</span><input type="number" inputmode="numeric" min="${c.custom.min}" max="${c.custom.max}" step="${c.custom.step || 1}"></label><em>${esc(c.custom.unit || '')}</em><button type="button" data-apply="${c.key}">עדכון</button><small>${c.custom.min}–${c.custom.max} ${esc(c.custom.unit || '')}</small></div>` : '');
       case 'stepper': return `<div class="mrc-lbl">${esc(c.label)} <b data-out="${c.out || c.key + '-lbl'}"></b></div><div class="mrc-step" data-sk="${c.key}"><button data-step="-1" aria-label="פחות">−</button><output data-out="${c.key}"></output><button data-step="1" aria-label="יותר">+</button></div>`;
       case 'swatch': return `<div class="mrc-lbl">${esc(c.label)} <b data-out="${c.key}"></b></div><div class="mrc-sw${c.style === 'decor' || c.style === 'tex' ? ' sq' : c.style === 'ral' ? ' ral' : ''}" data-k="${c.key}"></div>`;
+      /* a file the customer picks from the device (a logo). It is read in the browser and never sent anywhere: the family finds it in window.__mrcfgFiles[key],
+         and the state keeps only its name, so a shared link or a saved project carries no picture */
+      case 'upload': return `<div class="mrc-lbl">${esc(c.label)} <b data-out="${c.key}-file"></b></div><label class="mrc-upload" data-upk="${c.key}"><input type="file" accept=".png,.jpg,.jpeg,.svg,.webp,image/png,image/jpeg,image/svg+xml,image/webp" hidden><b>${ico.plus}${esc(c.title || 'העלאת קובץ')}</b><small>${esc(c.sub || '')}</small></label>`;
       case 'toggle': return `<button class="mrc-tog" data-t="${c.key}"><span><b>${esc(c.title)}</b><small>${esc(c.sub || '')}${c.priceSub ? `<span class="mrc-ptxt">${esc(c.priceSub)}</span>` : ''}</small></span><i></i></button>`;
     }
     return '';
@@ -131,7 +137,7 @@ function start(mount, product, cat, family, pend, rq) {
   <div class="mrc-foot">
       <div class="mrc-price" data-out="price" hidden></div>
       <div class="mrc-code"><span data-out="summary"></span><code data-out="code"></code></div>
-      <div class="mrc-ctas"><button class="mrc-cta" data-act="add">${ico.plus}הוספה לפרויקט</button><button class="mrc-ghost mrc-quote-btn" data-act="quote">${ico.send}בקשת הצעת מחיר לתצורה הזו</button><p class="mrc-note">ההדמיה בתלת־ממד היא להמחשה בלבד. ייתכנו הבדלים קלים בגוון, במרקם ובפרטי הצורה בין ההדמיה למוצר בפועל.</p></div>
+      <div class="mrc-ctas"><button class="mrc-cta" data-act="add">${ico.plus}הוספה לפרויקט</button><button class="mrc-ghost mrc-quote-btn" data-act="quote">${ico.send}בקשת הצעת מחיר לתצורה הזו</button>${WA ? `<a class="mrc-wa" data-wa href="https://wa.me/${WA}" target="_blank" rel="noopener">שליחת הלוגו והפרטים בוואטסאפ</a>` : ''}<p class="mrc-note">ההדמיה בתלת־ממד היא להמחשה בלבד. ייתכנו הבדלים קלים בגוון, במרקם ובפרטי הצורה בין ההדמיה למוצר בפועל.</p></div>
       <div class="mrc-row"><button class="mrc-ghost" data-act="project">${ico.folder}הפרויקט שלי <span class="mrc-cnt" data-out="pcount"></span></button><button class="mrc-ghost" data-act="share">${ico.share}שיתוף</button><button class="mrc-ghost" data-act="snap">${ico.cam}תמונה</button></div>
       <p class="mrc-note">${esc(product.note || '')}</p>
     </div>
@@ -253,6 +259,14 @@ function start(mount, product, cat, family, pend, rq) {
     if (cl !== v) toast(`המידה עודכנה ל־${cl}. הטווח הוא ${c.custom.min}–${c.custom.max} ${c.custom.unit || ''}`);
   }
 
+  const takeFile = (k, f) => { if (!f) return; if (f.size > 20 * 1024 * 1024) { toast('הקובץ גדול מ-20MB'); return; }
+    const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { (window.__mrcfgFiles = window.__mrcfgFiles || {})[k] = im; const o = $(`[data-out="${k}-file"]`); if (o) o.textContent = f.name; if (!setValue(k, f.name.replace(/[|#&?]/g, '') + '|' + Date.now().toString(36))) refreshUI(); };
+    im.onerror = () => toast('לא הצלחתי לקרוא את הקובץ. נסו PNG או SVG'); im.src = u; };
+  root.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[data-wa]'); if (!a) return; const d = itemData();
+    a.href = `https://wa.me/${WA}?text=` + encodeURIComponent([`שלום, אשמח להצעת מחיר ל${NAME}.`, `קוד: ${d.code || ''}`, ...(d.lines || []), 'מצרפים כאן את קובץ הלוגו.'].join('\n')); }, true);
+  root.addEventListener('change', e => { const l = e.target.closest && e.target.closest('.mrc-upload'); if (l && e.target.files) takeFile(l.dataset.upk, e.target.files[0]); });
+  root.addEventListener('dragover', e => { if (e.target.closest && e.target.closest('.mrc-upload')) e.preventDefault(); });
+  root.addEventListener('drop', e => { const l = e.target.closest && e.target.closest('.mrc-upload'); if (l && e.dataTransfer && e.dataTransfer.files[0]) { e.preventDefault(); takeFile(l.dataset.upk, e.dataTransfer.files[0]); } });
   root.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !root.contains(b)) return;
     if (b.dataset.apply) { applyCustom(b.dataset.apply); return; }

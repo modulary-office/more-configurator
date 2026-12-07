@@ -233,3 +233,12 @@
 
 /* a section with nothing to choose on a locked page */
 #mrcfg .mrc-sec.mrc-fixed .mrc-sh{cursor:default}#mrcfg .mrc-sec.mrc-fixed .mrc-sh svg{visibility:hidden}
+
+#mrcfg .mrc-upload{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 14px;border:1.5px dashed #b9b2a4;border-radius:14px;background:#fff;cursor:pointer;text-align:center;transition:border-color .2s,background .2s}
+#mrcfg .mrc-upload:hover{border-color:var(--ink);background:#fffdf6}
+#mrcfg .mrc-upload b{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:700;background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px}
+#mrcfg .mrc-upload b svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2}
+#mrcfg .mrc-upload small{font-size:12.5px;color:#6b665c;line-height:1.4}
+#mrcfg .mrc-wa{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;padding:12px 14px;border-radius:12px;background:#25D366;color:#0b3d1f;font-weight:700;font-size:15px;text-decoration:none}
+#mrcfg.mrc-night .mrc-stage{background:radial-gradient(120% 90% at 50% 45%,#3a3a3c 0%,#232325 55%,#161617 100%)}
+#mrcfg.mrc-night .mrc-stage .mrc-hint,#mrcfg.mrc-night .mrc-stage .mrc-live-txt{color:#cfcabf}
