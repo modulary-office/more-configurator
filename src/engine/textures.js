@@ -166,3 +166,23 @@ export function fabThumb(hex) {
   if (!weaveURL) weaveURL = genWeave(48).toDataURL();
   return `url(${weaveURL}),linear-gradient(${hex},${hex})`;
 }
+
+/* The surface finish of a board (Makor: יער, מטריקס, בטון) as relief: a grey height picture used as the material's bump map, with the roughness that goes with it.
+   forest – the open pores of wood, fine streaks running along the board; matrix – a fine woven grid, matt; concrete – a mineral grain with small pits, the mattest.
+   perM: how many times the picture repeats in a metre (UVs are in metres). Made once per finish and cloned per material */
+const FIN = {};
+export function finishRelief(THREE, fin, alongV) {
+  if (!fin || !['forest', 'matrix', 'concrete'].includes(fin) || typeof document === 'undefined') return null;
+  if (!FIN[fin]) { const N = 512, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'); x.fillStyle = '#808080'; x.fillRect(0, 0, N, N);
+    if (fin === 'forest') { for (let i = 0; i < 2600; i++) { const y = hash(i, 7) * N, x0 = hash(i, 13) * N, L = 18 + hash(i, 29) * 90, d = hash(i, 41); x.strokeStyle = d < .7 ? `rgba(0,0,0,${.18 + d * .5})` : `rgba(255,255,255,${.1 + (d - .7) * .5})`; x.lineWidth = .7 + hash(i, 53) * 1.3;
+        for (const ox of [0, -N]) { x.beginPath(); x.moveTo(x0 + ox, y); x.bezierCurveTo(x0 + ox + L * .3, y + (hash(i, 61) - .5) * 3, x0 + ox + L * .7, y + (hash(i, 67) - .5) * 3, x0 + ox + L, y); x.stroke(); } } }
+    else if (fin === 'matrix') { const st = 32; for (let i = 0; i < N; i += st) { x.fillStyle = 'rgba(0,0,0,.5)'; x.fillRect(i, 0, 5, N); x.fillRect(0, i, N, 5); x.fillStyle = 'rgba(255,255,255,.38)'; x.fillRect(i + 7, 0, 5, N); x.fillRect(0, i + 7, N, 5); } }   /* a woven grid, about 4 mm a cell */
+    else { const im = x.getImageData(0, 0, N, N), d = im.data; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = 128 + (fbm(i / 9, j / 9, N / 9, N / 9, 4) - .5) * 150 + (hash(i, j) - .5) * 46, pit = hash(i >> 1, (j >> 1) + 977) > .985 ? -80 : 0, k = (j * N + i) * 4, g = Math.max(0, Math.min(255, v + pit)); d[k] = d[k + 1] = d[k + 2] = g; } x.putImageData(im, 0, 0); }
+    /* the same picture as light: only what stands above the mid grey, so the pattern shows faintly whatever the lighting, on dark boards too */
+    const lc = document.createElement('canvas'); lc.width = lc.height = N; const lx = lc.getContext('2d'), si = x.getImageData(0, 0, N, N), so = lx.createImageData(N, N);
+    for (let k = 0; k < si.data.length; k += 4) { const g = Math.max(0, si.data[k] - 128) * 2; so.data[k] = so.data[k + 1] = so.data[k + 2] = g; so.data[k + 3] = 255; } lx.putImageData(so, 0, 0);
+    FIN[fin] = { lcv: lc, light: fin === 'forest' ? .1 : fin === 'matrix' ? .22 : .3, cv: c, perM: fin === 'forest' ? 3.2 : fin === 'matrix' ? 14 : 2.6, scale: fin === 'forest' ? 1.5 : fin === 'matrix' ? 2.2 : 3.5, rough: fin === 'forest' ? .68 : fin === 'matrix' ? .8 : .9 }; }
+  const F = FIN[fin], tex = new THREE.CanvasTexture(F.cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(F.perM, F.perM); if (alongV) { tex.center.set(.5, .5); tex.rotation = Math.PI / 2; } tex.anisotropy = 4;
+  const lt = new THREE.CanvasTexture(F.lcv); lt.wrapS = lt.wrapT = THREE.RepeatWrapping; lt.repeat.copy(tex.repeat); lt.center.copy(tex.center); lt.rotation = tex.rotation; lt.colorSpace = THREE.SRGBColorSpace;
+  return { tex, scale: F.scale, rough: F.rough, lt, light: F.light };
+}

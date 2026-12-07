@@ -21,7 +21,7 @@ import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
-const VERSION = "1.70.0";
+const VERSION = "1.71.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 

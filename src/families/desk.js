@@ -3,7 +3,7 @@ import { easeBox } from '../engine/geo.js';
    Frame styles (model.frames[id].type): fold · loop · trapez · posts · aframe · splay · bow · zigzag · tripod · angled · xleg · electric
    Layouts: single · row (desks side by side sharing legs, "riders") · pair (two facing desks) · bench (long double-sided table)
    State keys: frame · layout · n · w · d (cm) · top (top type or "none") · decor · fcolor (RAL id) · holes · tray · motor */
-import { genTop, topTexture, slabTexture, thumbTop } from '../engine/textures.js';
+import { genTop, topTexture, slabTexture, thumbTop, finishRelief } from '../engine/textures.js';
 import { makeChair, chairTone } from '../engine/chair.js';
 
 
@@ -130,17 +130,19 @@ export const desk = {
 
     /* table tops get their own board-sized texture: grain and veins along the length */
     const topMats = {};
-    function topMat(id, alongV) { const k = id + (alongV ? '|v' : '');
+    /* fin: the surface finish chosen for that decor (S.<key>Fin). It gives the board its relief and its sheen, so יער, מטריקס and בטון look different from one another */
+    const relief = (m, fin, alongV) => { const r = finishRelief(THREE, fin, alongV); if (r) { m.bumpMap = r.tex; m.bumpScale = r.scale; m.roughness = r.rough; m.lightMap = r.lt; m.lightMapIntensity = r.light; } return m; };
+    function topMat(id, alongV, fin) { const k = id + (alongV ? '|v' : '') + '|' + (fin || '');
       if (topMats[k]) return topMats[k];
       const def = byId(DEC, id);
-      return topMats[k] = new THREE.MeshStandardMaterial({ map: slabTexture(THREE, def, alongV, maxAniso), roughness: def.kind === 'stone' ? .32 : def.kind === 'wood' ? .6 : .5, envMapIntensity: .7 }); }
+      return topMats[k] = relief(new THREE.MeshStandardMaterial({ map: slabTexture(THREE, def, alongV, maxAniso), roughness: def.kind === 'stone' ? .32 : def.kind === 'wood' ? .6 : .5, envMapIntensity: .7 }), fin, alongV); }
     const decMats = {};
-    function decMat(id) {
-      if (decMats[id]) return decMats[id];
+    function decMat(id, fin) { const k = id + '|' + (fin || '');
+      if (decMats[k]) return decMats[k];
       const def = byId(DEC, id), tex = topTexture(THREE, def, 1024);
       tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.anisotropy = maxAniso;
       const span = def.kind === 'wood' ? .9 : 1.2; tex.repeat.set(1 / span, 1 / span);
-      return decMats[id] = new THREE.MeshStandardMaterial({ map: tex, roughness: def.kind === 'marble' ? .28 : def.kind === 'wood' ? .6 : .5, envMapIntensity: .7 });
+      return decMats[k] = relief(new THREE.MeshStandardMaterial({ map: tex, roughness: def.kind === 'marble' ? .28 : def.kind === 'wood' ? .6 : .5, envMapIntensity: .7 }), fin);
     }
     const metal = new THREE.MeshStandardMaterial({ color: byId(COL, S.fcolor).hex, roughness: .4, metalness: .35, envMapIntensity: .9 });
     const applyColor = instant => { const c = byId(COL, S.fcolor); if (instant) metal.color.set(c.hex); else tweenColor(metal, c.hex); metal.metalness = c.metal ? .8 : .35; metal.roughness = c.metal ? .3 : .4; };
@@ -524,7 +526,7 @@ export const desk = {
       });
     }
     function retBox(xo, xin, z0, z1, rs, rl, o = {}) {
-      const g = G.frame, bm = decMat(S.rbody || 'm8205'), fm = S.rfaceOn ? decMat(S.rface || 'm5172') : bm, rnd = !!o.round;
+      const g = G.frame, bm = decMat(S.rbody || 'm8205', S.rbodyFin), fm = S.rfaceOn ? decMat(S.rface || 'm5172', S.rfaceFin) : bm, rnd = !!o.round;
       const xc = (xo + xin) / 2, zc = (z0 + z1) / 2, t = .018, tt = o.tt || .025, H = o.H || retH(), D = Math.abs(xo - xin);
       const rbase = S.rbase || 'barcelona', rad = rnd ? Math.min(.15, D / 2 - .03) : 0, pl = rnd ? (rbase === 'plinth' ? .08 : .15) : .05;
       retPt = V(xin, H * .6, zc + (z1 - z0) * .15);   /* where the spec sheet's arrow lands: on the fronts */
@@ -533,12 +535,12 @@ export const desk = {
         const bg = new THREE.ExtrudeGeometry(rr(D - .012, rl - .012, rad), { depth: H - tt - pl, bevelEnabled: false, curveSegments: 14 }); bg.rotateX(-Math.PI / 2);
         const body = sh(new THREE.Mesh(bg, bm)); body.position.set(xc, pl, zc); g.add(body);
         const tg = new THREE.ExtrudeGeometry(rr(D, rl, rad + .006), { depth: tt - .006, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 3, curveSegments: 14 }); tg.rotateX(-Math.PI / 2);
-        const top = sh(new THREE.Mesh(tg, S.rtop && !o.plainTop ? decMat(S.rtop) : bm)); top.position.set(xc, H - tt + .003, zc); g.add(top);
+        const top = sh(new THREE.Mesh(tg, S.rtop && !o.plainTop ? decMat(S.rtop, S.rtopFin) : bm)); top.position.set(xc, H - tt + .003, zc); g.add(top);
         roundBase(rbase, xc, z0, z1, D, rad, pl);
       } else {
       /* carcass */
       { const ov = inset ? .006 : .018 + .006, oe = .003;   /* top: stands proud of the fronts so it covers their top edge, overlay or inset; a hair over the ends */
-        g.add(board(D + ov, tt, rl + 2 * oe, S.rtop && !o.plainTop ? decMat(S.rtop) : bm, xc - rs * ov / 2, H - tt / 2, zc)); }   /* rtop: the return's top board (קסקט) in a decor of its own */
+        g.add(board(D + ov, tt, rl + 2 * oe, S.rtop && !o.plainTop ? decMat(S.rtop, S.rtopFin) : bm, xc - rs * ov / 2, H - tt / 2, zc)); }   /* rtop: the return's top board (קסקט) in a decor of its own */
       [z0 + t / 2, z1 - t / 2].forEach(z => g.add(board(D, H - tt, t, bm, xc, (H - tt) / 2, z)));          /* ends, to the floor */
       g.add(board(t, H - tt - pl, rl - 2 * t, bm, xo - rs * t / 2, pl + (H - tt - pl) / 2, zc));            /* back (outer side) */
       g.add(board(D - t, t, rl - 2 * t, bm, xc - rs * t / 2, pl + t / 2, zc));                              /* bottom */
@@ -633,7 +635,7 @@ export const desk = {
         const units = S.rped === 'drd' ? [['doors', .40], ['drawers', .40]] : [['drawers', .40]];
         const pw = units.reduce((a, u) => a + u[1], 0) + .036;
         retBox(xo, xin, rz1 - pw, rz1, rs, pw, { H, tt: .018, mods: units, plainTop: true });   /* no cap of its own: the return's top board, fixed to the desk, is what closes the drawer unit and gives it its finished face (owner's rule) */
-        const rtm = topMat(topDef ? S.decor : S.rbody || 'm8205', true), rtt = tt || .028;
+        const rtm = topMat(topDef ? S.decor : S.rbody || 'm8205', true, topDef ? S.decorFin : S.rbodyFin), rtt = tt || .028;
         const rg = new THREE.ExtrudeGeometry(rr(RD - .004, rl - .004, .006), { depth: Math.max(.004, rtt - .003), bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 2, curveSegments: 4 });
         rg.rotateX(-Math.PI / 2); const rtop = sh(new THREE.Mesh(rg, rtm)); rtop.position.set(xc, yt + .0015, (rz0 + rz1) / 2); G.top.add(rtop);
         [.1, RD - .1].forEach(dx => G.frame.add(box(.07, .005, .24, metal, xo - rs * dx, yt - .003, rz0)));   /* the two joining plates */
@@ -660,7 +662,7 @@ export const desk = {
         for (let i = 0; i < xs.length - 1; i++) { let a = Math.min(xs[i], xs[i + 1]) + .07, b = Math.max(xs[i], xs[i + 1]) - .07;
           /* the desk rides on the return there: the panel stops 3 cm short of the cabinet and never enters it (owner's rule) */
           if (cabIn !== null) { if (rs > 0) b = Math.min(b, cabIn - .03); else a = Math.max(a, cabIn + .03); }
-          if (b - a > .3) G.frame.add(board(b - a, .35, .018, decMat(S.aprondec || S.decor), (a + b) / 2, yt - .012 - .175, -D / 2 + .12)); } }
+          if (b - a > .3) G.frame.add(board(b - a, .35, .018, decMat(S.aprondec || S.decor, S.aprondec ? S.aprondecFin : S.decorFin), (a + b) / 2, yt - .012 - .175, -D / 2 + .12)); } }
       if (lay === 'pair' || lay === 'bench') G.frame.add(box(xs[xs.length - 1] - xs[0], .04, .04, metal, (xs[0] + xs[xs.length - 1]) / 2, yt - .02, 0));
       if (elec && topDef) {   /* hand control under the front edge: up, down, four memory keys and M */
         const sd = ret ? -rs : (S.panel === 'left' ? -1 : 1), desks = lay === 'row' ? n : 1;
@@ -679,7 +681,7 @@ export const desk = {
       }
       /* tops */
       if (topDef) {
-        const tm = topMat(S.decor), bev = topDef.edge === 'bevel' ? .006 : .0015;
+        const tm = topMat(S.decor, false, S.decorFin), bev = topDef.edge === 'bevel' ? .006 : .0015;
         const place = (w, d, x, z) => {
           const g = new THREE.ExtrudeGeometry(rr(w - .004, d - .004, .006), { depth: Math.max(.004, tt - 2 * bev), bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: topDef.edge === 'bevel' ? 1 : 2, curveSegments: 4 });
           g.rotateX(-Math.PI / 2);
