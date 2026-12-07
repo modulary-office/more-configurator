@@ -22,7 +22,7 @@ import { pod } from '../families/pod.js';
 import { sign } from '../families/sign.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair, sign };
-const VERSION = "1.76.2";
+const VERSION = "1.77.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -188,6 +188,8 @@ function start(mount, product, cat, family, pend, rq) {
   const shown = c => !c.showWhen || Object.entries(c.showWhen).every(([k, v]) => Array.isArray(v) ? v.includes(S[k]) : S[k] === v);
   function refreshUI() {
     $$('.mrc-ctl[data-ctl]').forEach(el => { el.hidden = !shown(ctrlByKey[el.dataset.ctl]); });
+    /* a step whose every control is hidden (a column that is not there) is hidden with them */
+    $$('.mrc-sec[data-sec]').forEach(el => { const sec = product.sections.find(x => x.id === el.dataset.sec), cs = sec ? sec.controls : []; el.hidden = cs.length > 0 && cs.every(c => c.showWhen && !shown(c)); });
     $$('.mrc-seg[data-k]').forEach(g => {
       const c = ctrlByKey[g.dataset.k];
       if (c.optionsBy) {

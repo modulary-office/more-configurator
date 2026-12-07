@@ -59,6 +59,27 @@ function layout(tpl, W, Hin) {
       const cols = Math.max(1, Math.round(W / .42)), rows = Math.max(1, Math.round(Hin / .4));
       return Array(cols).fill(0).map(() => col(W / cols, Array(rows).fill(0).map(() => ({ k: 'open', h: Hin / rows, cube: 1 }))));
     }
+    case 'custom': {
+      /* the made-to-measure cabinet: every column has its own width (cm) and its own content. A door is never wider than 60 cm and an open
+         shelf never spans more than 95 cm without a support, so a wide column is divided. Cells are listed from the bottom up. */
+      const tot = tpl.cols.reduce((a, c) => a + c.w, 0) || 1, low = Hin < 1.05;
+      const shelves = h => { const n = Math.max(1, Math.round(h / .36)); return Array(n).fill(0).map(() => ({ k: 'open', h: h / n })); };
+      const drawers = h => { const n = Math.max(2, Math.min(4, Math.round(h / .22))); return Array(n).fill(0).map(() => ({ k: 'drawer', h: h / n })); };
+      return tpl.cols.flatMap(c => {
+        const w = W * c.w / tot, nd = Math.max(1, Math.ceil(c.w / 60 - 1e-6), Math.round(c.w / 42)), ns = Math.max(1, Math.ceil(c.w / 95 - 1e-6));
+        const split = (n, f) => Array.from({ length: n }, (_, i) => col(w / n, f(i % 2 ? 'r' : 'l')));
+        const dh = low ? Hin * .55 : Math.min(.8, Hin * .45), dr = low ? Hin : Math.min(.72, Hin * .4), nicheH = .4;
+        switch (c.k) {
+          case 'open': return split(ns, () => shelves(Hin));
+          case 'drawers': return split(Math.max(1, Math.ceil(c.w / 90 - 1e-6)), hg => low ? drawers(Hin) : [...drawers(dr), { k: 'door', h: Hin - dr, hinge: hg }]);
+          case 'doorsOpen': return split(nd, hg => [{ k: 'door', h: dh, hinge: hg }, ...shelves(Hin - dh)]);
+          case 'glass': return split(nd, hg => [{ k: 'door', h: dh, hinge: hg }, { k: 'glass', h: Hin - dh, hinge: hg }]);
+          case 'niche': return split(nd, hg => low ? [{ k: 'door', h: Hin - .3, hinge: hg }, { k: 'open', h: .3 }] : [{ k: 'door', h: dh, hinge: hg }, { k: 'open', h: nicheH }, { k: 'door', h: Hin - dh - nicheH, hinge: hg }]);
+          case 'mix': return split(Math.max(1, Math.ceil(c.w / 60 - 1e-6)), hg => low ? [...drawers(Hin - .3), { k: 'open', h: .3 }] : [...drawers(dr), { k: 'open', h: nicheH }, { k: 'door', h: Hin - dr - nicheH, hinge: hg }]);
+          default: return split(nd, hg => [{ k: 'door', h: Hin, hinge: hg }]);
+        }
+      });
+    }
     case 'cols': {
       /* explicit segments with relative widths: { k: door|doors|drawers|open|slide|cpu, w, n } */
       const tot = tpl.cols.reduce((s, c) => s + (c.w || 1), 0);
@@ -79,7 +100,11 @@ function layout(tpl, W, Hin) {
 }
 
 /* the template for the current state (glass doors, sliding rows by height) */
+/* the made-to-measure cabinet keeps its columns in the state: n, w1…w6 (cm), c1…c6 (content). Its total width is their sum */
+const customCols = S => Array.from({ length: Math.max(1, Math.min(6, +S.n || 1)) }, (_, i) => ({ w: Math.max(20, Math.min(120, +S['w' + (i + 1)] || 60)), k: S['c' + (i + 1)] || 'doors' }));
+const bindWidth = (M, S) => { if (!M.custom || Object.getOwnPropertyDescriptor(S, 'w')?.get) return; Object.defineProperty(S, 'w', { get: () => customCols(S).reduce((a, c) => a + c.w, 0), set() {}, enumerable: true, configurable: true }); };
 function resolveTpl(M, S) {
+  if (M.custom) return { t: 'custom', cols: customCols(S) };
   const tpl = { ...((M.fronts || {})[S.front] || M.front || { t: 'doors' }) };
   if (tpl.t === 'openDoors' && S.glass && S.glass !== 'none') tpl.glassH = tpl.glassH || 120;
   if (tpl.t === 'sliding' && tpl.rows === 'auto') tpl.rows = (S.h || 90) > 160 ? 2 : 1;
@@ -96,7 +121,7 @@ export const upperCount = (w, uw) => Math.max(1, Math.ceil(upperLen(w, uw) / 120
 export const cabinet = {
   /* ---------- numbers, texts, code ---------- */
   ui(product, cat, S) {
-    const M = product.model || {};
+    const M = product.model || {}; bindWidth(M, S);
     const kind = M.kind || 'cabinet';
     const DEC = (cat.decors && cat.decors.items) || [], RAL = (cat.ral && cat.ral.items) || [], STN = (cat.stone && cat.stone.items) || [];
     const tpl = () => resolveTpl(M, S);
@@ -121,11 +146,13 @@ export const cabinet = {
         dimtag: (kind === 'counter' && isCorner(S)
           ? `${S.w} × ${S.w2} × ${Math.round(H() * 100)} ס״מ`
           : `${S.w} × ${Math.round(D() * 100)} × ${Math.round((kind === 'kitchen' ? (S.upper ? 2.15 : .9) : H()) * 100)} ס״מ`) + `<small>${kind === 'counter' && S.look && S.look !== 'berlin' ? optLabel(product, 'look', S.look) : S[VK] !== undefined ? optLabel(product, VK, S[VK]) : product.name}</small>`,
-        summary: `${S.w}×${Math.round(D() * 100)}×${Math.round(H() * 100)} ס״מ`
+        summary: `${S.w}×${Math.round(D() * 100)}×${Math.round(H() * 100)} ס״מ`,
+        ...(M.custom ? { n: String(S.n), 'n-lbl': `· רוחב כולל ${S.w} ס״מ` } : {})
       }),
       sectionValue: k => {
         const sec = product.sections.find(s => s.id === k); if (!sec) return;
         if (k === 'size') return `${S.w}×${Math.round(D() * 100)}×${Math.round(H() * 100)}`;
+        if (M.custom && /^col\d$/.test(k)) { const i = k.slice(3); return `${S['w' + i]} ס״מ · ${optLabel(product, 'c' + i, S['c' + i])}`; }
         const sw = sec.controls.find(c => c.type === 'swatch' && c.catalog === 'decors');
         if (sw) { const t = byId(DEC, S[sw.key]); return `<i style="background-image:url(${thumbTop(t)})"></i>${t.he}`; }
         const seg = sec.controls.find(c => c.type === 'seg');
@@ -164,7 +191,7 @@ export const cabinet = {
 
   /* ---------- 3D ---------- */
   create({ THREE, scene, maxAniso, ao, S, product, cat, tweenColor, showDims }) {
-    const M = product.model || {};
+    const M = product.model || {}; bindWidth(M, S);
     const kind = M.kind || 'cabinet';
     const DEC = (cat.decors && cat.decors.items) || [], RAL = (cat.ral && cat.ral.items) || [], STN = (cat.stone && cat.stone.items) || [];
 
