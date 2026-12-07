@@ -54,7 +54,7 @@ if (host) {
   const desk = deskMode && id === 'office-desk' ? (DESKS.find(d => d[0] === qd) || (/cfg=/.test(location.hash) ? null : DESKS[0])) : null;
   const look = id === 'counter' ? LOOKS.find(l => l[0] === qs.get('look')) || null : null, lookMode = ALL.includes('counter');
   const name = desk ? 'שולחן ' + desk[1] : look ? 'דלפק קבלה ' + look[1] : GROUPS.flatMap(g => g[1]).find(p => p[0] === id)[1];
-  const img = f => new URL('desks/' + f + '.webp', import.meta.url).href;
+  const img = f => 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@62dc2c6707ec7644747e4955d766d603c029f5e0/modulary/desks/' + f + '.webp';   /* the desk pictures live at a fixed commit of the site-assets branch */
   /* every product is a card with its picture (from the 3D engine, transparent). A card switches the builder below in place; on the full builder
      page choosing a category also opens its first product, so the click visibly does something, and each category links to its own page. */
   /* pictures from a fixed version of this branch: the CDN stops serving new files once the branch is over 50 MB */
