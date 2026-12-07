@@ -1,7 +1,7 @@
 /* MODULARY / MORE – "בונים בתלת־ממד": one page, every configurator product.
    Loads the shared MORE configurator engine (pinned commit) and swaps products with ?p=<id>.
    #mb3d data attributes: data-quote (contact URL), data-brand (title suffix), data-prices="on" to show list prices. */
-const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@b5c6c02fa975eba192e2b26642f05915266e1d50/dist/';
+const ENGINE = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@e982d9a30cbfa9acb9d329558ecec65789608500/dist/';
 const GROUPS = [
   ['שולחנות', [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['desk-frame', 'שלד לשולחן'], ['meeting-table', 'שולחן ישיבות']]],
   ['עמדות עבודה', [['bench-desk', 'עמדות משותפות'], ['duo-bench', 'Duo Bench עם מחיצות']]],
@@ -10,6 +10,7 @@ const GROUPS = [
   ['ארונות ואחסון', [['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['cabinet-sliding', 'דלתות הזזה'], ['file-cabinet', 'ארון תיקיות'], ['credenza', 'שלוחת מנהל'], ['drawer-unit', 'מגירות ועגלה'], ['shelf-open', 'כוננית'], ['cubby', 'כוורת תאים']]],
   ['קונסולות וספריות מתכת', [['metal-console', 'קונסולת מתכת'], ['metal-shelf', 'ספריית מתכת']]],
   ['נגרות', [['counter', 'דלפק קבלה'], ['kitchenette', 'מטבחון']]],
+  ['שילוט', [['logo-sign', 'שלט לוגו']]],
   ['ספות וישיבה', [['hofi', 'Hofi מערכת ישיבה'], ['agatha', 'Agatha'], ['austin', 'Austin'], ['boomer', 'Boomer'], ['break', 'Break'], ['bully', 'Bully'], ['daffy', 'Daffy'], ['dobby', 'Dobby'], ['domino', 'Domino'], ['douglas', 'Douglas'], ['ellipse', 'Ellipse'], ['elora-duo', 'Elora Duo'], ['forma', 'Forma'], ['harley', 'Harley'], ['honey', 'Honey'], ['humi', 'Humi'], ['joyce', 'Joyce'], ['juan', 'Juan'], ['julie', 'Julie'], ['lento', 'Lento'], ['lunaro', 'Lunaro'], ['onem-3-seater', 'Onem 3-Seater'], ['peanut', 'Peanut'], ['rivano', 'Rivano'], ['sorano', 'Sorano'], ['velora', 'Velora'], ['wolf', 'Wolf'], ['zorro', 'Zorro'], ['zoya', 'Zoya']]],
   ['כורסאות', [['bed-lounger', 'כורסת מיטה'], ['alfie', 'Alfie'], ['bailey', 'Bailey'], ['bella', 'Bella'], ['bruno', 'Bruno'], ['charlie', 'Charlie'], ['chester', 'Chester'], ['chico', 'Chico'], ['daisy', 'Daisy'], ['hero', 'Hero'], ['lola', 'Lola'], ['louie', 'Louie'], ['lucky', 'Lucky'], ['milky', 'Milky'], ['moana', 'Moana'], ['mocha', 'Mocha'], ['orven', 'Orven'], ['oscar', 'Oscar'], ['panda', 'Panda'], ['panda-pu', 'Panda PU'], ['petalo', 'Petalo'], ['rex', 'Rex'], ['rio', 'Rio'], ['rocky', 'Rocky'], ['ruby', 'Ruby'], ['simba', 'Simba'], ['sky', 'Sky'], ['teddy', 'Teddy'], ['tito', 'Tito'], ['zeus', 'Zeus']]],
   ['הדומים', [['onem-d80', 'Onem Ø80'], ['onem-d120', 'Onem Ø120'], ['onem-80x80', 'Onem 80×80'], ['onem-60x160', 'Onem 60×160'], ['onem-80x160', 'Onem 80×160'], ['onem-oval-60x180', 'Onem Oval 60×180'], ['onem-oval-80x180', 'Onem Oval 80×180'], ['archie', 'Archie'], ['atlas', 'Atlas'], ['bubble', 'Bubble'], ['caramel', 'Caramel'], ['chapo', 'Chapo'], ['checkmate', 'Checkmate'], ['cloud', 'Cloud'], ['felix', 'Felix'], ['kobi', 'Kobi'], ['nubo', 'Nubo'], ['pablo', 'Pablo'], ['pepita', 'Pepita'], ['pico', 'Pico'], ['scooter', 'Scooter'], ['sputnik', 'Sputnik']]]
@@ -35,7 +36,9 @@ if (host) {
   /* every product is a card with its picture (from the 3D engine, transparent). A card switches the builder below in place; on the full builder
      page choosing a category also opens its first product, so the click visibly does something, and each category links to its own page. */
   /* pictures from a fixed version of this branch: the CDN stops serving new files once the branch is over 50 MB */
-  const pimg = pid => 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@39b5aa9ca2965f6abbf4ff8e4f818df4911d84a0/modulary/thumbs/' + pid + '.webp';
+  /* a product added after that version keeps its picture with the engine, which the CDN serves */
+  const PIC2 = { 'logo-sign': 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@e982d9a30cbfa9acb9d329558ecec65789608500/products/thumbs/logo-sign.webp' };
+  const pimg = pid => PIC2[pid] || 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@39b5aa9ca2965f6abbf4ff8e4f818df4911d84a0/modulary/thumbs/' + pid + '.webp';
   const cards = ps => `<div class="mb3d-cards">${ps.map(([pid, he]) => `<a class="mb3d-card" data-pid="${pid}" href="?p=${pid}#mb3d-build"${pid === id && !desk ? ' aria-current="page"' : ''}><img src="${pimg(pid)}" alt="${he}" width="480" height="360" loading="lazy" decoding="async"><span>${he}</span></a>`).join('')}</div>`;
   const CATPAGE = BRAND === 'מודולרי' && !want.length ? { 'שולחנות': '/שולחנות/', 'עמדות עבודה': '/open-space/', 'מחיצות Open Space': '/open-space/', 'ארונות ואחסון': '/פתרונות-אחסון/', 'קונסולות וספריות מתכת': '/פתרונות-אחסון/', 'נגרות': '/נגרות-אמן/', 'ספות וישיבה': '/המתנה-ואירוח/', 'כורסאות': '/המתנה-ואירוח/', 'הדומים': '/המתנה-ואירוח/' } : {};
   const more = g => CATPAGE[g] ? `<a class="mb3d-all" href="${CATPAGE[g]}">לעמוד ${g} המלא <span aria-hidden="true">←</span></a>` : '';
@@ -44,6 +47,7 @@ if (host) {
     : cards(ps)) + more(g);
   const svg = b => `<svg viewBox="0 0 48 48" fill="none" stroke="#1C1C1A" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
   const ICONS = {
+    'שילוט': '<rect x="6" y="12" width="36" height="20" rx="4" fill="#F8DC55"/><path d="M14 27V17l5 6 5-6v10M29 17v10h6M24 32v8M16 40h16"/>',
     'שולחנות': '<rect x="6" y="14" width="36" height="6" fill="#F8DC55"/><path d="M10 20v20M38 20v20"/>',
     'חדרי שקט': '<rect x="12" y="6" width="24" height="36" rx="3"/><rect x="16" y="10" width="11" height="28" fill="#F8DC55"/><path d="M27 10v28M30 24h3"/>',
     'עמדות עבודה': '<rect x="21" y="8" width="6" height="18" fill="#F8DC55"/><path d="M4 22h40M8 22v18M40 22v18M24 26v14"/>',
