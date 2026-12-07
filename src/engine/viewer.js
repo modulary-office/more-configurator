@@ -71,7 +71,9 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     const px = Math.min(5, Math.max(.8, CS.spread / (span / CS.res) / 4));
     const bg = scene.background, fv = floor.visible; scene.background = null; floor.visible = false; csPlane.visible = false;
     const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(); renderer.setClearColor(0x000000, 0);
+    const glow = []; scene.traverse(o => { if (o.userData.glow && o.visible) { o.visible = false; glow.push(o); } });   /* light drawn on the floor is not a body: it must not leave a contact shadow */
     scene.overrideMaterial = csDepth; renderer.setRenderTarget(csRT); renderer.clear(); renderer.render(scene, csCam); scene.overrideMaterial = null;
+    glow.forEach(o => { o.visible = true; });
     csBlur(px); csBlur(px * .45);
     renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); scene.background = bg; floor.visible = fv; csPlane.visible = true;
   }

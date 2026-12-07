@@ -14,7 +14,7 @@
     "shape": "outline",
     "size": 30,
     "depth": 3,
-    "light": "none",
+    "light": "warm",
     "side": "black",
     "face": "white",
     "mount": "wall",

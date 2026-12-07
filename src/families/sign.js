@@ -38,7 +38,7 @@ export const sign = {
       while (G.children.length) { const o = G.children[0]; G.remove(o); dropSign(o); }
       const img = files().logo || sample(), shp = pick(SHAPES, S.shape, 'outline'), size = Math.max(10, Math.min(150, +S.size || 30));
       const depthCm = Math.max(1, Math.min(10, +S.depth || 3)), lit = pick(LIGHTS, S.light, 'none') !== 'none', tone = pick(LIGHTS, S.light, 'none') === 'warm' ? 0xfff0d8 : 0xf0f6ff;
-      const lift = pick(MOUNTS, S.mount, 'wall') === 'stand' ? .03 : .16;                /* a wall sign is shown a little off the floor */
+      const lift = pick(MOUNTS, S.mount, 'wall') === 'stand' ? .03 : lit ? .05 : .16;                /* a wall sign is shown a little off the floor */
       const g = makeSign(THREE, img, { shape: shp, long: VIEW, depth: depthCm / size * VIEW, side: SIDES[pick(SIDES, S.side, 'black')][1], metal: pick(SIDES, S.side, 'black') === 'silver' ? .5 : .05,
         face: FACES[pick(FACES, S.face, 'white')][1], lit, tone, relief: pick(RELIEF, S.relief, 'flat') === 'flat' ? .05 / size * VIEW : 0, bg: files().logo ? pick(BG, S.bg, 'auto') : 'keep' });
       g.position.y = lift; G.add(g); box = g.userData; span = VIEW; sign._ratio = Math.min(box.w, box.h) / Math.max(box.w, box.h); const dz = box.d;
@@ -46,7 +46,17 @@ export const sign = {
       /* a lit sign is shown in a dimmed room, as a light box is judged: the stage goes dark and the sign glows */
       { const r = typeof document !== 'undefined' && document.getElementById('mrcfg'); if (r) r.classList.toggle('mrc-night', lit); }
       if (lamp) { scene.remove(lamp); lamp = null; }
-      if (lit) { lamp = new THREE.PointLight(tone, 2.2, 3, 1.5); lamp.position.set(0, lift + box.h * .3, dz / 2 + .25); scene.add(lamp); }
+      /* the light must be felt: it spills on the floor in front of the sign, strongest at its foot and fading outwards, and a soft halo sits round the sign itself */
+      if (lit) { const css = '#' + new THREE.Color(tone).getHexString(), mk = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+        const rgba = a => { const c = new THREE.Color(tone); return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`; }; void css;
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, map: mk(512, 512, (x, w, h) => {
+          /* the brightest point is at the sign's foot; the light fades in every direction and is gone before the plane's edge, so no edge shows */
+          x.translate(w / 2, h * .3); x.scale(1, 1.35); const g = x.createRadialGradient(0, 0, 0, 0, 0, h * .21); g.addColorStop(0, rgba(.7)); g.addColorStop(.3, rgba(.36)); g.addColorStop(.65, rgba(.1)); g.addColorStop(1, rgba(0)); x.fillStyle = g; x.fillRect(-w, -h, w * 2, h * 2); }) }));
+        pool.rotation.x = -Math.PI / 2; { const pw = Math.max(box.w * 4.6, 3.2); pool.scale.set(pw, pw, 1); pool.position.set(0, .004, dz / 2 + pw * .2); } pool.renderOrder = 3; pool.userData.glow = true; G.add(pool);
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, map: mk(256, 256, (x, w, h) => {
+          const g = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); g.addColorStop(0, rgba(.3)); g.addColorStop(.5, rgba(.1)); g.addColorStop(1, rgba(0)); x.fillStyle = g; x.fillRect(0, 0, w, h); }) }));
+        halo.scale.set(box.w * 1.9, box.h * 2.6, 1); halo.position.set(0, lift + box.h / 2, -dz / 2 - .01); halo.renderOrder = 1; halo.userData.glow = true; G.add(halo); }
+      /* no lamp in the scene: it lit the stage's own floor and showed that floor's edges; the pool and the halo carry the light instead */
     };
     build();
     whenBrand(() => { if (!files().logo) build(); });

@@ -132,9 +132,9 @@ export function makeSign(THREE, img, o) {
       for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; fx.drawImage(img, dx0 + Math.cos(a) * sp, dy0 + Math.sin(a) * sp, L.w * fk, L.h * fk); }
       fx.drawImage(img, dx0, dy0, L.w * fk, L.h * fk);
       const tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-            const face = new THREE.MeshStandardMaterial({ map: tex, roughness: .5, ...(o.lit ? { emissive: o.tone, emissiveMap: tex, emissiveIntensity: 1.05 } : {}) });
+            const face = new THREE.MeshStandardMaterial({ map: tex, roughness: .5, ...(o.lit ? { emissive: o.tone, emissiveMap: tex, emissiveIntensity: 1.25 } : {}) });
       const side = new THREE.MeshStandardMaterial({ color: o.side, roughness: .5, metalness: o.metal || .05 });
-      const ground = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.face), roughness: .6, ...(o.lit && o.relief ? { emissive: o.tone, emissiveIntensity: .5 } : {}) });
+      const ground = new THREE.MeshStandardMaterial({ color: new THREE.Color(o.face), roughness: .6, ...(o.lit && o.relief ? { emissive: o.tone, emissiveIntensity: .85 } : {}) });
       const P = ([x, y]) => new THREE.Vector2((x - mx) * k, (Y1 - y) * k);
       const shapeOf = b => { const s = new THREE.Shape(b.outer.map(P)); b.holes.forEach(hl => s.holes.push(new THREE.Path(hl.map(P)))); return s; };
       const slab = (b, z0, z1, top, textured) => { const s = shapeOf(b), d = z1 - z0;
