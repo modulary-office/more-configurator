@@ -22,7 +22,7 @@ import { pod } from '../families/pod.js';
 import { sign } from '../families/sign.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair, sign };
-const VERSION = "1.74.0";
+const VERSION = "1.75.0";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
@@ -94,7 +94,7 @@ function start(mount, product, cat, family, pend, rq) {
 
   /* a choice shown with pictures (c.pics names the folder of pictures, one per option): the picture above the name. A picture that fails to load is dropped and the name stays */
   const PICS = 'https://cdn.jsdelivr.net/gh/modulary-office/more-configurator@62dc2c6707ec7644747e4955d766d603c029f5e0/modulary/';
-  const segButtons = c => (c.optionsBy ? '' : c.options.map(o => `<button data-v="${esc(o.v)}">${c.pics ? `<img src="${PICS}${esc(c.pics)}/${esc(o.v)}.webp" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}${c.pics ? `<span>${esc(o.label ?? o.v)}</span>` : esc(o.label ?? o.v)}</button>`).join(''))
+  const segButtons = c => (c.optionsBy ? '' : c.options.map(o => `<button data-v="${esc(o.v)}">${c.pics ? `<img src="${c.pics[0] === '@' ? ROOT.href + 'products/pics/' + esc(c.pics.slice(1)) : PICS + esc(c.pics)}/${esc(o.v)}.webp" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}${c.pics ? `<span>${esc(o.label ?? o.v)}</span>` : esc(o.label ?? o.v)}</button>`).join(''))
     + (c.custom ? `<button data-v="custom" class="mrc-cbtn">${esc(c.custom.label || 'אחר')}</button>` : '');
   const ctrlHTML = c => c.key in LOCK ? `<div hidden>${ctrlInner(c)}</div>` : c.showWhen ? `<div class="mrc-ctl" data-ctl="${c.key}">${ctrlInner(c)}</div>` : ctrlInner(c);
   const ctrlInner = c => {

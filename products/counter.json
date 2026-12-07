@@ -3,7 +3,7 @@
   "name": "דלפק קבלה",
   "family": "cabinet",
   "codePrefix": "MCK",
-  "subtitle": "דלפק קבלה בשישה סגנונות: ישר, מעוגל, מחורץ, אלכסוני, עם לוח חזית או דו־מפלסי. גובה 117 ס״מ.",
+  "subtitle": "דלפק קבלה בשבעה סגנונות: ישר, מעוגל, מחורץ, אלכסוני, עם לוח חזית, עם קסקט חיצוני או דו־מפלסי. גובה 117 ס״מ.",
   "note": "הגוונים במסך להמחשה. נשמח לשלוח דוגמאות פיזיות של הגימורים.",
   "model": {
     "kind": "counter",
@@ -36,7 +36,9 @@
     "logobg": "auto",
     "look": "berlin",
     "round": "both",
-    "led": true
+    "led": true,
+    "work": "m5172",
+    "inner": "m8205"
   },
   "sections": [
     {
@@ -47,33 +49,37 @@
           "type": "seg",
           "key": "look",
           "label": "סגנון",
-          "layout": "list",
           "options": [
             {
               "v": "berlin",
-              "label": "Berlin · קווים ישרים, הדלפק הסטנדרטי"
+              "label": "Berlin"
             },
             {
               "v": "milano",
-              "label": "Milano · פינות מעוגלות ופסים אנכיים"
+              "label": "Milano"
             },
             {
               "v": "vienna",
-              "label": "Vienna · רדיוס רחב ומעטפת מחורצת"
+              "label": "Vienna"
             },
             {
               "v": "brooklyn",
-              "label": "Brooklyn · חיתוך אלכסוני, חלק נמוך וחלק גבוה"
+              "label": "Brooklyn"
             },
             {
               "v": "chicago",
-              "label": "Chicago · לוח חזית תלוי בגוון שני"
+              "label": "Chicago"
+            },
+            {
+              "v": "london",
+              "label": "London"
             },
             {
               "v": "boston",
-              "label": "Boston · דו־מפלסי, שני גוונים"
+              "label": "Boston"
             }
-          ]
+          ],
+          "pics": "@counter"
         },
         {
           "type": "seg",
@@ -138,6 +144,7 @@
               "vienna",
               "brooklyn",
               "chicago",
+              "london",
               "boston"
             ]
           }
@@ -232,8 +239,8 @@
         {
           "type": "toggle",
           "key": "chairs",
-          "title": "להציג עם כיסאות",
-          "sub": "להמחשת פרופורציה בלבד. הכיסאות אינם חלק מההזמנה"
+          "title": "להציג עם כיסא ומסך",
+          "sub": "להמחשת פרופורציה בלבד. הכיסא והמסך אינם חלק מההזמנה"
         }
       ]
     },
@@ -336,6 +343,38 @@
           "catalog": "decors",
           "style": "decor",
           "out": "{he}"
+        },
+        {
+          "type": "swatch",
+          "key": "work",
+          "label": "משטח העבודה",
+          "catalog": "decors",
+          "style": "decor",
+          "out": "{he}",
+          "showWhen": {
+            "look": [
+              "milano",
+              "vienna",
+              "brooklyn",
+              "chicago",
+              "london",
+              "boston"
+            ]
+          }
+        },
+        {
+          "type": "swatch",
+          "key": "inner",
+          "label": "גוון פנימי (בין הפסים ובצד הפקיד)",
+          "catalog": "decors",
+          "style": "decor",
+          "out": "{he}",
+          "showWhen": {
+            "look": [
+              "milano",
+              "brooklyn"
+            ]
+          }
         }
       ]
     }
@@ -479,6 +518,7 @@
           "vienna",
           "brooklyn",
           "chicago",
+          "london",
           "boston"
         ]
       }
