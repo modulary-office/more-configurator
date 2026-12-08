@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces, doorAt, partNotes } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.77.0';
+const PVER = '1.78.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -891,11 +891,22 @@ function boot() {
       if (pr && pr.parts.length && (pm === 'alu' || pm === 'frameless')) { const pf = pdata[pid] = pdata[pid] || await prod(pid), fb = { ...JSON.parse(JSON.stringify(pf.product.defaults || {})), ...(pm === 'alu' ? PART : {}) };
         /* a screen never stands between a desk and its chair */
         pr.parts.filter(q => !q.used && !(q.desks || []).some(d => d.sit && Math.sign(((q.cx - d.cx) * -d.uy + (q.cy - d.cy) * d.ux)) === d.sit)).forEach(q => { const L = q.L * 100, best = [60, 80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
-          const st = sanitize(pf.product, pf.cat, { ...fb, shape: 'I', w: best.w, n: best.n }), w = best.n * best.w / 100;
-          fl.push({ s: 1, off: false, type: 'partition', st: q.st, why: q.why, items: [{ src: { product: pid, name: pnm, state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
+          /* a height written beside the screen (v1.78.0): taken when the product has it, otherwise the screen is marked for a look */
+          const hw = q.hcm ? (pm === 'alu' ? [120, 150, 170].find(v => Math.abs(v - q.hcm) <= 5) || 0 : Math.max(60, Math.min(200, Math.round(q.hcm)))) : 0, hbad = !!q.hcm && !hw && q.st === 'ok';
+          const st = sanitize(pf.product, pf.cat, { ...fb, shape: 'I', w: best.w, n: best.n, ...(hw ? { h: hw } : {}) }), w = best.n * best.w / 100;
+          fl.push({ s: 1, off: false, type: 'partition', st: hbad ? 'check' : q.st, why: hbad ? `כתוב לידה גובה ${Math.round(q.hcm)} ס״מ: אין גובה כזה במחיצה הדקה` : q.why, items: [{ src: { product: pid, name: pnm, state: st, w, d: .04 }, px: q.cx, py: q.cy, rot: q.ux ? 0 : 90, state: st, swap: false, w, d: .04 }] }); }); }
+      /* a coloured line with a door standing in it, or with a full height written beside it, is a room's wall: marked for a look, with the reason.
+         A partial height written beside it (120, 150, 170) is taken instead of the 150 (v1.78.0) */
+      if (pr) { const m0 = mpp(), g = .02 / m0; bars.forEach(b => { const hl = b.len / 2 / m0, hz = b.rot % 180 === 0; Object.assign(b, { x0: b.cx - (hz ? hl : g), x1: b.cx + (hz ? hl : g), y0: b.cy - (hz ? g : hl), y1: b.cy + (hz ? g : hl) }); });
+        partNotes(shapeC && shapeC.sh.texts, m0, bars, pr.cabs.concat(DET.cabBoxes || []), pr.tables);
+        bars.forEach(b => { const dr = doorAt(pr.doors, m0, b), n = b.note; delete b.note;
+          if (dr === 'in') b.room = 'עומדת בו דלת: זו כנראה מחיצת חדר עד התקרה ולא מחיצה של שולחן';
+          else if (n && n.full) b.room = 'כתוב לידו גובה מלא: זו כנראה מחיצת חדר עד התקרה ולא מחיצה של שולחן';
+          else if (dr === 'by') b.room = 'דלת נפתחת אל הקו הזה: אולי מחיצת חדר עד התקרה';
+          if (n && n.h && !n.full) { const hv = [120, 150, 170].find(v => Math.abs(v - n.h) <= 5); if (hv) b.hcm = hv; else if (!b.room) b.room = `כתוב לידו גובה ${Math.round(n.h)} ס״מ: אין גובה כזה במחיצה הדקה`; } }); }
       return fl.concat(bars.map(b => { const L = b.len * 100, best = [80, 100, 120, 140, 160, 180].map(w => { const n = Math.max(1, Math.round(L / w)); return { w, n, e: Math.abs(n * w - L) - w / 1000 }; }).sort((a, z) => a.e - z.e)[0];
-        const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n }), w = best.n * best.w / 100;
-        return { s: 1, off: false, type: 'partition', st: b.weak ? 'check' : 'ok', why: b.weak ? 'קו צבעוני ליד ארון ולא ליד שולחן: כדאי לוודא שזו מחיצה' : '', items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; }));
+        const st = sanitize(pd.product, pd.cat, { ...base, ...PART, w: best.w, n: best.n, ...(b.hcm ? { h: b.hcm } : {}) }), w = best.n * best.w / 100;
+        return { s: 1, off: false, type: 'partition', st: b.weak || b.room ? 'check' : 'ok', why: b.room || (b.weak ? 'קו צבעוני ליד ארון ולא ליד שולחן: כדאי לוודא שזו מחיצה' : ''), items: [{ src: { product: 'partition-thin', name: 'מחיצה דקה', state: st, w, d: .04 }, px: b.cx, py: b.cy, rot: b.rot, state: st, swap: false, w, d: .04 }] }; }));
     }
   }
   /* walls and facade, from the PDF's own lines */

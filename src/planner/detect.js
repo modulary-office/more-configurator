@@ -568,6 +568,48 @@ export function seatPieces(seats, mpp) {
    Every find carries st: 'ok' (exact standard size) or 'check' (something is unclear, with the reason in why) */
 /* the sheet's title block: a column (or a row) of boxes of one width stacked along the edge of the sheet, holding the architect's details, the scale and the revisions.
    Returns the bands [x0, y0, x1, y1] that hold it; nothing inside them is furniture */
+/* ---------- partitions: a room's wall or a desk's screen (v1.78.0, from the drawing-conventions study of 8 Dec 2026) ---------- */
+/* the doors of the drawing: large curved pieces, 55–125 cm, standing alone or as a pair (three and more within 1.3 m are the chairs round a table) */
+export function doorArcs(lines, mpp, stairs = []) {
+  if (!lines || !lines.curves || !mpp) return [];
+  const d = lines.curves.filter(c => c[3] && c[2] * mpp >= .55 && c[2] * mpp <= 1.25 && !inStair(stairs, c[0], c[1], 0, true));
+  return d.filter(c => d.filter(o => o !== c && Math.hypot(o[0] - c[0], o[1] - c[1]) * mpp < 1.3).length < 2);
+}
+/* a door and a thin line (b: { x0, y0, x1, y1 } in drawing px). A door's quarter circle sits with one side on the wall it stands in, so its middle is half its size away from that line.
+   'in': the door stands in the line itself, which stops at the opening (within 25 cm of the line's end): only a room's wall has a door in it, a desk's screen never.
+   'by': the door's box lies alongside the line (the leaf opens against it, or the line runs on across the opening): not clear. '': no door */
+export function doorAt(doors, mpp, b) {
+  const hz = b.x1 - b.x0 >= b.y1 - b.y0, lo = hz ? b.x0 : b.y0, hi = hz ? b.x1 : b.y1, mid = hz ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2, th = (hz ? b.y1 - b.y0 : b.x1 - b.x0) / 2;
+  let res = '';
+  for (const c of doors || []) { const R = c[2], al = hz ? c[0] : c[1], ac = Math.abs((hz ? c[1] : c[0]) - mid);
+    if (Math.abs(ac - R / 2) > th + .12 / mpp) continue;
+    const d0 = al - R / 2, d1 = al + R / 2, ov = Math.min(hi, d1) - Math.max(lo, d0);
+    if (ov >= R * .3) { res = res || 'by'; continue; }
+    if (Math.max(d0 - hi, lo - d1) <= .25 / mpp) return 'in'; }
+  return res;
+}
+/* a height written beside a partition: H=120, H 150, "גובה 150" (also when the PDF holds the Hebrew back to front), in cm or in mm.
+   90–219 cm is a partial height; 220 and more, "full height", "עד התקרה" or "גובה מלא" is a room's wall. Anything else is not a height note */
+export function heightNote(str) {
+  const s = String(str || '');
+  if (/full\s*height|עד\s*ה?תקרה|גובה\s*מלא|הרקתה?\s*דע|אלמ\s*הבוג/i.test(s)) return { full: true };
+  const m = s.match(/(?:^|[^a-z\d])h\s*[=:\-]?\s*(\d{2,4})(?![\d.,])/i) || s.match(/(?:גובה|הבוג)\s*[=:\-]?\s*(\d{2,4})(?![\d.,])/) || s.match(/(?:^|[^\d.,])(\d{2,4})\s*[=:\-]?\s*(?:גובה|הבוג)/);
+  if (!m) return null; let v = +m[1]; if (v >= 600) v /= 10;
+  if (v < 90 || v > 400) return null;
+  return v >= 220 ? { full: true, h: v } : { h: v };
+}
+/* each height note goes to the nearest thin line within 60 cm of where it is written. A note written in a cabinet or right beside one is the cabinet's (H210, a tall cabinet),
+   one written inside a table is the table's; a note nearer to a cabinet than to the line is left alone. Sets p.note = { h | full } on the boxes of parts */
+export function partNotes(texts, mpp, parts, cabs = [], tables = []) {
+  const box = o => o.x0 !== undefined ? o : { x0: o.cx - (o.ux ? o.L : o.S) / 2 / mpp, x1: o.cx + (o.ux ? o.L : o.S) / 2 / mpp, y0: o.cy - (o.ux ? o.S : o.L) / 2 / mpp, y1: o.cy + (o.ux ? o.S : o.L) / 2 / mpp };
+  for (const t of texts || []) { const n = heightNote(t[2]); if (!n) continue;
+    const dist = o => { const b = box(o), dx = Math.max(b.x0 - t[0], 0, t[0] - b.x1), dy = Math.max(b.y0 - t[1], 0, t[1] - b.y1); return Math.hypot(dx, dy) * mpp; };
+    if (cabs.some(c => dist(c) < .1) || tables.some(c => dist(c) === 0)) continue;
+    let best = null, bd = .6; for (const p of parts) { const d = dist(p); if (d < bd) { bd = d; best = p; } }
+    if (!best || cabs.some(c => dist(c) <= bd) || (best.note && best.note.d <= bd)) continue;
+    best.note = { ...n, d: bd }; }
+  return parts;
+}
 export function titleBands(rects, mpp = 0, lines = null) {
   if (rects.length < 8) return edgeStrips(lines);
   const X0 = Math.min(...rects.map(r => r.cx - r.w / 2)), X1 = Math.max(...rects.map(r => r.cx + r.w / 2)), Y0 = Math.min(...rects.map(r => r.cy - r.h / 2)), Y1 = Math.max(...rects.map(r => r.cy + r.h / 2)), W = X1 - X0, H = Y1 - Y0, out = [];
@@ -777,7 +819,20 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   if (stairs.length) { const m = .05 / mpp, mark = o => { const z = inStair(stairs, o.cx, o.cy, m); if (!z) return true; if (z.sure) return false;
       o.st = 'check'; o.why = 'עומד על מה שנראה כמו מדרגות (קווים מקבילים במרווח קבוע), בלי חץ או קו שבירה שמאשרים'; return true; };
     TT = T.filter(mark); cabs2 = cabs.filter(mark); parts2 = parts.filter(mark); }
-  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)) };
+  /* a room's wall or a desk's screen (v1.78.0): a thin line with a door standing in it, or with a full height written beside it, is a room's wall and is not offered as a screen.
+     The pieces carrying on along the same line (cut by a mullion or a crossing line, gaps under 30 cm) are the same wall. A door opening against the line: marked for a look.
+     A partial height written beside a screen (90–219 cm) is kept with it */
+  const doors = lines ? doorArcs(lines, mpp, stairs) : [], fronts = [];
+  if (parts2.length) { parts2 = parts2.slice(); partNotes(lines && lines.texts, mpp, parts2, cabs2, TT);
+    const lo = p => p.ux ? p.x0 : p.y0, hi = p => p.ux ? p.x1 : p.y1, ax = p => p.ux ? p.cy : p.cx;
+    for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], dr = doorAt(doors, mpp, p), n = p.note; delete p.note;
+      if (dr === 'in' || (n && n.full)) { fronts.push({ ...p, full: true, by: dr === 'in' ? 'door' : 'height' }); parts2.splice(i, 1); continue; }
+      if (dr === 'by' && p.st === 'ok') { p.st = 'check'; p.why = 'דלת נפתחת אל הקו הזה: אולי מחיצת חדר עד התקרה ולא מחיצה של שולחן'; }
+      if (n && n.h) p.hcm = n.h; }
+    for (let grew = fronts.length > 0; grew;) { grew = false;
+      for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], f = fronts.find(f => f.ux === p.ux && Math.abs(ax(f) - ax(p)) * mpp < .05 && Math.max(lo(f), lo(p)) - Math.min(hi(f), hi(p)) < .3 / mpp);
+        if (f) { fronts.push({ ...p, full: true, by: f.by }); parts2.splice(i, 1); grew = true; } } } }
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
