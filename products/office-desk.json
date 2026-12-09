@@ -167,7 +167,8 @@
     "rtype": "att",
     "rarr": "dd",
     "fold": "open",
-    "rtop": "m8170"
+    "rtop": "m8170",
+    "rdrn": 4
   },
   "sections": [
     {
@@ -1588,6 +1589,27 @@
             {
               "v": "drd",
               "label": "מגירות + יחידה עם דלת"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "rdrn",
+          "label": "מספר מגירות",
+          "showWhen": {
+            "ret": [
+              "right",
+              "left"
+            ]
+          },
+          "options": [
+            {
+              "v": 4,
+              "label": "4 מגירות"
+            },
+            {
+              "v": 3,
+              "label": "3 מגירות"
             }
           ]
         },

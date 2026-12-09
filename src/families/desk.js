@@ -587,7 +587,7 @@ export const desk = {
         }
         if (!rnd) { const bk = board(.002, fy1 - fy0 - .004, fz1 - fz0 - .004, dark, fx + rs * (fT / 2 + .0015), (fy0 + fy1) / 2, (fz0 + fz1) / 2); bk.castShadow = false; g.add(bk); }   /* dark behind the fronts, so the gaps read as lines */
         if (kind === 'drawers') {
-          const n = rnd ? 2 : 3, h = (fy1 - fy0) / n;
+          const n = rnd ? 2 : (+S.rdrn === 3 ? 3 : 4), h = (fy1 - fy0) / n;   /* 4 drawers by default, 3 on request (v1.80.5) */
           for (let i = 0; i < n; i++) { const ya = fy0 + i * h; frontPanel(fz0, fz1, ya, ya + h); if (wide) rideH((fz0 + fz1) / 2, ya + h - gap / 2, fz1 - fz0 - .04); else if (!touch) { const L = Math.min(.16, (fz1 - fz0) * .5); hBar((fz0 + fz1) / 2 - L / 2, (fz0 + fz1) / 2 + L / 2, ya + h * .72, ya + h * .72); } }
           if (inset) for (let i = 1; i < n; i++) g.add(board(.003, .003, fz1 - fz0, dark, fx - rs * .0085, fy0 + i * h, (fz0 + fz1) / 2));
           return;
@@ -636,8 +636,10 @@ export const desk = {
         const pw = units.reduce((a, u) => a + u[1], 0) + .036;
         retBox(xo, xin, rz1 - pw, rz1, rs, pw, { H, tt: .018, mods: units, plainTop: true });   /* no cap of its own: the return's top board, fixed to the desk, is what closes the drawer unit and gives it its finished face (owner's rule) */
         const rtm = topMat(topDef ? S.decor : S.rbody || 'm8205', true, topDef ? S.decorFin : S.rbodyFin), rtt = tt || .028;
-        const rg = new THREE.ExtrudeGeometry(rr(RD - .004, rl - .004, .006), { depth: Math.max(.004, rtt - .003), bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 2, curveSegments: 4 });
-        rg.rotateX(-Math.PI / 2); const rtop = sh(new THREE.Mesh(rg, rtm)); rtop.position.set(xc, yt + .0015, (rz0 + rz1) / 2); G.top.add(rtop);
+        /* the top covers the whole drawer unit: past the face of its fronts by 4 mm and over its outer end (owner's rule, v1.80.5: fronts never stand past the top) */
+        const fOut = S.rinset === 'inset' ? .004 : .018 + .001 + .004, xa = xo, xb = xin - rs * fOut, rw = Math.abs(xa - xb), rze = rz1 + .003;
+        const rg = new THREE.ExtrudeGeometry(rr(rw, rze - rz0 - .002, .006), { depth: Math.max(.004, rtt - .003), bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 2, curveSegments: 4 });
+        rg.rotateX(-Math.PI / 2); const rtop = sh(new THREE.Mesh(rg, rtm)); rtop.position.set((xa + xb) / 2, yt + .0015, (rz0 + .002 + rze) / 2); G.top.add(rtop);
         [.1, RD - .1].forEach(dx => G.frame.add(box(.07, .005, .24, metal, xo - rs * dx, yt - .003, rz0)));   /* the two joining plates */
       }
       if (ret && !att) {
