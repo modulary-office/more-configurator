@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.79.0';
+const PVER = '1.80.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -797,6 +797,9 @@ function boot() {
         found = found.filter(t => { if (t.kind !== 'desk' || t.seen || t.ret) return true; const x0 = t.x0 * f, x1 = t.x1 * f, y0 = t.y0 * f, y1 = t.y1 * f, mx = (x1 - x0) * .12, my = (y1 - y0) * .12;
           const sides = [wallAt(x0 - b2, y0 + my, x0 - a, y1 - my), wallAt(x1 + a, y0 + my, x1 + b2, y1 - my), wallAt(x0 + mx, y0 - b2, x1 - mx, y0 - a), wallAt(x0 + mx, y1 + a, x1 - mx, y1 + b2)].filter(Boolean).length;
           return sides < 3; }); }
+      /* structure and services (v1.80.0): a box with one diagonal, filled with hatching or with a service word written in it is not a table when no chair is drawn at it and it has no return.
+         With a chair or a return it stays, marked for a look */
+      found = found.filter(t => !t.struct || (t.kind === 'desk' ? (t.seenRaw || !!t.ret) : !!(t.chairs && t.chairs[0].length + t.chairs[1].length > 0)));
       /* when the drawing shows chairs at most of its desks, a table with no chair at all (and no return) is not furniture of ours: in doubt, leave it out (owner's rule).
          A drawing with no chairs anywhere keeps them, marked for a look */
       { const dk = found.filter(t => t.kind === 'desk');

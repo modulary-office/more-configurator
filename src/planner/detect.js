@@ -397,8 +397,9 @@ export async function pdfShapes(pdfjs, bytes, s) {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     if (rects.some(r => Math.abs(r.cx - cx) < 1.5 && Math.abs(r.cy - cy) < 1.5 && Math.abs(r.w - (x1 - x0)) < 1.5 && Math.abs(r.h - (y1 - y0)) < 1.5)) continue;   /* the same box drawn twice */
     const tol = Math.max(1.5, Math.hypot(x1 - x0, y1 - y0) * .03);
-    const x = (hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol)) && (hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol));
-    rects.push({ cx, cy, w: x1 - x0, h: y1 - y0, x });
+    /* d: one diagonal only (a return grille, a recess, a duct, a tall cupboard), never an X and never a desk (v1.80.0) */
+    const d1 = hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol), d2 = hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol), x = d1 && d2;
+    rects.push({ cx, cy, w: x1 - x0, h: y1 - y0, x, d: d1 !== d2 });
   }
   /* boxes drawn as four separate lines: two equal horizontal lines joined at both ends by vertical ones */
   const hs = [], vs = [];
@@ -423,8 +424,8 @@ export async function pdfShapes(pdfjs, bytes, s) {
       const cx = (a[1] + a[2]) / 2, cy = (a[0] + z[0]) / 2;
       if (rects.some(q => Math.abs(q.cx - cx) < 1.5 && Math.abs(q.cy - cy) < 1.5 && Math.abs(q.w - w) < 1.5 && Math.abs(q.h - h) < 1.5)) continue;
       const tol = Math.max(1.5, Math.hypot(w, h) * .03), x0 = cx - w / 2, x1 = cx + w / 2, y0 = a[0], y1 = z[0];
-      const x = (hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol)) && (hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol));
-      rects.push({ cx, cy, w, h, x });
+      const d1 = hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol), d2 = hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol), x = d1 && d2;
+      rects.push({ cx, cy, w, h, x, d: d1 !== d2 });
     }
   }
   /* chairs, plants and door swings are drawn with curves: the middle of each curved piece, to tell where a chair stands */
@@ -695,6 +696,29 @@ export function scaleFromDims(sh, s) {
   const top = [...votes.entries()].sort((a, b) => b[1] - a[1]); if (!top.length || top[0][1] < 4 || (top[1] && top[0][1] < top[1][1] * 1.6)) return 0;
   return top[0][0];
 }
+/* ---------- structure and services, not furniture (v1.80.0, from the drawing-conventions study of 9 Dec 2026) ---------- */
+/* a word that names a shaft, a service cupboard, a lift, a column or a light fitting. Whole words only ("פיר" and not "פירוט"); Hebrew may be stored back to front in the PDF */
+const SVC_HE = ['פיר', 'פירים', 'חשמל', 'תקשורת', 'כיבוי', 'הידרנט', 'מעלית', 'אוורור', 'איוורור', 'מיזוג', 'עמוד'];
+const SVC_RE = [new RegExp('(?:^|[^א-ת])ה?(?:' + SVC_HE.join('|') + ')(?![א-ת])'), new RegExp('(?:^|[^א-ת])(?:' + SVC_HE.map(w => [...w].reverse().join('')).join('|') + ')ה?(?![א-ת])'),
+  /(?:^|[^a-z])(?:shaft|duct|riser|void|open\s*to\s*below|elec(?:trical)?|f\.?h\.?[cr]\.?|hydrant|lift|elevator|column|led)(?![a-z])/i];
+export function serviceWord(str) { const s = String(str || ''); return SVC_RE.some(r => r.test(s)); }
+/* a box filled with hatching: eight and more straight slanted strokes of one lean, each lying wholly inside the box and at least 0.6 of its depth long, spread along five sixths of its length.
+   This is how a cut column, a piece of wall or a shaft is filled. A floor pattern running under a desk has its ends outside the box; a chair's strokes are short; an X is two strokes */
+export function hatchIn(sl, mpp, b) {
+  if (!sl || !sl.length) return false;
+  const g = .015 / mpp, hz = b.ux, a0 = hz ? b.x0 : b.y0, len = (hz ? b.x1 : b.y1) - a0, minL = b.S * .6 / mpp, n = [0, 0], bins = [new Set(), new Set()];
+  for (const q of sl) { if (q[0] < b.x0 - g || q[0] > b.x1 + g || q[2] < b.x0 - g || q[2] > b.x1 + g || q[1] < b.y0 - g || q[1] > b.y1 + g || q[3] < b.y0 - g || q[3] > b.y1 + g) continue;
+    if (Math.hypot(q[2] - q[0], q[3] - q[1]) < minL) continue;
+    const k = (q[2] - q[0]) * (q[3] - q[1]) > 0 ? 0 : 1; n[k]++; bins[k].add(Math.max(0, Math.min(5, Math.floor(((hz ? q[0] + q[2] : q[1] + q[3]) / 2 - a0) / len * 6)))); }
+  return [0, 1].some(k => n[k] >= 8 && bins[k].size >= 5);
+}
+/* why a box is structure or a service and not furniture: hatching inside it, or a service word written in it. '' when nothing says so */
+export function structWhy(b, mpp, lines) {
+  if (!lines || b.x0 === undefined) return '';
+  if (hatchIn(lines.sl, mpp, b)) return 'התיבה ממולאת בקווקוו: עמוד, קטע קיר או פיר, ולא רהיט';
+  const g = .02 / mpp, t = (lines.texts || []).find(q => q[0] > b.x0 - g && q[0] < b.x1 + g && q[1] > b.y0 - g && q[1] < b.y1 + g && serviceWord(q[2]));
+  return t ? `כתוב בתוך התיבה "${t[2]}": פיר, ארון שירות, עמוד או גוף תאורה, ולא רהיט` : '';
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -708,6 +732,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     /* deeper than 65 cm a box with an X may be a shaft, a lift or an opening in the floor (from 80 cm it is never taken) */
     /* a small, nearly square box with an X is a chair seen from above (its base's arms cross under the seat), a column or a mark, never a cabinet (v1.67.0) */
     if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
+    if (r.d) b.diag = true;
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
@@ -715,6 +740,14 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     else if (L >= 203 && L <= 242 && S >= 68 && S < 85) tables.push({ ...b, kind: 'desk', wide: true, st: 'ok', why: '' });
     else if (L >= 50 && L <= 160 && S >= 35 && S <= 65.5) rets.push({ ...b, kind: 'ret' });   /* any box standing at the end of a desk, whatever is written in it ("מדפסת"), is its return (owner's rule) */
   }
+  /* structure and services (v1.80.0). A box with one diagonal only, a box filled with hatching, or a box with a service word written in it ("פיר", "חשמל", SHAFT, LED):
+     as an X box it is never a cabinet, and it is never a return. As a table it is kept apart (t.struct): the planner drops it when no chair is drawn at it, and marks it for a look when one is */
+  const struct = [];
+  if (lines) {
+    for (let i = cabs.length - 1; i >= 0; i--) { const w = structWhy(cabs[i], mpp, lines); if (w) { struct.push({ ...cabs[i], was: 'cab', why: w }); cabs.splice(i, 1); } }
+    for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], w = q.diag ? 'תיבה עם אלכסון אחד: סימון של פתח, תעלה או ארון גבוה, ולא שלוחה' : hatchIn(lines.sl, mpp, q) ? 'התיבה ממולאת בקווקוו: עמוד או קטע קיר, ולא שלוחה' : ''; if (w) { struct.push({ ...q, was: 'ret', why: w }); rets.splice(i, 1); } }
+  } else for (let i = rets.length - 1; i >= 0; i--) if (rets[i].diag) rets.splice(i, 1);
+  for (const t of tables) { const w = t.diag ? 'תיבה עם אלכסון אחד מפינה לפינה: סימון של פתח, תעלה, סבכה או ארון גבוה, ולא שולחן' : structWhy(t, mpp, lines); if (w) { t.struct = w; t.st = 'check'; t.why = w; } }
   /* a "meeting table" that is really a group of desks standing face to face: its rectangle is filled by desk-sized boxes (two and more), or cut by lines
      running right across it into desk-sized cells. The big rectangle is dropped and the cells are the desks (owner's rule) */
   { const deskLike = (l, s2) => l >= 85 && l <= 205 && s2 >= 55 && s2 <= 92, e = .04 / mpp;
@@ -770,7 +803,8 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       const n = lines.sl.filter(o => { const mx = (o[0] + o[2]) / 2, my = (o[1] + o[3]) / 2; return mx > x0 + 2 && mx < x1 - 2 && my > y0 + 2 && my < y1 - 2; }).length; if (n > 3) continue;
       if (T.some(t => cx > t.x0 && cx < t.x1 && cy > t.y0 && cy < t.y1)) continue;
       const hz = w >= h; more.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0, x1, y0, y1, st: S > 65 ? 'check' : 'ok', why: S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '', open: true }); }
-    cabs.push(...more); }
+    /* an X labelled as a shaft or a service is not a cabinet, also when its box is not closed (v1.80.0) */
+    cabs.push(...more.filter(c => { const w = structWhy(c, mpp, lines); if (w) struct.push({ ...c, was: 'cab', why: w }); return !w; })); }
   /* a cabinet is drawn with straight lines only. Three curved pieces and more inside an X box (rounded corners, a back, arms) say a chair: marked for a look */
   if (lines && lines.curves) for (const c of cabs) { if (c.x0 === undefined || c.st !== 'ok') continue; const g = .02 / mpp;
     const k = lines.curves.filter(q => q[3] && q[2] * mpp <= .7 && q[0] > c.x0 + g && q[0] < c.x1 - g && q[1] > c.y0 + g && q[1] < c.y1 - g).length;
@@ -879,7 +913,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     for (let grew = fronts.length > 0; grew;) { grew = false;
       for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], f = fronts.find(f => f.ux === p.ux && Math.abs(ax(f) - ax(p)) * mpp < .05 && Math.max(lo(f), lo(p)) - Math.min(hi(f), hi(p)) < .3 / mpp);
         if (f) { fronts.push({ ...p, full: true, by: f.by }); parts2.splice(i, 1); grew = true; } } } }
-  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts };
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
