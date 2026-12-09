@@ -168,7 +168,8 @@
     "rarr": "dd",
     "fold": "open",
     "rtop": "m8170",
-    "rdrn": 4
+    "rdrn": 4,
+    "softclose": false
   },
   "sections": [
     {
@@ -1612,6 +1613,18 @@
               "label": "3 מגירות"
             }
           ]
+        },
+        {
+          "type": "toggle",
+          "key": "softclose",
+          "title": "טריקה שקטה",
+          "sub": "למגירות השלוחה, תוספת",
+          "showWhen": {
+            "ret": [
+              "right",
+              "left"
+            ]
+          }
         },
         {
           "type": "seg",
@@ -3383,6 +3396,32 @@
             "trapez",
             "electric"
           ]
+        }
+      },
+      {
+        "type": "fixed",
+        "label": "טריקה שקטה (4 מגירות)",
+        "amount": 400,
+        "when": {
+          "softclose": true,
+          "ret": [
+            "right",
+            "left"
+          ],
+          "rdrn": 4
+        }
+      },
+      {
+        "type": "fixed",
+        "label": "טריקה שקטה (3 מגירות)",
+        "amount": 300,
+        "when": {
+          "softclose": true,
+          "ret": [
+            "right",
+            "left"
+          ],
+          "rdrn": 3
         }
       }
     ],
