@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.80.3';
+const PVER = '1.80.4';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -84,6 +84,8 @@ function boot() {
     <button class="mpl-b mpl-pri" data-a="add" disabled>+ הוספת פריט</button>
     <button class="mpl-b" data-a="detect" disabled title="מסמנים רהיט אחד בשרטוט, והכלי מוצא את כל הדומים. גם ארונות, מחיצות וקירות">זיהוי מהשרטוט</button>
     <button class="mpl-b" data-a="look" disabled title="רצפה, קירות וצילום תמונה של החלל">קירות ורצפה</button>
+    <button class="mpl-b" data-a="chairs" disabled title="מוסיף כיסא עבודה לכל שולחן שאין לו, והכיסאות שזוהו בשרטוט. בלי זיהוי מחדש">+ הוספת כיסאות</button>
+    <button class="mpl-b" data-a="undo" disabled title="ביטול הפעולה האחרונה (Ctrl+Z / ⌘Z)">↶ ביטול</button>
     <span class="mpl-sp"></span>
     <div class="mpl-seg"><button data-v="2d" class="on">שרטוט</button><button data-v="3d">תלת מימד</button></div>
     <a class="mpl-b" href="/" style="text-decoration:none">חזרה לאתר</a>
@@ -109,7 +111,17 @@ function boot() {
   const cv = $('.mpl-2d'), cx = cv.getContext('2d'), stage = $('.mpl-stage'), pop = $('.mpl-pop'), hint = $('.mpl-hint');
 
   let toastT; function toast(t, act, fn) { const b = $('.mpl-toast'); b.innerHTML = esc(t) + (act ? `<button type="button">${esc(act)}</button>` : ''); b.hidden = false; if (act) b.querySelector('button').onclick = () => { b.hidden = true; fn(); }; clearTimeout(toastT); toastT = setTimeout(() => { b.hidden = true; }, act ? 7000 : 2600); }
-  let saveT; function dirty() { clearTimeout(saveT); saveT = setTimeout(() => idb.set('current', D), 500); }
+  /* undo (v1.80.4): a snapshot of the items after every settled change (half a second without another), back to 40 steps. A new plan starts a new history */
+  let hist = [], hsnap = null, snapD = null;
+  const histSync = () => { const cur = JSON.stringify(D.items); if (snapD !== D) { hist = []; snapD = D; } else if (hsnap !== null && cur !== hsnap) { hist.push(hsnap); if (hist.length > 40) hist.shift(); } hsnap = cur; const ub = $('[data-a="undo"]'); if (ub) ub.disabled = !hist.length; };
+  let saveT; function dirty() { clearTimeout(saveT); saveT = setTimeout(() => { saveT = 0; histSync(); idb.set('current', D); }, 500); }
+  async function undoLast() {
+    if (saveT) { clearTimeout(saveT); saveT = 0; histSync(); }
+    if (!hist.length) { toast('אין פעולה לבטל'); return; }
+    const prev = hist.pop(); D.items = JSON.parse(prev); hsnap = prev; snapD = D; $('[data-a="undo"]').disabled = !hist.length;
+    sel = null; Object.keys(rt).forEach(dispose); list(); draw(); idb.set('current', D); toast('הפעולה האחרונה בוטלה');
+    const mine = D, its = D.items.slice(); for (const it of its) { if (D !== mine || !D.items.includes(it)) break; if (!pdata[it.product]) pdata[it.product] = await prod(it.product); await build(it); }
+  }
 
   /* ---------------- 3D scene (also renders the top views used in 2D) ---------------- */
   /* without WebGL the drawing side still works (upload, scale, add, detect, list); only 3D and top-view pictures are off */
@@ -339,6 +351,7 @@ function boot() {
   addEventListener('keydown', e => {
     if (!$('.mpl-cfg').hidden || /INPUT|TEXTAREA|SELECT/.test((e.target.tagName || ''))) return;
     if (e.key === 'Escape') { setMode(''); closePop(); detEnd(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z' || e.key === 'ז' || e.code === 'KeyZ')) { e.preventDefault(); undoLast(); return; }
     if (!sel) return; const st = (e.shiftKey ? .01 : .05) / mpp();
     if (e.key === 'Delete' || e.key === 'Backspace') { remove(sel); e.preventDefault(); }
     else if (e.key === 'r' || e.key === 'R' || e.key === 'ר') { sel.rot = (sel.rot + 90) % 360; }
@@ -478,7 +491,7 @@ function boot() {
   /* ---------------- drawing in ---------------- */
   function setPlan(url, iw, ih, ptpp, fresh) {
     return new Promise(res => { const im = new Image(); im.onload = () => { img = im; D.img = url; D.iw = iw || im.naturalWidth; D.ih = ih || im.naturalHeight; if (fresh) { D.mpp = 0; D.ptpp = ptpp || 0; }
-      $('.mpl-empty').hidden = true; $('.mpl-zoom').hidden = false; $$('[data-a="scale"],[data-a="add"],[data-a="detect"],[data-a="look"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
+      $('.mpl-empty').hidden = true; $('.mpl-zoom').hidden = false; $$('[data-a="scale"],[data-a="add"],[data-a="detect"],[data-a="look"],[data-a="chairs"]').forEach(b => { b.disabled = false; }); fit(); planTo3D(); D.items.forEach(place); warn(); draw(); res(); }; im.onerror = () => { toast('לא הצלחתי לפתוח את התמונה'); res(); }; im.src = url; });
   }
   async function loadFile(f) {
     if (!f) return;
@@ -506,7 +519,7 @@ function boot() {
       else setMode('scale');
     } catch (e) { console.error(e); hint.textContent = ''; toast('לא הצלחתי לפתוח את הקובץ'); }
   }
-  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); pdfS = D.pdfS || 0; buildArch(); list(); const mine = D; for (const it of mine.items) { if (D !== mine || !D.items.includes(it)) break; await build(it); } }   /* a new drawing or a new plan started meanwhile: stop bringing the old items in */
+  async function loadProject(d) { if (!d || !Array.isArray(d.items)) { toast('זה לא קובץ פרויקט של תכנון חלל'); return; } Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, ...d }; sel = null; if (D.img) await setPlan(D.img, D.iw, D.ih, D.ptpp, false); pdfS = D.pdfS || 0; buildArch(); list(); const mine = D; hist = []; snapD = D; hsnap = JSON.stringify(D.items); $('[data-a="undo"]').disabled = true; for (const it of mine.items) { if (D !== mine || !D.items.includes(it)) break; await build(it); } }   /* a new drawing or a new plan started meanwhile: stop bringing the old items in */
 
   /* ---------------- buttons ---------------- */
   el.addEventListener('click', e => {
@@ -542,6 +555,8 @@ function boot() {
       case 'copy': { if (!D.items.length) { toast('אין עדיין פריטים'); break; } const tx = listText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => toast('הרשימה הועתקה'), () => { openPop(stage.clientWidth / 2, 60, `<h4>רשימת הפריטים</h4><textarea readonly style="width:320px;height:160px;font:inherit">${esc(tx)}</textarea>`); pop.querySelector('textarea').select(); }); break; }
       case 'save': { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' })); a.download = 'תכנון-חלל-' + new Date().toISOString().slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); break; }
       case 'open': $('[data-f="proj"]').click(); break;
+      case 'undo': undoLast(); break;
+      case 'chairs': addChairs(); break;
       case 'new': if (!confirm('להתחיל תכנון חדש? התכנון הנוכחי יימחק מהדפדפן. כדאי לשמור אותו קודם כקובץ.')) break; setMode(''); closePop(); Object.keys(rt).forEach(dispose); D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] }; img = null; sel = null; plan.visible = false; $('.mpl-empty').hidden = false; $('.mpl-zoom').hidden = true; $$('[data-a="scale"],[data-a="add"],[data-a="detect"],[data-a="look"]').forEach(b => { b.disabled = true; }); pdfBytes = null; detEnd(); buildArch(); list(); warn(); draw(); idb.set('current', D); if (view === '3d') $('[data-v="2d"]').click(); break;
     }
   });
@@ -679,6 +694,9 @@ function boot() {
   }
   async function detPlace(onlyOk) {
     const todo = live(onlyOk === true); let n = 0;
+    /* the chairs the drawing shows but were left out (chairs are an option): kept with the plan, so "+ הוספת כיסאות" places them later without detecting again (v1.80.4) */
+    if (!DET.chairs) { const isCh = i => /^(task-chair|tuli|guest-chair)$/.test(i.src.product); D.chairsQ = D.chairsQ || [];
+      todo.forEach(c => { if (!c.all) return; const base = c.all.find(i => !isCh(i)); c.all.filter(isCh).forEach(i => D.chairsQ.push({ src: i.src, px: i.px, py: i.py, rot: i.rot, state: i.state, bx: base ? base.px : i.px, by: base ? base.py : i.py, bp: base ? base.src.product : '' })); }); }
     for (const c of todo) for (const i of c.items) {
       const org = o => { const a = rad(o.rot || 0), x = o.ox || 0, z = o.oz || 0; return [o.px - (x * Math.cos(a) - z * Math.sin(a)) / mpp(), o.py - (x * Math.sin(a) + z * Math.cos(a)) / mpp()]; };
       if (D.items.some(o => { const [qx, qy] = org(o); return o.product === i.src.product && Math.hypot(qx - i.px, qy - i.py) * mpp() < .25; })) continue;
@@ -689,6 +707,23 @@ function boot() {
       if (i.swap || !it.sum) setState(it, {}); else build(it);
     }
     detEnd(); list(); dirty(); draw(); toast(n ? `נוספו ${n} פריטים` : 'כל הפריטים כבר היו בשרטוט');
+  }
+  /* "+ הוספת כיסאות" (v1.80.4): the chairs the detection saw, for the furniture still in the plan, and a work chair in front of every desk that has none.
+     A desk's work chair sits on its local +y, half its depth and 30 cm out, facing it (as the detection places it) */
+  async function addChairs() {
+    const isCh = p => /^(task-chair|tuli|guest-chair)$/.test(p), m = mpp(), add = [];
+    const chairs = () => D.items.filter(o => isCh(o.product)).concat(add);
+    const near = (x, y, r) => chairs().some(o => Math.hypot(o.px - x, o.py - y) * m < r);
+    (D.chairsQ || []).forEach(q => { if (q.bp && !D.items.some(o => o.product === q.bp && Math.hypot(o.px - q.bx, o.py - q.by) * m < .3)) return; if (near(q.px, q.py, .3)) return;
+      const it = JSON.parse(JSON.stringify(q.src)); Object.assign(it, { px: q.px, py: q.py, rot: q.rot, ox: 0, oz: 0, state: JSON.parse(JSON.stringify(q.state)) }); add.push(it); });
+    const pdT = pdata.tuli = pdata.tuli || await prod('tuli');
+    D.items.filter(o => /^(office-desk|manager-desk)$/.test(o.product)).forEach(o => { const a = rad(o.rot || 0), off = ((o.d || .7) / 2 + .3) / m, x = o.px - Math.sin(a) * off, y = o.py + Math.cos(a) * off;
+      if (near(x, y, .55)) return; const st = sanitize(pdT.product, pdT.cat, JSON.parse(JSON.stringify(pdT.product.defaults || {})));
+      add.push({ product: 'tuli', name: 'כיסא טולי', px: x, py: y, rot: ((o.rot || 0) + 180) % 360, ox: 0, oz: 0, w: .62, d: .62, state: st }); });
+    if (!add.length) { toast('לכל השולחנות כבר יש כיסאות'); return; }
+    for (const it of add) { Object.assign(it, { id: uid(), n: ++D.seq }); if (!it.name) it.name = (PRODUCTS.find(p => p[0] === it.product) || [0, it.product])[1]; D.items.push(it);
+      if (!pdata[it.product]) pdata[it.product] = await prod(it.product); setState(it, {}); }
+    list(); dirty(); draw(); toast(`נוספו ${add.length} כיסאות`, 'ביטול', () => undoLast());
   }
   function detDraw() {
     const k = V.z / mpp(), S = (x, y) => [V.ox + x * V.z, V.oy + y * V.z];
