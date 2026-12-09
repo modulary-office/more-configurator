@@ -22,7 +22,7 @@ import { pod } from '../families/pod.js';
 import { sign } from '../families/sign.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair, sign };
-const VERSION = "1.80.6";
+const VERSION = "1.80.7";
 /* repository root: dist/mrcfg.min.js → ../ */
 const ROOT = new URL('../', import.meta.url);
 
