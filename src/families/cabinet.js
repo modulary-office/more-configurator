@@ -269,7 +269,7 @@ export const cabinet = {
         tone: S.logotone === 'cool' ? 0xf0f6ff : 0xfff0d8, bg: own ? (S.logobg || 'auto') : 'keep' })); logoKey = key; }
       const g = logoHost.children[0], u = g.userData, { W, H, D, W2 } = dims, corner = isCorner(S) && W2 > .3, Hp = S.rider !== false ? H - .028 : H;
       const st = S.style === 'alucorner' ? 'alu' : (S.style || 'plain'), k = Math.min(1, W * .55 / u.w, Hp * .4 / u.h);
-      if (logoSpot) { const k2 = Math.min(1, logoSpot.w / u.w, H * .3 / u.h); g.scale.setScalar(k2); g.position.set(logoSpot.x, logoSpot.y - u.h * k2 / 2, logoSpot.z + (S.look === 'milano' ? .028 : S.look === 'vienna' ? .024 : 0) + u.d * k2 / 2); return; }
+      if (logoSpot) { const k2 = Math.min(1, logoSpot.w / u.w, H * .3 / u.h); g.scale.setScalar(k2); g.position.set(logoSpot.x, logoSpot.y - u.h * k2 / 2, logoSpot.z + (S.look === 'milano' ? .006 : S.look === 'vienna' ? .024 : 0) + u.d * k2 / 2); return; }
       g.scale.setScalar(k); g.position.set(0, Hp * .52 - u.h * k / 2, D / 2 + (st === 'strips' ? .028 : st === 'alu' ? .006 : 0) + u.d * k / 2 + .001 + (corner ? W2 / 2 : 0));
     }
     whenBrand(() => { if (S.logo && !upFile('logofile')) build(); });
@@ -451,8 +451,9 @@ export const cabinet = {
         fill(inset(out, sk + t + .002), ws - t, ws, wm, G.top);                                   /* work surface */
         band(inset(out, -.012), Math.min(rd, r0 - .06), H - t, H, fm, G.top);                                        /* the rider follows the outline */
         const hs = H - t - pl - .012;
-        if (smooth) { /* nothing on the skin */ } else if (fl) { const cg = new THREE.CylinderGeometry(.011, .011, hs, 10); walk(out, .0235, (x, z, tx, tz) => { const m = sh(new THREE.Mesh(cg, bm)); m.position.set(x - tz * .012, pl + .006 + hs / 2, z + tx * .012); G.fronts.add(m); }); }
-        else walk(out, .058, (x, z, tx, tz) => { const m = board(.03, hs, .028, bm, x - tz * .014, pl + .006 + hs / 2, z + tx * .014); m.rotation.y = Math.atan2(-tz, tx); G.fronts.add(m); });
+        /* slats and flutes stand INSIDE the outline, against the carcass, so they are carried and the rider covers them (owner, v1.81.1: no strips in the air) */
+        if (smooth) { /* nothing on the skin */ } else if (fl) { const cg = new THREE.CylinderGeometry(.011, .011, hs, 10); walk(out, .0235, (x, z, tx, tz) => { const m = sh(new THREE.Mesh(cg, bm)); m.position.set(x + tz * .012, pl + .006 + hs / 2, z - tx * .012); G.fronts.add(m); }); }
+        else walk(out, .058, (x, z, tx, tz) => { const m = board(.03, hs, .028, bm, x + tz * .014, pl + .006 + hs / 2, z - tx * .014); m.rotation.y = Math.atan2(-tz, tx); G.fronts.add(m); });
         glowFloor(W + 1.1, D + 1.3, .1);
         logoSpot = { x: 0, y: (pl + H) / 2, z: D / 2 + .002, w: W - rl - rr - .2 };
       } else if (look === 'brooklyn') {
@@ -462,7 +463,8 @@ export const cabinet = {
         B(t, lowH, D - .04 - t, im, -W / 2 + t / 2, pl + lowH / 2, -.02 - t / 2);
         const hs = lowH - .008; for (let x = -W / 2 + .03; x < xb - .02; x += .058) G.fronts.add(board(.03, hs, .028, fm, x, pl + .004 + hs / 2, f0 + .014));
         for (let z = -D / 2 + .03; z < f0 - .02; z += .058) G.fronts.add(board(.028, hs, .03, fm, -W / 2 - .014, pl + .004 + hs / 2, z));
-        B(W - t + .03, t, D - .03, wm, -(t + .03) / 2 + .015, ws - t / 2, -.015, G.top);         /* one desk top right through */
+        { const xa = -W / 2 - .032, xb2 = W / 2 - .013, za = -D / 2, zb = f0 + .032;               /* one desk top right through, covering its slats by 4 mm (v1.81.1) */
+          B(xb2 - xa, t, zb - za, wm, (xa + xb2) / 2, ws - t / 2, (za + zb) / 2, G.top); }
         const poly = (pts, z0, mat) => { const s2 = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s2.lineTo(x, y) : s2.moveTo(x, y))); s2.closePath(); const m = sh(new THREE.Mesh(new THREE.ExtrudeGeometry(s2, { depth: t, bevelEnabled: false }), mat)); m.position.z = z0; G.body.add(m); return m; };
         poly([[xb, pl], [W / 2, pl], [W / 2, Hp], [xt, Hp]], D / 2 - t, bm);                     /* the high front, cut on the diagonal */
         B(t, Hp - pl, D - t, bm, W / 2 - t / 2, pl + (Hp - pl) / 2, -t / 2);
@@ -518,8 +520,10 @@ export const cabinet = {
       [-1, 1].forEach(q => { if (corner && q === sx) return; B(t, Hp - y00, D - t - e, bm, q * (W / 2 - t / 2), (Hp + y00) / 2, -t / 2); });
       /* work surface: between the side panels and behind the front, so nothing shows through */
       B(W - 2 * t - 2 * e, t, D - t - 2 * e, fm, 0, ws - t / 2, -t / 2, G.top);
+      /* the rider covers the decoration on the front: past the face of the strips / aluminium lines by 4 mm (owner, v1.81.1) */
+      const fo = rider ? (st === 'strips' ? .032 : st === 'alu' ? .01 : 0) : 0, so = corner ? fo : 0;
       if (rider) {
-        B(W + .01, t, rd, fm, 0, H - t / 2, D / 2 - rd / 2, G.top);
+        B(W + .01 + so, t, rd + fo, fm, corner ? sx * so / 2 : 0, H - t / 2, D / 2 - rd / 2 + fo / 2, G.top);
         B(W - 2 * t - 2 * e - (corner ? rd - t : 0), H - ws - t, t, bm, corner ? -sx * (rd - t) / 2 : 0, ws + (H - ws - t) / 2, D / 2 - rd + t / 2);
       }
       G.base.add(board(W - .1, lit ? .09 : .05, D - .12, dark, 0, lit ? .045 : .025, -.03 + zo));
@@ -527,7 +531,7 @@ export const cabinet = {
         const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 30, 128, 128, 126); g.addColorStop(0, 'rgba(255,222,160,.72)'); g.addColorStop(.55, 'rgba(255,226,170,.24)'); g.addColorStop(1, 'rgba(255,226,170,0)'); x.fillStyle = g; x.fillRect(0, 0, 256, 256);
         const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.scale.set(W + .9, 1.5, 1); m.position.set(0, .004, D / 2 + .2 + zo); m.userData.glow = true; m.renderOrder = 3; G.base.add(m); }
       /* decoration on the front */
-      const y0 = y00 + .03, y1 = Hp - .03;
+      const y0 = y00 + .03, y1 = rider ? Hp : Hp - .03;   /* under a rider the strips run up to it */
       if (st === 'alu') for (let y = .22; y < Hp - .1; y += .24) B(W - .004, .006, .004, metal, 0, y, D / 2 + .002);
       if (st === 'strips') { const n = Math.floor((W + .03) / .058), x0 = -(n * .058 - .03) / 2 + .014; for (let k = 0; k < n; k++) B(.028, y1 - y0, .028, fm, x0 + k * .058, (y0 + y1) / 2, D / 2 + .014, G.fronts); }
       if (corner) {
@@ -537,7 +541,7 @@ export const cabinet = {
         B(D - t - 2 * e, t, W2 - t - e, fm, sx * (W / 2 - t - (D - t) / 2), ws - t / 2, -D / 2 - (W2 - t) / 2, G.top);
         if (rider) {
           const rl = W2 + D - rd, rz = (-W2 - rd) / 2;
-          B(rd, t, rl + .005, fm, sx * (W / 2 - rd / 2 + .005), H - t / 2, rz - .0025, G.top);
+          B(rd + so, t, rl + .005, fm, sx * (W / 2 - rd / 2 + .005 + so / 2), H - t / 2, rz - .0025 - (corner ? 0 : 0), G.top);
           B(t, H - ws - t, rl - t, bm, sx * (W / 2 - rd + t / 2), ws + (H - ws - t) / 2, rz + t / 2);
         }
         G.base.add(board(D - .12, lit ? .09 : .05, W2 - .05, dark, sx * (W / 2 - D / 2 - .03), lit ? .045 : .025, -D / 2 - W2 / 2 + zo));
