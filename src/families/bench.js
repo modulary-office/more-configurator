@@ -1,4 +1,5 @@
 import { easeBox } from '../engine/geo.js';
+import { taskchair } from './taskchair.js';
 /* Family: bench – shared desks built from end frames, centre supports, a top, optional screens, tray, power boxes.
    Used by Duo Bench. Options and prices come from products/<id>.json; geometry lives here. */
 import { genTop, topTexture, genWeave, thumbTop } from '../engine/textures.js';
@@ -123,20 +124,8 @@ export const bench = {
     const mk = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m; };
 
     /* chair (built once) */
-    const chairProto = (() => {
-      const g = new THREE.Group();
-      const seat = new THREE.ExtrudeGeometry(rr(.48, .46, .07), { depth: .07, bevelEnabled: true, bevelSize: .015, bevelThickness: .015, bevelSegments: 3, curveSegments: 6 }); seat.rotateX(-Math.PI / 2);
-      g.add(mk(seat, chairFab, 0, .43, 0));
-      const back = new THREE.ExtrudeGeometry(rr(.45, .5, .09), { depth: .055, bevelEnabled: true, bevelSize: .012, bevelThickness: .012, bevelSegments: 3, curveSegments: 6 });
-      const bm = mk(back, chairFab, 0, .83, .25); bm.rotation.x = -.12; g.add(bm);
-      g.add(mk(easeBox(new THREE.BoxGeometry(.04, .3, .03)), chairBase, 0, .62, .245));
-      g.add(mk(new THREE.CylinderGeometry(.022, .026, .32, 14), chairBase, 0, .26, 0));
-      for (let i = 0; i < 5; i++) {
-        const a = i / 5 * Math.PI * 2, arm = mk(easeBox(new THREE.BoxGeometry(.04, .03, .3)), chairBase, Math.sin(a) * .15, .07, Math.cos(a) * .15); arm.rotation.y = a; g.add(arm);
-        g.add(mk(new THREE.SphereGeometry(.026, 12, 8), footMat, Math.sin(a) * .3, .026, Math.cos(a) * .3));
-      }
-      return g;
-    })();
+    /* chair: the Tuli work chair (owner, v1.81.0), built once; it faces +z */
+    const chairProto = (() => { const g = new THREE.Group(); taskchair.create({ THREE, scene: g, S: { head: true, arms: 't' }, product: { model: { kind: 'tuli' } } }); return g; })();
 
     /* scene graph */
     const G = { top: new THREE.Group(), scr: new THREE.Group(), fL: new THREE.Group(), fR: new THREE.Group(), ctr: new THREE.Group(), tray: new THREE.Group(), chairs: new THREE.Group(), dims: new THREE.Group() };
@@ -223,7 +212,7 @@ export const bench = {
       clearGroup(G.chairs);
       if (S.chairs) for (let i = 0; i < n; i++) (dbl ? [1, -1] : [1]).forEach(s => {
         const c = chairProto.clone(); c.traverse(o => o.userData.keep = 1);
-        c.position.set(-L / 2 + (i + .5) * W, 0, s * (D / 2 + .3)); c.rotation.y = s > 0 ? 0 : Math.PI; G.chairs.add(c);
+        c.position.set(-L / 2 + (i + .5) * W, 0, s * (D / 2 + .34)); c.rotation.y = s > 0 ? Math.PI : 0; G.chairs.add(c);
       });
       /* ao + hotspots + dims */
       ao.scale.set(L + .7, D + .7, 1);
