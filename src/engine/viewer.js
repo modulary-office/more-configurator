@@ -93,7 +93,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     b.addEventListener('click', () => { const s = $(`.mrc-sec[data-sec="${k}"]`); if (!s) return; if (!s.classList.contains('open')) ui.openSec(k); else focus(k); s.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
     stage.appendChild(b); hotEls[k] = b;
   });
-  const dimEls = [0, 1, 2].map(() => { const d = document.createElement('div'); d.className = 'mrc-dlabel'; stage.appendChild(d); return d; });
+  const dimEls = [0, 1, 2, 3, 4, 5].map(() => { const d = document.createElement('div'); d.className = 'mrc-dlabel'; stage.appendChild(d); return d; });
 
   /* camera */
   const cam = { th: .78, ph: 1.12, r: 4, tx: 0, ty: .45, tz: 0 }, goal = { ...cam };
