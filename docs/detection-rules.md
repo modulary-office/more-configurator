@@ -296,3 +296,8 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - A chair drawn as an arch (its back, seen from behind) counts as a chair, also when the arch sits in a small box.
 - A desk with two chairs drawn along one side (the shift managers' desk, "אחמ״שים" 183/70) gets a chair for each.
 - Red cross-hatched columns round the floor are structure: never furniture.
+
+## v1.80.3
+- **קסקט על ארון/יחידת מגירות**: הקסקט מכסה את החזיתות עד קו הפנים שלהן ועוד 4 מ"מ, כך שחזית לא יוצאת ממנו (לא מהבהב).
+- **שורת עמדות פריימלס H**: רוחב מודול = המרווח הנמדד בין העמדות בשורה; עומק הצד = חציון אורך הקווים המצוירים שחוצים את השורה מהשדרה. הכיסאות בתוך התא (חצי עומק השולחן + 10 ס"מ).
+- **עמדה סגורה במחיצות (U)**: שולחן בודד (≥110) עם קו חיצוני 2–12 ס"מ מאחוריו שעוטף את קצותיו (אורכו = השולחן + אותו מרווח בכל צד, ±4 ס"מ), ושני קווי צד 2–12 ס"מ מחוץ לקצוות שמתחילים עד 15 ס"מ מאחור ומגיעים S+10 עד S+55 ס"מ קדימה → מחיצה פריימלס בצורת ח (U) ברוחב השולחן כפי שמצויר, עומק = הגעת קווי הצד, בכל מצב (גם בלי לבחור פריימלס). קיר או קצה של שולחן שכן מאחור לא עוצרים בקצה השולחן ולכן לא נספרים. כיסאות לפי מספר הכיסאות שזוהו בצד העובד.

@@ -622,7 +622,9 @@ export const cabinet = {
       else if (kind === 'kitchen') info = buildKitchen();
       else { info = buildBox(W, H, D, resolveTpl(M, S));
         /* top cap (קסקט): a 28 mm board over the cabinet in a decor of its own, a hair over the front and the ends */
-        if (S.capOn) G.top.add(board(W + .012, .028, D + .016, decMat(S.capdec || S.face), 0, H + .014, .004)); }
+        /* it reaches the face of the fronts and 4 mm past it, never short of them: a front poking out past the cap flickers and looks wrong (owner's rule, v1.80.3) */
+        if (S.capOn) { let zf = D / 2; G.fronts.traverse(o => { if (o.isMesh && o.userData.front) { o.geometry.computeBoundingBox(); const b = o.geometry.boundingBox; zf = Math.max(zf, o.position.z + b.max.z); } });
+          const z0 = -D / 2 - .004, z1 = zf + .004; G.top.add(board(W + .012, .028, z1 - z0, decMat(S.capdec || S.face), 0, H + .015, (z0 + z1) / 2)); } }
       void info; placeLogo();
       const Ht = kind === 'kitchen' ? (S.upper ? 2.15 : .9) : H, Dt = kind === 'kitchen' ? .6 : D;
       const corner = kind === 'counter' && isCorner(S);

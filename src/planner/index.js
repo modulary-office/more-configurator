@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.80.2';
+const PVER = '1.80.3';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -870,12 +870,23 @@ function boot() {
     const res = found.filter(t => !t.skip).map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
       if (t.hrun) { const ds = t.hrun.flatMap(q => [q, q.mate]), mx = ds.reduce((k, q) => k + q.cx, 0) / ds.length, my = ds.reduce((k, q) => k + q.cy, 0) / ds.length, n = t.hrun.length;
-        const st = sanitize(pdPod.product, pdPod.cat, { ...pdPod.product.defaults, shape: 'H', n, w: fitW(t.L * 100, [80, 100, 120, 140, 160, 180]), d: 120, top: 'yes', topd: snap(t.S * 100, [60, 70, 80]) });
+        /* the side panels as drawn: the screens across the row reach this far out from the spine on each side (owner: the partitions must sit on the drawing's lines, v1.80.3) */
+        /* module width = the pitch of the cells as drawn (a desk and the screen between two desks), not the desk alone */
+        const alOf = q => ((q.cx + q.mate.cx) / 2 * t.ux + (q.cy + q.mate.cy) / 2 * t.uy) * mpp(), als = t.hrun.map(alOf).sort((a, b) => a - b);
+        const modW = n > 1 ? Math.round((als[n - 1] - als[0]) / (n - 1) * 100) : fitW(t.L * 100, [80, 100, 120, 140, 160, 180]);
+        let sideD = 120; if (shapeC && shapeC.sh) { const mm = mpp(), al0 = mx * t.ux + my * t.uy, ac0 = mx * -t.uy + my * t.ux, half = n * t.L / 2 / mm + .1 / mm;
+          /* lines across the row (perpendicular to the desks' length) that cross the spine inside the row: each end's distance from the spine is a side panel's reach */
+          const list = t.ux ? shapeC.sh.vs : shapeC.sh.hs, reach = [];
+          for (const [c, a, b] of list) { const al = c, [r0, r1] = t.ux ? [a, b] : [-b, -a]; if (Math.abs(al - al0) > half || !(r0 < ac0 && r1 > ac0)) continue;
+            const e0 = (ac0 - r0) * mm, e1 = (r1 - ac0) * mm; if (Math.min(e0, e1) > t.S + .1 && Math.max(e0, e1) < 2) reach.push(e0, e1); }
+          if (reach.length) { reach.sort((x, y) => x - y); sideD = Math.round(reach[Math.floor(reach.length / 2)] * 100); } }
+        const st = sanitize(pdPod.product, pdPod.cat, { ...pdPod.product.defaults, shape: 'H', n, w: modW, d: sideD, top: 'yes', topd: snap(t.S * 100, [60, 70, 80]) });
         const W = n * st.w / 100, Dp = 2 * st.d / 100;
         /* the screens drawn round these desks are this partition: none of them is placed again on its own */
         if (pr && pr.parts) { const g = .1 / mpp(); pr.parts.forEach(q => { if (ds.some(d => d.x0 - g < q.x1 && q.x0 - g < d.x1 && d.y0 - g < q.y1 && q.y0 - g < d.y1)) q.used = true; }); }
         const items = [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
-        ds.forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(q.cx + nx * s2 * (q.S / 2 + .3) / mpp(), q.cy + ny * s2 * (q.S / 2 + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
+        /* the chair pulled in to the desk, inside its cell, not sticking out past the side panels */
+        ds.forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(q.cx + nx * s2 * (q.S / 2 + .1) / mpp(), q.cy + ny * s2 * (q.S / 2 + .1) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
         return { s: 1, off: false, type: 'pod', st: 'ok', why: `${n * 2} עמדות בשורה אחת של מחיצה פריימלס, תאים משני הצדדים`, items }; }
       if (t.group) { const ds = t.group.flatMap(q => [q, q.mate]), mx = ds.reduce((k, q) => k + q.cx, 0) / ds.length, my = ds.reduce((k, q) => k + q.cy, 0) / ds.length;
         const W = t.L * 2, Dp = t.S * 2 + Math.max(0, Math.abs((t.mate.cx - t.cx) * -t.uy + (t.mate.cy - t.cy) * t.ux) * mpp() - t.S);
@@ -919,13 +930,24 @@ function boot() {
       const rot = (deg(t.ux, t.uy) + (t.sit < 0 ? 180 : 0)) % 360, s = t.sit || 1;
       /* the owner's rule for open spaces: a desk with frameless screens round it (behind it, or closing its ends) is one frameless partition in a ח shape,
          its worktop built in, open towards the chair. Width = the desk's length, side depth = the side screen's length (120 when none is drawn) */
-      const pod = podMode === 'frameless' ? podFor(t, pr, s) : null;
+      /* a desk closed by panels drawn round it (its back and both ends, each a second line 2–12 cm outside the desk's edge): a frameless station as drawn,
+         whatever was answered about partitions (owner: "this is a frameless station", the shift managers' desks, v1.80.3). Side depth = how far the end panels reach */
+      const enc = (() => { if (!shapeC || !shapeC.sh || t.mate || t.L < 1.1) return 0; const mm = mpp(), al0 = t.cx * t.ux + t.cy * t.uy, ac0 = t.cx * -t.uy + t.cy * t.ux, hl = t.L / 2 / mm, hs2 = t.S / 2 / mm;
+        const par = t.ux ? shapeC.sh.hs : shapeC.sh.vs, per = t.ux ? shapeC.sh.vs : shapeC.sh.hs, acv = c => t.ux ? c : -c, rg = (a, b) => t.ux ? [a, b] : [-b, -a];
+        const back = ac0 - s * hs2, front = ac0 + s * hs2;
+        /* the panel's outer face: a line 2–12 cm behind the desk that wraps its ends, as long as the desk plus that offset at each end (±4 cm).
+           A wall or a neighbour's edge behind a desk does not stop where the desk stops (yael's 183×70 shift desks: 7 cm, 197 cm) */
+        const hasBack = par.some(([c, a, b]) => { const o = (back - acv(c)) * s * mm; if (o < .02 || o > .12) return false; const lo = (al0 - hl - a) * mm, hi = (b - al0 - hl) * mm; return Math.abs(lo - o) <= .04 && Math.abs(hi - o) <= .04; });
+        let reach = []; const ends = [-1, 1].map(k => { const e = al0 + k * hl; return per.some(([c, a, b]) => { const o = (c - e) * k * mm; if (o < .02 || o > .12) return false; const [r0, r1] = rg(a, b), lo = Math.min(back, front), hi = Math.max(back, front);
+          if (!(Math.min(r1, hi) - Math.max(r0, lo) >= t.S * .8 / mm)) return false; const rb = (s > 0 ? back - r0 : r1 - back) * mm, rf = (s > 0 ? r1 - back : back - r0) * mm; if (rb > .15 || rf < t.S + .1 || rf > t.S + .55) return false; reach.push((s > 0 ? r1 - back : back - r0) * mm); return true; }); });
+        if (!hasBack || !ends[0] || !ends[1]) return 0; const d = Math.max(...reach); return Math.round(d * 100); })();
+      const pod = enc ? { d: enc, enc: true } : podMode === 'frameless' ? podFor(t, pr, s) : null;
       if (pod) {
         const st = sanitize(pdPod.product, pdPod.cat, { ...pdPod.product.defaults, shape: 'U', n: 1, w: fitW(t.L * 100, [80, 100, 120, 140, 160, 180]), d: pod.d, h: 120, top: 'yes', topd: snap(t.S * 100, [60, 70, 80]) });
         const [qx, qy] = P(0, s * (pod.d / 100 / 2 - t.S / 2)), W = st.w / 100, Dp = st.d / 100;
         const items = [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w: W, d: Dp }, px: qx, py: qy, rot, state: st, swap: false, w: W, d: Dp }];
-        if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
-        return { s: 1, off: false, type: 'pod', st: t.st, why: t.why, items };
+        if (t.seen !== false) { const nw = Math.max(1, Math.min(4, (s > 0 ? t.na : t.nb) || 1, Math.floor(t.L / .6))); for (let i = 0; i < nw; i++) { const [cx1, cy1] = P(-t.L / 2 + (i + .5) * t.L / nw, s * (t.S / 2 + .1)); items.push(chairAt(cx1, cy1, rot + 180)); } }
+        return { s: 1, off: false, type: 'pod', st: t.st, why: pod.enc ? 'עמדה סגורה במחיצות כפי שמצויר: מחיצה פריימלס בצורת ח' : t.why, items };
       }
       /* the return goes in under the desk: the top rides on the return's cabinet, a manager's desk (owner's rule). Its return is measured from the desk's far edge */
       /* "מנהל" written in or by the desk (the PDF may hold Hebrew reversed): a manager's desk (v1.79.0) */
