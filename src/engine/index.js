@@ -5,7 +5,7 @@
 import { ico } from './icons.js';
 import { thumbTop, fabThumb } from './textures.js';
 import { controlsOf, optionValues, optionList, driverOf, isCustom, sanitize, readHash, writeHash, catItems } from './state.js';
-import { price, fmtPrice } from './pricing.js';
+import { price, requestPrice, fmtPrice } from './pricing.js';
 import { createViewer } from './viewer.js';
 import * as project from './project.js';
 import { bench } from '../families/bench.js';
@@ -209,13 +209,26 @@ function start(mount, product, cat, family, pend, rq) {
     for (const [k, html] of Object.entries(outs)) { const e = $(`[data-out="${k}"]`); if (e) e.innerHTML = html; }
     product.sections.forEach(s => { const e = $(`[data-val="${s.id}"]`), v = F.sectionValue(s.id); if (e && v !== undefined) e.innerHTML = v; });
     $('[data-out="code"]').textContent = code();
-    const p = priceNow(), pe = $('[data-out="price"]');
-    pe.hidden = !p.total && !p.quote;
-    if (p.quote) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר')}</span><b class="mrc-quote">לפי הצעת מחיר</b><small>${esc(p.note || 'מידה מיוחדת מתומחרת אישית. לחצו על "בקשת הצעת מחיר" ונחזור אליכם.')}</small>`;
-    else if (p.total) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר משוער')}</span><b>${fmtPrice(p.total, product.pricing.currency)}</b>${product.pricing.note ? `<small>${esc(product.pricing.note)}</small>` : ''}`;
+    drawPrice(priceNow());
+    refreshPrice();
   }
   const code = () => F.code();
   const priceNow = () => price(product, S, metrics());
+  const customKeys = () => controlsOf(product).filter(c => isCustom(c, S)).map(c => c.key);
+  /* paint the price box from a price object (cached, pending, or freshly fetched) */
+  function drawPrice(p) {
+    const pe = $('[data-out="price"]'); if (!pe) return;
+    pe.hidden = !p.total && !p.quote && !p.pending;
+    if (p.pending) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר משוער')}</span><b class="mrc-pending">מחשב…</b>`;
+    else if (p.quote) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר')}</span><b class="mrc-quote">לפי הצעת מחיר</b><small>${esc(p.note || 'מידה מיוחדת מתומחרת אישית. לחצו על "בקשת הצעת מחיר" ונחזור אליכם.')}</small>`;
+    else if (p.total) pe.innerHTML = `<span>${esc(product.pricing.label || 'מחיר משוער')}</span><b>${fmtPrice(p.total, product.pricing.currency)}</b>${product.pricing.note ? `<small>${esc(product.pricing.note)}</small>` : ''}`;
+  }
+  /* ask the server for the price of the current configuration, then repaint if it is still current */
+  let priceSeq = 0;
+  function refreshPrice() {
+    const mine = ++priceSeq, snap = JSON.stringify(S);
+    requestPrice(product, S, metrics(), customKeys()).then(p => { if (mine === priceSeq && snap === JSON.stringify(S)) drawPrice(p); });
+  }
   function summaryText() {
     const p = priceNow();
     return [NAME, ...F.summary(), p.quote ? (p.note ? 'לתמחור אישי' : 'מידה מיוחדת – לתמחור') : p.total ? `${product.pricing.label || 'מחיר משוער'}: ${fmtPrice(p.total, product.pricing.currency)}` : '', `קוד: ${code()}`].filter(Boolean).join(' | ');

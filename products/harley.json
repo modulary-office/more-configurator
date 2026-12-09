@@ -1044,21 +1044,10 @@
     }
   ],
   "pricing": {
-    "_help": "מחירון מודולר טק 11/2026: 1200 ₪ למטר רץ. markup = רווח, vat = מע״מ.",
-    "currency": "₪",
+    "viaServer": true,
     "label": "מחיר",
-    "note": "כולל מע״מ, לא כולל הובלה",
-    "markup": 100,
-    "vat": 18,
-    "roundTo": 10,
-    "rules": [
-      {
-        "type": "unit",
-        "label": "לפי מטר רץ",
-        "per": "runM",
-        "amount": 1200
-      }
-    ]
+    "currency": "₪",
+    "note": "כולל מע״מ, לא כולל הובלה"
   },
   "model": {
     "style": "corner",

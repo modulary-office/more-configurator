@@ -1,0 +1,1379 @@
+{
+ "_help": "מחירי ספק לפני מע״מ (שלדים: מחירון ייבוא מתכת Modulartech ינואר 2026; פלטות: מחירון ריהוט משרדי). markup = רווח, vat = מע״מ.",
+ "currency": "₪",
+ "label": "מחיר",
+ "note": "כולל מע״מ, לא כולל הובלה והרכבה",
+ "markup": 100,
+ "vat": 18,
+ "roundTo": 10,
+ "customQuote": false,
+ "rules": [
+  {
+   "type": "table",
+   "label": "שלד",
+   "dims": [
+    "d"
+   ],
+   "rows": [
+    {
+     "d": 60,
+     "price": 249,
+     "when": {
+      "frame": "intel",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 249,
+     "when": {
+      "frame": "intel",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 249,
+     "when": {
+      "frame": "intel",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 800,
+     "when": {
+      "frame": "intel",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 138,
+     "price": 900,
+     "when": {
+      "frame": "intel",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 118,
+     "price": 950,
+     "when": {
+      "frame": "intel",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1100,
+     "when": {
+      "frame": "intel",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 60,
+     "price": 249,
+     "when": {
+      "frame": "rose",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 249,
+     "when": {
+      "frame": "rose",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 249,
+     "when": {
+      "frame": "rose",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 800,
+     "when": {
+      "frame": "rose",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 138,
+     "price": 900,
+     "when": {
+      "frame": "rose",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 118,
+     "price": 950,
+     "when": {
+      "frame": "rose",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1100,
+     "when": {
+      "frame": "rose",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 60,
+     "price": 249,
+     "when": {
+      "frame": "lotus",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 249,
+     "when": {
+      "frame": "lotus",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 249,
+     "when": {
+      "frame": "lotus",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 800,
+     "when": {
+      "frame": "lotus",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 138,
+     "price": 900,
+     "when": {
+      "frame": "lotus",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 118,
+     "price": 950,
+     "when": {
+      "frame": "lotus",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1100,
+     "when": {
+      "frame": "lotus",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 70,
+     "price": 249,
+     "when": {
+      "frame": "x",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 249,
+     "when": {
+      "frame": "x",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 290,
+     "when": {
+      "frame": "verona",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 290,
+     "when": {
+      "frame": "verona",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 90,
+     "price": 390,
+     "when": {
+      "frame": "verona",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1100,
+     "when": {
+      "frame": "verona",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1250,
+     "when": {
+      "frame": "verona",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 60,
+     "price": 390,
+     "when": {
+      "frame": "latte",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 430,
+     "when": {
+      "frame": "latte",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 450,
+     "when": {
+      "frame": "latte",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1250,
+     "when": {
+      "frame": "latte",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1400,
+     "when": {
+      "frame": "latte",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 60,
+     "price": 400,
+     "when": {
+      "frame": "arco",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 440,
+     "when": {
+      "frame": "arco",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 480,
+     "when": {
+      "frame": "arco",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1150,
+     "when": {
+      "frame": "arco",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1300,
+     "when": {
+      "frame": "arco",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 60,
+     "price": 400,
+     "when": {
+      "frame": "quadro",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 440,
+     "when": {
+      "frame": "quadro",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 480,
+     "when": {
+      "frame": "quadro",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1150,
+     "when": {
+      "frame": "quadro",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1300,
+     "when": {
+      "frame": "quadro",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 70,
+     "price": 400,
+     "when": {
+      "frame": "joy-open",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 400,
+     "when": {
+      "frame": "joy-open",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1250,
+     "when": {
+      "frame": "joy-open",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1390,
+     "when": {
+      "frame": "joy-open",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 70,
+     "price": 450,
+     "when": {
+      "frame": "joy-closed",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 450,
+     "when": {
+      "frame": "joy-closed",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1250,
+     "when": {
+      "frame": "joy-closed",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1390,
+     "when": {
+      "frame": "joy-closed",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 70,
+     "price": 530,
+     "when": {
+      "frame": "bari",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 530,
+     "when": {
+      "frame": "bari",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 138,
+     "price": 1050,
+     "when": {
+      "frame": "bari",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 158,
+     "price": 1250,
+     "when": {
+      "frame": "bari",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1250,
+     "when": {
+      "frame": "bari",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 158,
+     "price": 1400,
+     "when": {
+      "frame": "bari",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 70,
+     "price": 530,
+     "when": {
+      "frame": "venice",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 530,
+     "when": {
+      "frame": "venice",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 90,
+     "price": 600,
+     "when": {
+      "frame": "venice",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 650,
+     "when": {
+      "frame": "play",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 750,
+     "when": {
+      "frame": "barcelona",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 120,
+     "price": 1550,
+     "when": {
+      "frame": "barcelona",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 138,
+     "price": 2200,
+     "when": {
+      "frame": "barcelona",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 80,
+     "price": 750,
+     "when": {
+      "frame": "gesher",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1100,
+     "when": {
+      "frame": "gesher",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 138,
+     "price": 1300,
+     "when": {
+      "frame": "gesher",
+      "layout": "pair"
+     }
+    },
+    {
+     "d": 118,
+     "price": 1550,
+     "when": {
+      "frame": "gesher",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 2200,
+     "when": {
+      "frame": "gesher",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 70,
+     "price": 850,
+     "when": {
+      "frame": "spider",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 850,
+     "when": {
+      "frame": "spider",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 118,
+     "price": 1250,
+     "when": {
+      "frame": "spider",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 138,
+     "price": 3200,
+     "when": {
+      "frame": "spider",
+      "layout": "bench"
+     }
+    },
+    {
+     "d": 60,
+     "price": 800,
+     "when": {
+      "frame": "electric",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 70,
+     "price": 800,
+     "when": {
+      "frame": "electric",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    },
+    {
+     "d": 80,
+     "price": 800,
+     "when": {
+      "frame": "electric",
+      "layout": [
+       "single",
+       "row"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "type": "fixed",
+   "label": "יחידת מגירות לשלוחה",
+   "amount": 350,
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "rtype": "att"
+   }
+  },
+  {
+   "type": "fixed",
+   "label": "יחידה עם דלת",
+   "amount": 300,
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "rped": "drd",
+    "rtype": "att"
+   }
+  },
+  {
+   "type": "fixed",
+   "label": "זוג פלחי חיבור",
+   "amount": 0,
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "rtype": "att"
+   }
+  },
+  {
+   "type": "option",
+   "label": "רוכבים (שולחנות נוספים בשורה)",
+   "key": "frame",
+   "per": "riders",
+   "amounts": {
+    "intel": 240,
+    "rose": 240,
+    "lotus": 240,
+    "verona": 270,
+    "latte": 410,
+    "arco": 390,
+    "quadro": 390,
+    "joy-closed": 400,
+    "bari": 470,
+    "venice": 490,
+    "barcelona": 690,
+    "gesher": 690,
+    "spider": 750
+   },
+   "when": {
+    "layout": "row"
+   }
+  },
+  {
+   "type": "option",
+   "label": "מנוע כפול",
+   "key": "motor",
+   "amounts": {
+    "single": 0,
+    "dual": 150
+   },
+   "when": {
+    "frame": "electric"
+   }
+  },
+  {
+   "type": "option",
+   "label": "צבע RAL מיוחד לשלד",
+   "key": "fcolor",
+   "per": "units",
+   "amounts": {
+    "9016": 0,
+    "9005": 0,
+    "7024": 0,
+    "5013": 0
+   },
+   "otherwise": 70,
+   "when": {
+    "layout": [
+     "single",
+     "row"
+    ]
+   }
+  },
+  {
+   "type": "option",
+   "label": "צבע RAL מיוחד לבנץ׳",
+   "key": "fcolor",
+   "amounts": {
+    "9016": 0,
+    "9005": 0,
+    "7024": 0,
+    "5013": 0
+   },
+   "otherwise": 120,
+   "when": {
+    "layout": [
+     "pair",
+     "bench"
+    ]
+   }
+  },
+  {
+   "type": "tiers",
+   "label": "פלטה: מלמין 28 מ״מ, קנט ישר",
+   "by": "perBoard",
+   "per": "tops",
+   "when": {
+    "top": "m28"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 350
+    },
+    {
+     "upTo": 2,
+     "amount": 215
+    },
+    {
+     "upTo": 3,
+     "amount": 160
+    },
+    {
+     "upTo": 4,
+     "amount": 135
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "פלטה: מלמין 17 מ״מ, קנט ישר",
+   "by": "perBoard",
+   "per": "tops",
+   "when": {
+    "top": "m17"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 250
+    },
+    {
+     "upTo": 2,
+     "amount": 155
+    },
+    {
+     "upTo": 3,
+     "amount": 125
+    },
+    {
+     "upTo": 4,
+     "amount": 110
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "פלטה: מלמין 24 מ״מ, קנט משופע",
+   "by": "perBoard",
+   "per": "tops",
+   "when": {
+    "top": "b24"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 450
+    },
+    {
+     "upTo": 2,
+     "amount": 280
+    },
+    {
+     "upTo": 3,
+     "amount": 225
+    },
+    {
+     "upTo": 4,
+     "amount": 195
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "פלטה: סנדוויץ׳ פורמייקה 28 מ״מ",
+   "by": "perBoard",
+   "per": "tops",
+   "when": {
+    "top": "f28"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 585
+    },
+    {
+     "upTo": 2,
+     "amount": 325
+    },
+    {
+     "upTo": 3,
+     "amount": 235
+    },
+    {
+     "upTo": 4,
+     "amount": 190
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "פלטה: MDF פורמייקה 28 מ״מ, קנט אפוקסי",
+   "by": "perBoard",
+   "per": "tops",
+   "when": {
+    "top": "mdf28"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 800
+    },
+    {
+     "upTo": 2,
+     "amount": 600
+    },
+    {
+     "upTo": 3,
+     "amount": 600
+    },
+    {
+     "upTo": 4,
+     "amount": 600
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "פלטה: MDF פורניר 30 מ״מ, קנט משופע",
+   "by": "perBoard",
+   "per": "tops",
+   "when": {
+    "top": "v30"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 1200
+    },
+    {
+     "upTo": 2,
+     "amount": 780
+    },
+    {
+     "upTo": 3,
+     "amount": 780
+    },
+    {
+     "upTo": 4,
+     "amount": 780
+    }
+   ]
+  },
+  {
+   "type": "unit",
+   "label": "תעלת תקשורת",
+   "per": "units",
+   "amount": 195,
+   "when": {
+    "tray": true,
+    "frame": [
+     "intel",
+     "rose",
+     "lotus",
+     "x",
+     "verona",
+     "latte",
+     "wood",
+     "arco",
+     "quadro",
+     "joy-open",
+     "joy-closed",
+     "bari",
+     "venice",
+     "play",
+     "barcelona",
+     "gesher",
+     "spider",
+     "trapez"
+    ]
+   }
+  },
+  {
+   "type": "tiers",
+   "label": "קסקט: מלמין 28 מ״מ, קנט ישר",
+   "by": "retPB",
+   "per": "retTop",
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "top": "m28",
+    "rtype": "att"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 350
+    },
+    {
+     "upTo": 2,
+     "amount": 215
+    },
+    {
+     "upTo": 3,
+     "amount": 160
+    },
+    {
+     "upTo": 4,
+     "amount": 135
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "קסקט: מלמין 17 מ״מ, קנט ישר",
+   "by": "retPB",
+   "per": "retTop",
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "top": "m17",
+    "rtype": "att"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 250
+    },
+    {
+     "upTo": 2,
+     "amount": 155
+    },
+    {
+     "upTo": 3,
+     "amount": 125
+    },
+    {
+     "upTo": 4,
+     "amount": 110
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "קסקט: מלמין 24 מ״מ, קנט משופע",
+   "by": "retPB",
+   "per": "retTop",
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "top": "b24",
+    "rtype": "att"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 450
+    },
+    {
+     "upTo": 2,
+     "amount": 280
+    },
+    {
+     "upTo": 3,
+     "amount": 225
+    },
+    {
+     "upTo": 4,
+     "amount": 195
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "קסקט: סנדוויץ׳ פורמייקה 28 מ״מ",
+   "by": "retPB",
+   "per": "retTop",
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "top": "f28",
+    "rtype": "att"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 585
+    },
+    {
+     "upTo": 2,
+     "amount": 325
+    },
+    {
+     "upTo": 3,
+     "amount": 235
+    },
+    {
+     "upTo": 4,
+     "amount": 190
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "קסקט: MDF פורמייקה 28 מ״מ, קנט אפוקסי",
+   "by": "retPB",
+   "per": "retTop",
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "top": "mdf28",
+    "rtype": "att"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 800
+    },
+    {
+     "upTo": 2,
+     "amount": 600
+    },
+    {
+     "upTo": 3,
+     "amount": 600
+    },
+    {
+     "upTo": 4,
+     "amount": 600
+    }
+   ]
+  },
+  {
+   "type": "tiers",
+   "label": "קסקט: MDF פורניר 30 מ״מ, קנט משופע",
+   "by": "retPB",
+   "per": "retTop",
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "top": "v30",
+    "rtype": "att"
+   },
+   "tiers": [
+    {
+     "upTo": 1,
+     "amount": 1200
+    },
+    {
+     "upTo": 2,
+     "amount": 780
+    },
+    {
+     "upTo": 3,
+     "amount": 780
+    },
+    {
+     "upTo": 4,
+     "amount": 780
+    }
+   ]
+  },
+  {
+   "type": "unit",
+   "label": "תיבת חשמל ו-USB עגולה",
+   "per": "pbox",
+   "amount": 280,
+   "final": true
+  },
+  {
+   "type": "table",
+   "label": "שלוחה 65 ס״מ",
+   "dims": [
+    "rw"
+   ],
+   "rows": [
+    {
+     "rw": 120,
+     "price": 750
+    },
+    {
+     "rw": 140,
+     "price": 900
+    },
+    {
+     "rw": 160,
+     "price": 1050
+    },
+    {
+     "rw": 180,
+     "price": 1200
+    },
+    {
+     "rw": 200,
+     "price": 1350
+    }
+   ],
+   "when": {
+    "layout": "single",
+    "ret": [
+     "right",
+     "left"
+    ],
+    "rtype": "ride"
+   }
+  },
+  {
+   "type": "unit",
+   "label": "סינר צניעות מלמין",
+   "per": "units",
+   "amount": 55,
+   "when": {
+    "apron": true,
+    "layout": [
+     "single",
+     "row"
+    ],
+    "frame": [
+     "intel",
+     "rose",
+     "lotus",
+     "x",
+     "verona",
+     "latte",
+     "wood",
+     "arco",
+     "quadro",
+     "joy-open",
+     "joy-closed",
+     "bari",
+     "venice",
+     "barcelona",
+     "gesher",
+     "spider",
+     "trapez",
+     "electric"
+    ]
+   }
+  },
+  {
+   "type": "fixed",
+   "label": "טריקה שקטה (4 מגירות)",
+   "amount": 400,
+   "when": {
+    "softclose": true,
+    "ret": [
+     "right",
+     "left"
+    ],
+    "rdrn": 4
+   }
+  },
+  {
+   "type": "fixed",
+   "label": "טריקה שקטה (3 מגירות)",
+   "amount": 300,
+   "when": {
+    "softclose": true,
+    "ret": [
+     "right",
+     "left"
+    ],
+    "rdrn": 3
+   }
+  }
+ ],
+ "quoteWhen": [
+  {
+   "frame": "wood"
+  },
+  {
+   "frame": "trapez"
+  },
+  {
+   "frame": "electric",
+   "motor": "mono"
+  },
+  {
+   "frame": "torino"
+  },
+  {
+   "frame": "napoli"
+  },
+  {
+   "frame": "sydney"
+  },
+  {
+   "top": "m40"
+  }
+ ],
+ "quoteNote": "הבחירה הזאת מתומחרת אישית. לחצו על \"בקשת הצעת מחיר\" ונחזור אליכם."
+}

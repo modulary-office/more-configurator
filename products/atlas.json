@@ -951,9 +951,9 @@
     }
   ],
   "pricing": {
-    "currency": "₪",
+    "viaServer": true,
     "label": "מחיר",
-    "rules": []
+    "currency": "₪"
   },
   "model": {
     "d": 100,

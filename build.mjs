@@ -16,4 +16,29 @@ await build({
 });
 await build({ entryPoints: ['src/planner/planner.css'], bundle: true, minify: true, outfile: `${OUT}/planner.min.css` });
 await build({ entryPoints: ['src/engine/mrcfg.css'], bundle: true, minify: true, outfile: `${OUT}/mrcfg.min.css` });
+
+// Obfuscate the JS bundles so the algorithm is hard to read in the browser. Set OBFUSCATE=0 to skip (faster local builds).
+// The three.js import line must stay intact (it is an external ESM import), so we protect it and restore it after.
+if (process.env.OBFUSCATE !== '0') {
+  const { readFile, writeFile } = await import('node:fs/promises');
+  const JO = (await import('javascript-obfuscator')).default;
+  for (const name of ['mrcfg.min.js', 'planner.min.js', 'duo-bench.min.js']) {
+    const file = `${OUT}/${name}`;
+    let code;
+    try { code = await readFile(file, 'utf8'); } catch { continue; }
+    const imports = [];
+    code = code.replace(/^\s*import[^;]*?;/gm, m => { imports.push(m); return `/*__IMP${imports.length - 1}__*/`; });
+    const res = JO.obfuscate(code, {
+      compact: true, target: 'browser',
+      stringArray: true, stringArrayThreshold: 0.8, stringArrayEncoding: ['base64'], stringArrayRotate: true, stringArrayShuffle: true,
+      splitStrings: true, splitStringsChunkLength: 10,
+      identifierNamesGenerator: 'mangled', numbersToExpressions: true,
+      simplify: true, transformObjectKeys: false, selfDefending: false,
+    });
+    let out = res.getObfuscatedCode().replace(/\/\*__IMP(\d+)__\*\//g, (_, i) => imports[+i]);
+    if (!out.trimStart().startsWith('import')) out = imports.join('') + out;   // keep ESM imports hoisted to the top
+    await writeFile(file, out);
+  }
+  console.log('obfuscated', OUT);
+}
 console.log('built', OUT);

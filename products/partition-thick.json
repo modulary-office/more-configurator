@@ -336,23 +336,9 @@
     }
   ],
   "pricing": {
-    "_help": "כל הסכומים בשקלים. המחיר מוצג ללקוח רק כשהסכום הכולל גדול מ-0.",
-    "currency": "₪",
+    "viaServer": true,
     "label": "מחיר משוער",
-    "note": "לא כולל הובלה והרכבה",
-    "rules": [
-      {
-        "type": "unit",
-        "label": "למטר רץ",
-        "per": "lengthM",
-        "amount": 0
-      },
-      {
-        "type": "unit",
-        "label": "פלטה",
-        "per": "tops",
-        "amount": 0
-      }
-    ]
+    "currency": "₪",
+    "note": "לא כולל הובלה והרכבה"
   }
 }
