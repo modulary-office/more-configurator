@@ -6,7 +6,7 @@ import { easeBox } from '../engine/geo.js';
    follow the length and the outline of the top. Optional integral power / data boxes in the top.
    State: shape · w (length, cm) · d (depth, cm) · decor · edge · edgec · ecol · legs · ral · box */
 import { topTexture, slabTexture, thumbTop } from '../engine/textures.js';
-import { makeChair, chairTone } from '../engine/chair.js';
+import { makeChair, makeCafeChair, chairTone } from '../engine/chair.js';
 
 
 const FALLBACK = { id: '', he: '', hex: '#2b2b2d' };
@@ -21,6 +21,7 @@ const PEDESTAL = k => k === 'cone' || k === 'wave' || k === 'pizza' || k === 'bo
 /* one top up to 240 × 120 cm; a bigger table is made of two or more tops, none longer than 240 cm */
 const partsOf = (w, d) => (w <= 240 && d <= 120) ? 1 : Math.max(2, Math.ceil(w / 240 - 1e-6));
 /* seats along each long side and at each end */
+const CAFE = { olive: '#6a6455', black: '#1f1f20', white: '#ecebe6', grey: '#8d8f92' };
 const seatPlan = S => ({ side: Math.max(1, Math.floor((S.w - (S.shape === 'ellipse' || S.shape === 'oval' ? S.d * .6 : 0)) / 65)), end: S.d >= 100 ? (S.d >= 160 ? 2 : 1) : 0 });
 /* power boxes: one in the middle up to 240 cm, above that one on each side */
 const boxesOf = S => S.box ? (S.w <= 240 ? 1 : 2) : 0;
@@ -58,7 +59,7 @@ export const meeting = {
   ui(product, cat, S) {
     const { DEC, RAL } = lists(cat), circle = circleOf(product, S);
     const dec = () => byId(DEC, S.decor), ral = () => byId(RAL, S.ral), ecol = () => byId(RAL, S.ecol);
-    const seats = () => { const { side, end } = seatPlan(S); return 2 * side + 2 * end; };
+    const seats = () => { if (circle) return Math.max(2, Math.min(8, +S.seats || (S.w <= 105 ? 4 : S.w <= 125 ? 5 : 6))); const { side, end } = seatPlan(S); return 2 * side + 2 * end; };
     const parts = () => partsOf(S.w, S.d);
     const midTxt = () => !PEDESTAL(S.legs) && S.w > 320 ? `, תמיכה פנימית: ${MIDS[S.mid] || MIDS.cabinet}` : '';
     const edgeTxt = () => `${EDGES[S.edge] || EDGES.straight}, ${S.edgec === 'color' ? `RAL ${ecol().id} ${ecol().he}` : 'PVC תואם'}`;
@@ -227,7 +228,11 @@ export const meeting = {
         hotPts.extra = V(nb === 1 ? 0 : -L / 4, yT + .01, 0);
       }
       /* chairs, for scale only: as many as the seat count, along the outline */
-      if (S.chairs) {
+      if (S.chairs && product.model && product.model.circle) {
+        /* a round table: the chairs stand round it, evenly – as many as chosen (four by default up to 100 cm) */
+        const nS = Math.max(2, Math.min(8, +S.seats || (L <= 1.05 ? 4 : L <= 1.25 ? 5 : 6))), cafe = S.chairk !== 'office', tone = chairTone(byId(DEC, S.decor).base, hexOf(S.ral));
+        for (let i = 0; i < nS; i++) { const a = i / nS * Math.PI * 2 + (nS === 4 ? Math.PI / 4 : 0), rr = L / 2 + (cafe ? .2 : .3), c = cafe ? makeCafeChair(THREE, CAFE[S.chairc] || CAFE.olive) : makeChair(THREE, tone); c.position.set(Math.sin(a) * rr, 0, Math.cos(a) * rr); c.rotation.y = a; G.chairs.add(c); }
+      } else if (S.chairs) {
         const { side, end } = seatPlan(S), tone = chairTone(byId(DEC, S.decor).base, hexOf(S.ral));
         const span = L - (shape === 'ellipse' || shape === 'oval' ? D * .6 : .3);
         for (let i = 0; i < side; i++) { const x = -span / 2 + (i + .5) * span / side, z = halfDepth(shape, L, D, x) + .3; [1, -1].forEach(q => { const c = makeChair(THREE, tone); c.position.set(x, 0, q * z); c.rotation.y = q > 0 ? 0 : Math.PI; G.chairs.add(c); }); }

@@ -1,0 +1,50 @@
+{
+  "id": "tuli",
+  "name": "כיסא טולי",
+  "family": "taskchair",
+  "codePrefix": "TL",
+  "model": {
+    "kind": "tuli"
+  },
+  "subtitle": "כיסא לעובד ולמנהל: גב רשת גבוה, תמיכה לגב התחתון, משענת ראש, ידיות מתכווננות ובסיס ניילון שחור עם 5 גלגלים.",
+  "note": "הגוונים במסך להמחשה.",
+  "defaults": {
+    "head": true,
+    "arms": "t"
+  },
+  "sections": [
+    {
+      "id": "head",
+      "title": "משענת ראש",
+      "controls": [
+        {
+          "type": "toggle",
+          "key": "head",
+          "title": "משענת ראש",
+          "sub": "מתכווננת, על מוט מאחורי הגב"
+        }
+      ]
+    },
+    {
+      "id": "arms",
+      "title": "ידיות",
+      "controls": [
+        {
+          "type": "seg",
+          "key": "arms",
+          "label": "ידיות",
+          "options": [
+            {
+              "v": "t",
+              "label": "ידיות T מתכווננות"
+            },
+            {
+              "v": "none",
+              "label": "בלי ידיות"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

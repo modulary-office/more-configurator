@@ -322,7 +322,7 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
     const group = gap => { const cl = []; at.forEach(([a, ac, cu]) => { const c = cl[cl.length - 1]; if (c && a - c.b < gap) { c.b = a; c.n++; c.lo = Math.min(c.lo, ac); c.hi = Math.max(c.hi, ac); c.cu += cu; } else cl.push({ a, b: a, n: 1, lo: ac, hi: ac, cu }); }); return cl; };
     const mid = c => (c.a + c.b) / 2;
     /* chairs standing shoulder to shoulder (round a meeting table) merge into one long group: split it, about 66 cm a chair */
-    const split = c => { const k = Math.max(1, Math.round((c.b - c.a + .1) / .66)); return [...Array(k).keys()].map(i => c.a + (c.b - c.a) * (i + .5) / k); };
+    const split = c => { const k = Math.max(1, Math.round((c.b - c.a + .1) / .6));   /* about 60 cm a chair (v1.79.0: three chairs along a 210 table were read as two at 66) */ return [...Array(k).keys()].map(i => c.a + (c.b - c.a) * (i + .5) / k); };
     const sg = group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3);
     /* how many chairs stand on this side: chairs side by side merge into one wide group, so count by width (a chair with its arms is about 60 cm, two guest chairs over a metre) */
     const runs = []; sg.forEach(c => { const r = runs[runs.length - 1]; if (r && c.a - r.b < .22) r.b = c.b; else runs.push({ a: c.a, b: c.b }); });
@@ -333,7 +333,12 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
     for (let a = -hl; a <= hl; a += 2 / f) for (let d = d0; d <= d1; d += 2 / f) { const x = Math.round((t.cx + t.ux * a + nx * d) * f), y = Math.round((t.cy + t.uy * a + ny * d) * f); k++; if (x >= 0 && y >= 0 && x < Wd && y < Hd && g[y * Wd + x] < 170) n++; }
     return n / Math.max(1, k); };
   const others = out.concat(extra);
-  const blocked = (t, s) => others.some(o => o !== t && o !== t.ret && Math.hypot(o.cx - (t.cx - t.uy * s * (t.S / 2 + .35) / mpp), o.cy - (t.cy + t.ux * s * (t.S / 2 + .35) / mpp)) * mpp < Math.max(o.S, .5));
+  /* a side is blocked when another table stands right in front of it: its centre close by, or its box reaching into the first 45 cm of that side's strip
+     (a meeting table butting onto a manager's desk: its chairs are not the desk's guests – v1.79.0) */
+  const inStrip = (t, s, o) => { if (o.x0 === undefined) return false; const nx = -t.uy * s, ny = t.ux * s, pts = [[o.x0, o.y0], [o.x1, o.y0], [o.x1, o.y1], [o.x0, o.y1], [o.cx, o.cy]];
+    const al = pts.map(([x, y]) => ((x - t.cx) * t.ux + (y - t.cy) * t.uy) * mpp), ac = pts.map(([x, y]) => ((x - t.cx) * nx + (y - t.cy) * ny) * mpp);
+    return Math.max(...ac) > t.S / 2 - .02 && Math.min(...ac) < t.S / 2 + .45 && Math.max(...al) > -t.L * .45 && Math.min(...al) < t.L * .45; };
+  const blocked = (t, s) => others.some(o => o !== t && o !== t.ret && (Math.hypot(o.cx - (t.cx - t.uy * s * (t.S / 2 + .35) / mpp), o.cy - (t.cy + t.ux * s * (t.S / 2 + .35) / mpp)) * mpp < Math.max(o.S, .5) || (o.kind === 'meeting' || o.wide || o.L >= 2) && inStrip(t, s, o)));
   if (cIdx) { out.forEach(t => {
     const E = { strong: [], weak: [], count: 0 }, a0 = blocked(t, 1) ? E : curvesIn(t, 1), b0 = blocked(t, -1) ? E : curvesIn(t, -1), A = a0.strong, Bc = b0.strong;
     if (t.kind === 'meeting') { t.chairs = [A, Bc]; return; }
@@ -343,7 +348,9 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
     const cnt = arr => { let k = 0, last = -9; [...arr].sort((x, y) => x - y).forEach(v => { if (v - last >= .62) { k++; last = v; } }); return k; };
     const a = a0.count || (Bc.length ? cnt(a0.weak) : 0), b = b0.count || (A.length ? cnt(b0.weak) : 0);
 
-    t.seen = !!(a || b);
+    t.seen = !!(a || b); t.na = a; t.nb = b;
+    /* two chairs and more on each long side: people sit facing one another across it, a meeting table (v1.79.0) */
+    if (a >= 2 && b >= 2 && t.L >= 2.0) { t.meetLike = true; const k0 = t.kind; t.kind = 'meeting'; t.chairs = [blocked(t, 1) ? [] : curvesIn(t, 1).strong, blocked(t, -1) ? [] : curvesIn(t, -1).strong]; t.kind = k0; }
     if (a && b) { t.sit = a <= b ? 1 : -1; t.guests = Math.min(2, Math.max(a, b)); if (a === b && a > 1) t.unsure = 'מספר שווה של כיסאות משני הצדדים: לא ברור מי העובד'; }
     else { t.sit = a ? 1 : -1; t.guests = 0; } });
     return; }
@@ -442,9 +449,20 @@ export async function pdfShapes(pdfjs, bytes, s) {
       thin.push(hz ? { cx: c, cy: mid, w: len, h: g, hz } : { cx: mid, cy: c, w: g, h: len, hz });
     }
   }
+  /* a box filled with hatching (a column, a wall's section, a drain in the facade) has many slanted strokes inside, not just its own two diagonals:
+     it is structure, never a cabinet (v1.79.0, from the יעל תקשורת drawing: the red cross-hatched columns were taken for cabinets) */
+  { const SG = 12, sIdx = new Map(); sl.forEach(q => { const mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2, k = Math.floor(mx / SG) + ',' + Math.floor(my / SG); (sIdx.get(k) || sIdx.set(k, []).get(k)).push(q); });
+    for (const r of rects) { const x0 = r.cx - r.w / 2 + r.w * .04, x1 = r.cx + r.w / 2 - r.w * .04, y0 = r.cy - r.h / 2 + r.h * .04, y1 = r.cy + r.h / 2 - r.h * .04, dg = Math.hypot(r.w, r.h); let n = 0;
+      for (let gx = Math.floor(x0 / SG); gx <= Math.floor(x1 / SG); gx++) for (let gy = Math.floor(y0 / SG); gy <= Math.floor(y1 / SG); gy++) for (const q of sIdx.get(gx + ',' + gy) || []) {
+        const mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2; const ln = Math.hypot(q[2] - q[0], q[3] - q[1]), ad = Math.abs(q[2] - q[0]) / Math.max(1e-6, Math.abs(q[3] - q[1]));
+        if (mx > x0 && mx < x1 && my > y0 && my < y1 && ln < dg * .85 && ln >= Math.min(r.w, r.h) * .5 && ad > .6 && ad < 1.7) n++; }
+      r.hatch = n >= 4; if (r.hatch) r.x = false; } }
+  /* round tables: a closed curve as wide as it is high (a circle drawn in one path) */
+  const rounds = []; subs.forEach(sp => { if (!sp.c || sp.p.length < 3) return; const a = sp.p[0], z = sp.p[sp.p.length - 1], xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    if (w < 4 || Math.abs(w - h) > Math.max(w, h) * .08 || Math.hypot(a[0] - z[0], a[1] - z[1]) > w * .04) return; rounds.push([(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, (w + h) / 2]); });
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5], i.str.trim()]; }); } catch (e) {}
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl };
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])) };
 }
 
 /* ---------- stairs and ramps (v1.66.0, from the drawing-conventions study of 6 Dec 2026) ---------- */
@@ -680,8 +698,10 @@ export function scaleFromDims(sh, s) {
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
-  const cm = v => v * mpp * 100, DW = [120, 140, 150, 160, 170, 180, 200], DD = [60, 65, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
+  /* desk lengths: 90–200 (a 90×65 cell of a workstation block, 175/80 written on many drawings – v1.79.0) */
+  const cm = v => v * mpp * 100, DW = [90, 100, 110, 120, 130, 140, 150, 160, 170, 175, 180, 190, 200], DD = [60, 65, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
+  rects = rects.filter(r => !r.hatch);   /* hatched boxes are structure (v1.79.0) */
   for (const r of rects) {
     const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)), hz = r.w >= r.h;
     const b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
@@ -691,11 +711,16 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
+    /* 205–240 long and 70–85 deep: a big manager's desk, or a meeting table for six (210/80). The chairs decide later: chairs on both long sides make it a meeting table (v1.79.0) */
+    else if (L >= 203 && L <= 242 && S >= 68 && S < 85) tables.push({ ...b, kind: 'desk', wide: true, st: 'ok', why: '' });
     else if (L >= 50 && L <= 160 && S >= 35 && S <= 65.5) rets.push({ ...b, kind: 'ret' });   /* any box standing at the end of a desk, whatever is written in it ("מדפסת"), is its return (owner's rule) */
   }
   /* a "meeting table" that is really a group of desks standing face to face: its rectangle is filled by desk-sized boxes (two and more), or cut by lines
      running right across it into desk-sized cells. The big rectangle is dropped and the cells are the desks (owner's rule) */
-  { const deskLike = (l, s2) => l >= 100 && l <= 205 && s2 >= 55 && s2 <= 92, e = .04 / mpp;
+  { const deskLike = (l, s2) => l >= 85 && l <= 205 && s2 >= 55 && s2 <= 92, e = .04 / mpp;
+    /* the same for a desk-sized box: two 90×65 cells back to back with a screen between them make a 137×90 box that is not one desk (v1.79.0) */
+    for (const m of tables.filter(t => t.kind === 'desk')) { const inn = rects.filter(r => !r.x && r.cx - r.w / 2 > m.x0 - e && r.cx + r.w / 2 < m.x1 + e && r.cy - r.h / 2 > m.y0 - e && r.cy + r.h / 2 < m.y1 + e && Math.abs(r.w * r.h - (m.x1 - m.x0) * (m.y1 - m.y0)) > (m.x1 - m.x0) * (m.y1 - m.y0) * .15 && deskLike(cm(Math.max(r.w, r.h)), cm(Math.min(r.w, r.h))));
+      const apart = inn.filter((r, i) => !inn.slice(0, i).some(o => Math.hypot(o.cx - r.cx, o.cy - r.cy) * mpp < .3)); if (apart.length >= 2) m.drop = true; }
     for (const m of tables.filter(t => t.kind === 'meeting')) {
       const inn = rects.filter(r => !r.x && r.cx - r.w / 2 > m.x0 - e && r.cx + r.w / 2 < m.x1 + e && r.cy - r.h / 2 > m.y0 - e && r.cy + r.h / 2 < m.y1 + e && deskLike(cm(Math.max(r.w, r.h)), cm(Math.min(r.w, r.h))));
       const W = m.x1 - m.x0, H = m.y1 - m.y0;
@@ -716,6 +741,11 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
         const L = cm(Math.max(w, h)), S = cm(Math.min(w, h)), hz = w >= h, std = is(L, DW, 1.5) && is(S, DD, 1.5);
         tables.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: c[0], x1: c[2], y0: c[1], y1: c[3], kind: 'desk', st: std ? 'ok' : 'check', why: std ? '' : `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` }); } }
     for (let i = tables.length - 1; i >= 0; i--) if (tables[i].drop) tables.splice(i, 1); }
+  /* a sink drawn in a table (a small box with a round tap or drain in it) makes it a kitchen island or a bar with a sink: never a meeting table or a desk (owner's rule, v1.79.0) */
+  if (lines && lines.curves) for (const t of tables) { if (t.drop) continue;
+    t.sink = rects.some(q => { const ql = cm(Math.max(q.w, q.h)), qs = cm(Math.min(q.w, q.h)); if (ql < 30 || ql > 100 || qs < 25 || qs > 70 || q.w * q.h > (t.x1 - t.x0) * (t.y1 - t.y0) * .35) return false;
+      if (!(q.cx - q.w / 2 > t.x0 - 1 && q.cx + q.w / 2 < t.x1 + 1 && q.cy - q.h / 2 > t.y0 - 1 && q.cy + q.h / 2 < t.y1 + 1)) return false;
+      return lines.curves.some(c => c[3] && c[2] * mpp < .12 && Math.abs(c[0] - q.cx) < q.w / 2 && Math.abs(c[1] - q.cy) < q.h / 2); }); }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
@@ -724,6 +754,23 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   if (seats.length) { const on = o => seats.some(c => Math.abs(c.cx - o.cx) < c.w / 2 && Math.abs(c.cy - o.cy) < c.h / 2);
     for (let i = rets.length - 1; i >= 0; i--) if (on(rets[i])) rets.splice(i, 1);
     for (let i = cabs.length - 1; i >= 0; i--) if (on(cabs[i])) cabs.splice(i, 1); }
+  /* an X drawn without a closed box of its own (its sides are a wall, a desk's end or lines drawn in pieces): two diagonals spanning the same rectangle.
+     Still the owner's cabinet mark (v1.79.0, the cabinet beside the reception counter of the יעל תקשורת drawing) */
+  if (lines && lines.sl) { const K = 4, idx = new Map(), bbx = q => [Math.min(q[0], q[2]), Math.min(q[1], q[3]), Math.max(q[0], q[2]), Math.max(q[1], q[3])], key = b => b.map(v => Math.round(v / K)).join(',');
+    const pos = [], neg = []; lines.sl.forEach(q => { const len = Math.hypot(q[2] - q[0], q[3] - q[1]) * mpp; if (len < .5 || len > 2.8) return; ((q[2] - q[0]) * (q[3] - q[1]) > 0 ? pos : neg).push(q); });
+    neg.forEach(q => { const b = bbx(q); idx.set(key(b), b); });
+    const more = [];
+    for (const q of pos) { const b = bbx(q); let hit = null;
+      for (let i = -1; i <= 1 && !hit; i++) for (let j = -1; j <= 1 && !hit; j++) for (let k = -1; k <= 1 && !hit; k++) for (let l = -1; l <= 1 && !hit; l++) { const kk = [Math.round(b[0] / K) + i, Math.round(b[1] / K) + j, Math.round(b[2] / K) + k, Math.round(b[3] / K) + l].join(','); if (idx.has(kk)) hit = idx.get(kk); }
+      if (!hit) continue;
+      const x0 = (b[0] + hit[0]) / 2, y0 = (b[1] + hit[1]) / 2, x1 = (b[2] + hit[2]) / 2, y1 = (b[3] + hit[3]) / 2, w = cm(x1 - x0), h = cm(y1 - y0), L = Math.max(w, h), S = Math.min(w, h);
+      if (S < 28 || S > 75 || L < 40 || L > 260 || L / S < 1.2) continue;
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (cabs.concat(more).some(c => Math.hypot(c.cx - cx, c.cy - cy) * mpp < .15)) continue;
+      /* hatching is many strokes, a cabinet only its two */
+      const n = lines.sl.filter(o => { const mx = (o[0] + o[2]) / 2, my = (o[1] + o[3]) / 2; return mx > x0 + 2 && mx < x1 - 2 && my > y0 + 2 && my < y1 - 2; }).length; if (n > 3) continue;
+      if (T.some(t => cx > t.x0 && cx < t.x1 && cy > t.y0 && cy < t.y1)) continue;
+      const hz = w >= h; more.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0, x1, y0, y1, st: S > 65 ? 'check' : 'ok', why: S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '', open: true }); }
+    cabs.push(...more); }
   /* a cabinet is drawn with straight lines only. Three curved pieces and more inside an X box (rounded corners, a back, arms) say a chair: marked for a look */
   if (lines && lines.curves) for (const c of cabs) { if (c.x0 === undefined || c.st !== 'ok') continue; const g = .02 / mpp;
     const k = lines.curves.filter(q => q[3] && q[2] * mpp <= .7 && q[0] > c.x0 + g && q[0] < c.x1 - g && q[1] > c.y0 + g && q[1] < c.y1 - g).length;

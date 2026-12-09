@@ -17,7 +17,10 @@
     "ral": "9005",
     "box": false,
     "mid": "cabinet",
-    "chairs": false
+    "chairs": false,
+    "seats": 4,
+    "chairk": "cafe",
+    "chairc": "olive"
   },
   "sections": [
     {
@@ -65,6 +68,81 @@
           "key": "chairs",
           "title": "להציג עם כיסאות",
           "sub": "להמחשת פרופורציה בלבד. הכיסאות אינם חלק מההזמנה"
+        },
+        {
+          "type": "seg",
+          "key": "seats",
+          "label": "כמה כיסאות",
+          "showWhen": {
+            "chairs": true
+          },
+          "options": [
+            {
+              "v": 2,
+              "label": "2"
+            },
+            {
+              "v": 3,
+              "label": "3"
+            },
+            {
+              "v": 4,
+              "label": "4"
+            },
+            {
+              "v": 5,
+              "label": "5"
+            },
+            {
+              "v": 6,
+              "label": "6"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "chairk",
+          "label": "סוג הכיסא",
+          "showWhen": {
+            "chairs": true
+          },
+          "options": [
+            {
+              "v": "cafe",
+              "label": "כיסא פלסטיק"
+            },
+            {
+              "v": "office",
+              "label": "כיסא משרדי"
+            }
+          ]
+        },
+        {
+          "type": "seg",
+          "key": "chairc",
+          "label": "צבע הכיסא",
+          "showWhen": {
+            "chairs": true,
+            "chairk": "cafe"
+          },
+          "options": [
+            {
+              "v": "olive",
+              "label": "זית"
+            },
+            {
+              "v": "grey",
+              "label": "אפור"
+            },
+            {
+              "v": "black",
+              "label": "שחור"
+            },
+            {
+              "v": "white",
+              "label": "לבן"
+            }
+          ]
         }
       ]
     },
