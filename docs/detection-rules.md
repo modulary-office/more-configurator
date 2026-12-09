@@ -288,3 +288,4 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - ארון גבוה שמסומן באלכסון אחד: לא מוצע כארון.
 - תיבת X שסגורה בקירות משלושה צדדים (פיר בגרעין הבניין): בדיקת הנישה פועלת רק על שולחנות.
 - לוח חשמל (מלבן צר עם קווים צפופים) ועמדת כיבוי שקועה (75 × 30): הראשון צר מדי כדי להיקרא כארון, והשני מסומן ממילא "דורש בדיקה" כארון רדוד.
+- Frameless chosen (v1.79.1): a row of facing pairs is one frameless partition with cells on both sides (shape H), up to six modules each, its screens not placed again.

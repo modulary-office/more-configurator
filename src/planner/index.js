@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.80.0';
+const PVER = '1.80.1';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -97,7 +97,7 @@ function boot() {
     <aside class="mpl-side"><h3>פריטים בחלל</h3><div class="mpl-warn"></div><div class="mpl-list"></div>
       <div class="mpl-foot"><button class="mpl-b" data-a="copy">העתקת רשימה</button><button class="mpl-b" data-a="save" title="מוריד קובץ אחד עם השרטוט וכל הפריטים, כדי לפתוח את התכנון במחשב אחר או לשמור אותו בתיק הלקוח">שמירה כקובץ</button><button class="mpl-b" data-a="open" title="פותח תכנון שנשמר כקובץ">פתיחת קובץ</button><button class="mpl-b" data-a="new">תכנון חדש</button></div></aside>
   </div>
-  <div class="mpl-cfg" hidden><div class="mpl-cfgbar"><b></b><span class="mpl-sp"></span><button class="mpl-b" data-a="cfg-cancel">ביטול</button><button class="mpl-b mpl-pri" data-a="cfg-ok">הצב בשרטוט</button></div><div class="mpl-legs" hidden></div><div class="mpl-cfgbody"></div></div>
+  <div class="mpl-cfg" hidden><div class="mpl-cfgbar"><b></b><span class="mpl-sp"></span><button class="mpl-b" data-a="cfg-cancel">→ חזרה לשרטוט</button><button class="mpl-b mpl-pri" data-a="cfg-ok">הצב בשרטוט</button></div><div class="mpl-legs" hidden></div><div class="mpl-cfgbody"></div></div>
   <div class="mpl-toast" hidden></div>
   <input type="file" hidden data-f="plan" accept="image/*,application/pdf,.pdf"><input type="file" hidden data-f="proj" accept=".json,application/json">`;
   document.body.appendChild(el);
@@ -824,7 +824,7 @@ function boot() {
     found = found.filter(t => !(t.kind === 'desk' && t.L < 1.15 && !t.ret && !faces(t)));
     /* a booth (frameless ח) only in an open space: a desk alone in a room, by its glass wall, stays a desk (v1.79.0) */
     found.forEach(t => { t.open = t.kind === 'desk' && (faces(t) || besideOf(t)); });
-    if (podMode !== 'frameless') found.forEach(t => { if (t.kind !== 'desk' || t.mate || t.skip || t.ret) return;
+    found.forEach(t => { if (t.kind !== 'desk' || t.mate || t.skip || t.ret) return;
       const m = found.find(o => o !== t && o.kind === 'desk' && !o.mate && !o.skip && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
         && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && Math.abs(Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S) < .1);
       if (m) { t.mate = m; m.skip = true; } });
@@ -835,8 +835,10 @@ function boot() {
       const used = new Set();
       for (const t of prs) { if (used.has(t)) continue; const run = [t]; used.add(t); let grow = true;
         while (grow) { grow = false; for (const o of prs) if (!used.has(o) && run.some(r => next(r, o))) { run.push(o); used.add(o); grow = true; } }
-        if (run.length < 2) continue;
         run.sort((a, z) => (mid(a)[0] - mid(z)[0]) * t.ux + (mid(a)[1] - mid(z)[1]) * t.uy);
+        /* frameless chosen: the whole row is one frameless partition with cells on both sides (shape H), up to six modules each (owner's example, v1.79.0) */
+        if (podMode === 'frameless') { for (let i = 0; i < run.length; i += 6) { const g = run.slice(i, i + 6); g[0].hrun = g; g.slice(1).forEach(q => { q.skip = true; }); } continue; }
+        if (run.length < 2) continue;
         for (let i = 0; i < run.length; i += 2) { const g = run.slice(i, i + 2); if (g.length < 2) break; g[0].group = g; g[1].skip = true; } } }
     /* desks standing end to end with all the chairs on one side, closed along their front by one line (the counter's front panel): a reception counter for as many people (owner's rule, v1.79.0) */
     if (shapeC && shapeC.sh) { const mm = mpp(), dk = found.filter(t => t.kind === 'desk' && !t.mate && !t.skip && !t.ret && t.seen && t.sit);
@@ -866,6 +868,14 @@ function boot() {
       found = found.filter(t => !(t.kind === 'meeting' && t.x0 !== undefined && !(t.chairs && t.chairs[0].length + t.chairs[1].length) && isRamp(ln, mpp(), t, shapeC.sh.texts))); }
     const res = found.filter(t => !t.skip).map(t => {
       const nx = -t.uy, ny = t.ux, P = (a, d) => [t.cx + (t.ux * a + nx * d) / mpp(), t.cy + (t.uy * a + ny * d) / mpp()];
+      if (t.hrun) { const ds = t.hrun.flatMap(q => [q, q.mate]), mx = ds.reduce((k, q) => k + q.cx, 0) / ds.length, my = ds.reduce((k, q) => k + q.cy, 0) / ds.length, n = t.hrun.length;
+        const st = sanitize(pdPod.product, pdPod.cat, { ...pdPod.product.defaults, shape: 'H', n, w: fitW(t.L * 100, [80, 100, 120, 140, 160, 180]), d: 120, top: 'yes', topd: snap(t.S * 100, [60, 70, 80]) });
+        const W = n * st.w / 100, Dp = 2 * st.d / 100;
+        /* the screens drawn round these desks are this partition: none of them is placed again on its own */
+        if (pr && pr.parts) { const g = .1 / mpp(); pr.parts.forEach(q => { if (ds.some(d => d.x0 - g < q.x1 && q.x0 - g < d.x1 && d.y0 - g < q.y1 && q.y0 - g < d.y1)) q.used = true; }); }
+        const items = [{ src: { product: 'partition-frameless', name: 'מחיצה פריימלס', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
+        ds.forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(q.cx + nx * s2 * (q.S / 2 + .3) / mpp(), q.cy + ny * s2 * (q.S / 2 + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
+        return { s: 1, off: false, type: 'pod', st: 'ok', why: `${n * 2} עמדות בשורה אחת של מחיצה פריימלס, תאים משני הצדדים`, items }; }
       if (t.group) { const ds = t.group.flatMap(q => [q, q.mate]), mx = ds.reduce((k, q) => k + q.cx, 0) / ds.length, my = ds.reduce((k, q) => k + q.cy, 0) / ds.length;
         const W = t.L * 2, Dp = t.S * 2 + Math.max(0, Math.abs((t.mate.cx - t.cx) * -t.uy + (t.mate.cy - t.cy) * t.ux) * mpp() - t.S);
         const st = sanitize(pdBench.product, pdBench.cat, { ...pdBench.product.defaults, layout: 'bench', w: Math.round(W * 100), d: snap(Dp * 100, [118, 138]), scr: DET.pod === 'desk' });
