@@ -22,10 +22,11 @@ await build({ entryPoints: ['src/engine/mrcfg.css'], bundle: true, minify: true,
 if (process.env.OBFUSCATE !== '0') {
   const { readFile, writeFile } = await import('node:fs/promises');
   const JO = (await import('javascript-obfuscator')).default;
-  for (const name of ['mrcfg.min.js', 'planner.min.js', 'duo-bench.min.js']) {
+  for (const name of ['planner.min.js']) {   /* only the planner holds the algorithm; the engine stays plain and light */
     const file = `${OUT}/${name}`;
     let code;
     try { code = await readFile(file, 'utf8'); } catch { continue; }
+    await writeFile(file.replace('.min.js', '.plain.min.js'), code);   /* the plain build stays next to it, to go back by changing one file name */
     const imports = [];
     code = code.replace(/^\s*import[^;]*?;/gm, m => { imports.push(m); return `/*__IMP${imports.length - 1}__*/`; });
     const res = JO.obfuscate(code, {
