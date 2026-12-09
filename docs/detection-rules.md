@@ -289,3 +289,10 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - תיבת X שסגורה בקירות משלושה צדדים (פיר בגרעין הבניין): בדיקת הנישה פועלת רק על שולחנות.
 - לוח חשמל (מלבן צר עם קווים צפופים) ועמדת כיבוי שקועה (75 × 30): הראשון צר מדי כדי להיקרא כארון, והשני מסומן ממילא "דורש בדיקה" כארון רדוד.
 - Frameless chosen (v1.79.1): a row of facing pairs is one frameless partition with cells on both sides (shape H), up to six modules each, its screens not placed again.
+
+## v1.80.2 (owner, 9.12.2026)
+- The drawing is to scale: a box measured 183 cm is placed at 183 (the configurator takes any length 100–400), not rounded to 180. A box drawn to scale at an odd size with its chairs is taken as drawn, not marked for a look.
+- A line drawn in pieces that meet end to end counts as one line, so a box whose side is split still closes.
+- A chair drawn as an arch (its back, seen from behind) counts as a chair, also when the arch sits in a small box.
+- A desk with two chairs drawn along one side (the shift managers' desk, "אחמ״שים" 183/70) gets a chair for each.
+- Red cross-hatched columns round the floor are structure: never furniture.

@@ -319,11 +319,14 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
     /* chairs: groups of curved pieces along the edge, a new chair after a 30 cm gap. Writing (dimension figures) is also slanted strokes,
        but its group is shallow: a chair reaches at least 20 cm out from the desk, or has true curves */
     at.sort((a, z) => a[0] - z[0]);
-    const group = gap => { const cl = []; at.forEach(([a, ac, cu]) => { const c = cl[cl.length - 1]; if (c && a - c.b < gap) { c.b = a; c.n++; c.lo = Math.min(c.lo, ac); c.hi = Math.max(c.hi, ac); c.cu += cu; } else cl.push({ a, b: a, n: 1, lo: ac, hi: ac, cu }); }); return cl; };
+    const group = gap => { const cl = []; at.forEach(([a, ac, cu]) => { const c = cl[cl.length - 1]; if (c && a - c.b < gap) { c.b = a; c.n++; c.lo = Math.min(c.lo, ac); c.hi = Math.max(c.hi, ac); c.cu += cu; c.pts.push([a, ac]); } else cl.push({ a, b: a, n: 1, lo: ac, hi: ac, cu, pts: [[a, ac]] }); }); return cl; };
+    /* the back of a chair drawn as an arch of short strokes (a row of chairs seen from behind): 30–70 cm wide, its middle bulging out from both ends (v1.80.2) */
+    const arch = c => { const w = c.b - c.a; if (c.n < 10 || w < .3 || w > .75) return false; const m0 = c.a + w * .2, m1 = c.b - w * .2, mid = c.pts.filter(p => p[0] > m0 && p[0] < m1), ends = c.pts.filter(p => p[0] < c.a + w * .15 || p[0] > c.b - w * .15);
+      if (mid.length < 3 || ends.length < 2) return false; const av = a => a.reduce((k, p) => k + p[1], 0) / a.length; return Math.abs(av(mid) - av(ends)) >= .025; };
     const mid = c => (c.a + c.b) / 2;
     /* chairs standing shoulder to shoulder (round a meeting table) merge into one long group: split it, about 66 cm a chair */
     const split = c => { const k = Math.max(1, Math.round((c.b - c.a + .1) / .6));   /* about 60 cm a chair (v1.79.0: three chairs along a 210 table were read as two at 66) */ return [...Array(k).keys()].map(i => c.a + (c.b - c.a) * (i + .5) / k); };
-    const sg = group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3);
+    const sg = group(.3).filter(c => c.hi - c.lo >= .2 || c.cu >= 3 || arch(c));
     /* how many chairs stand on this side: chairs side by side merge into one wide group, so count by width (a chair with its arms is about 60 cm, two guest chairs over a metre) */
     const runs = []; sg.forEach(c => { const r = runs[runs.length - 1]; if (r && c.a - r.b < .22) r.b = c.b; else runs.push({ a: c.a, b: c.b }); });
     return { count: runs.reduce((k, r) => k + Math.max(1, Math.floor((r.b - r.a) / .56)), 0),
@@ -411,7 +414,14 @@ export async function pdfShapes(pdfjs, bytes, s) {
       for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) { const a = g[i], z = g[j], gap = z[1] - a[2], span = z[2] - a[1]; if (gap <= 1.2 || Math.abs(a[0] - z[0]) > .4) continue;
         if (gap <= span * .45 && a[2] - a[1] >= span * .15 && z[2] - z[1] >= span * .15) add.push([(a[0] + z[0]) / 2, a[1], z[2]]); } }
     return add; };
-  const hsB = hs.concat(bridge(hs)), vsB = vs.concat(bridge(vs));
+  /* a line drawn in pieces that meet end to end (the top of a desk split where another line touches it): the pieces joined are one line too (v1.80.2) */
+  const join = arr => { const by = new Map(); arr.forEach(l => { const k = Math.round(l[0] / .8); (by.get(k) || by.set(k, []).get(k)).push(l); }); const add = [];
+    for (const g of by.values()) { if (g.length < 2 || g.length > 400) continue; g.sort((a, z) => a[1] - z[1]); let cur = null, parts = 0;
+      const flush = () => { if (cur && parts > 1) add.push(cur); };
+      for (const l of g) { if (cur && Math.abs(l[0] - cur[0]) < .5 && l[1] <= cur[2] + .6) { if (l[2] > cur[2]) { cur = [cur[0], cur[1], l[2]]; parts++; } } else { flush(); cur = l.slice(); parts = 1; } }
+      flush(); }
+    return add; };
+  const hsB = hs.concat(bridge(hs), join(hs)), vsB = vs.concat(bridge(vs), join(vs));
   const B = 1.5, kk = (a, b) => Math.round(a / B) + ',' + Math.round(b / B), hm = new Map(), vm = new Map();
   hsB.forEach(h => { const k = kk(h[1], h[2]); (hm.get(k) || hm.set(k, []).get(k)).push(h); });
   vsB.forEach(v => { const k = kk(v[1], v[2]); (vm.get(k) || vm.set(k, []).get(k)).push(v[0]); });
@@ -929,8 +939,12 @@ export function chairPieces(sh, mpp) {
   const boxes = sh.rects.filter(r => { const w = r.w * mpp, h = r.h * mpp; return w >= .3 && h >= .3 && w <= 1 && h <= 1; }).filter(r => {
     const inside = (x, y) => Math.abs(x - r.cx) < r.w / 2 && Math.abs(y - r.cy) < r.h / 2;
     if ((sh.texts || []).some(t => inside(t[0], t[1]))) return true;
-    let st = 0, cu = 0; for (const c of sh.curves) if (inside(c[0], c[1])) { if (c[3]) cu++; else st++; }
-    return st >= 6 && cu === 0; });
+    let st = 0, cu = 0; const pts = []; for (const c of sh.curves) if (inside(c[0], c[1])) { if (c[3]) cu++; else { st++; pts.push(c); } }
+    if (!(st >= 6 && cu === 0)) return false;
+    /* strokes all along one edge, across most of it: the arched back of a chair drawn as a box (v1.80.2), not writing */
+    const u = pts.map(c => (c[0] - (r.cx - r.w / 2)) / r.w), v = pts.map(c => (c[1] - (r.cy - r.h / 2)) / r.h), span = a => Math.max(...a) - Math.min(...a);
+    const edge = (a, b) => (Math.max(...a) < .32 || Math.min(...a) > .68) && span(b) >= .55;
+    return !(edge(v, u) || edge(u, v)); });
   if (!boxes.length) return sh.curves;
   return sh.curves.filter(c => !boxes.some(r => Math.abs(c[0] - r.cx) < r.w / 2 + 1 && Math.abs(c[1] - r.cy) < r.h / 2 + 1));
 }

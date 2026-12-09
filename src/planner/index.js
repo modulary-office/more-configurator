@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.80.1';
+const PVER = '1.80.2';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -712,7 +712,7 @@ function boot() {
   /* cabinets drawn as a box with an X */
   const snap = (v, arr) => arr.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a);
   /* the nearest standard size when within 4 cm of one, otherwise the drawn size to 5 cm (90, 175 …) */
-  const fitW = (v, arr) => { const n = snap(v, arr); return Math.abs(n - v) <= 4 ? n : Math.round(v / 5) * 5; };
+  const fitW = (v, arr) => { const n = snap(v, arr); return Math.abs(n - v) <= 1.5 ? n : Math.round(v); };   /* the drawing is to scale: 183 stays 183 (owner's rule, v1.80.2) */
   function detCabs() { detEnd(); DET.kind = 'cabs'; withCV('מחפש ארונות…', async cvm => { DET.cand = await cabCands(cvm); DET.thr = 0; DET.stage = 'review'; detReviewBar(); draw(); if (!DET.cand.length) toast('לא מצאתי מלבנים עם X בשרטוט'); }); }
   async function cabCands(cvm) {
     {
@@ -805,6 +805,7 @@ function boot() {
       { const dk = found.filter(t => t.kind === 'desk');
         DET.chairsDrawn = dk.length >= 3 && dk.filter(t => t.seenRaw).length >= dk.length * .5;
         if (DET.chairsDrawn) found = found.filter(t => t.kind === 'desk' ? (t.seenRaw || t.ret) : !t.chairs || t.chairs[0].length + t.chairs[1].length > 0); }
+      found.forEach(t => { if (t.kind === 'desk' && t.st === 'check' && /^מידה לא עגולה/.test(t.why || '') && t.seen) { t.st = 'ok'; t.why = ''; } });   /* a box drawn to scale at its own size, with its chairs: taken as drawn (v1.80.2) */
       found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));
@@ -938,7 +939,8 @@ function boot() {
       else if (mgr) Object.assign(pat, { layout: 'single', ret: 'none' });
       const st = sanitize(pdD.product, pdD.cat, pat);
       const items = [{ src: { product: pidD, name: nmD, state: st, w: st.w / 100, d: st.d / 100 }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: st.d / 100, ret: t.ret ? { px: t.ret.cx, py: t.ret.cy, w: t.ret.L, d: t.ret.S, rot: deg(t.ret.ux, t.ret.uy) } : null }];
-      if (t.seen !== false) { const [cx1, cy1] = P(0, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); }
+      if (t.seen !== false) { const nw = Math.max(1, Math.min(4, (s > 0 ? t.na : t.nb) || 1, Math.floor(t.L / .6)));   /* two chairs drawn along a desk for two (a shift managers' desk): two chairs (v1.80.2) */
+        for (let i = 0; i < (t.guests ? 1 : nw); i++) { const [cx1, cy1] = P(t.guests ? 0 : -t.L / 2 + (i + .5) * t.L / nw, s * (t.S / 2 + .3)); items.push(chairAt(cx1, cy1, rot + 180)); } }
       if (t.guests) [-1, 1].forEach(k => { const [x, y] = P(k * t.L / 4, -s * (t.S / 2 + .34)); items.push(guestAt(x, y, rot)); });   /* guest chairs: on legs, never on castors (owner's rule) */
       return { s: 1, off: false, type: 'desk', st: t.st, why: t.why, items };
     });
