@@ -51,3 +51,26 @@ export function makeChair(THREE, tone = 'black') {
   g.userData.scaleOnly = true;
   return g;
 }
+
+/* A plastic café chair (one-piece shell on four splayed legs, a slot in the back), shown round small round tables, for scale only.
+   Faces −z like makeChair. */
+const cafeMats = {};
+export function makeCafeChair(THREE, hex = '#6a6455') {
+  const mat = cafeMats[hex] || (cafeMats[hex] = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: .55, metalness: .02 }));
+  const g = new THREE.Group(), mk = (geo, x, y, z, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); return m; };
+  const SH = .45, W = .46, Dp = .44;
+  /* seat: a rounded slab */
+  const s = new THREE.Shape(), r = .07, x = W / 2 - r, y = Dp / 2 - r;
+  s.moveTo(-x, -Dp / 2); s.lineTo(x, -Dp / 2); s.quadraticCurveTo(W / 2, -Dp / 2, W / 2, -y); s.lineTo(W / 2, y); s.quadraticCurveTo(W / 2, Dp / 2, x, Dp / 2); s.lineTo(-x, Dp / 2); s.quadraticCurveTo(-W / 2, Dp / 2, -W / 2, y); s.lineTo(-W / 2, -y); s.quadraticCurveTo(-W / 2, -Dp / 2, -x, -Dp / 2);
+  const sg = new THREE.ExtrudeGeometry(s, { depth: .022, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 2, curveSegments: 8 }); sg.rotateX(-Math.PI / 2);
+  mk(sg, 0, SH - .022, 0);
+  /* legs: square, splayed a little */
+  [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => mk(new THREE.BoxGeometry(.034, SH - .01, .034), a * (W / 2 - .035), (SH - .02) / 2, b * (Dp / 2 - .04), b * .07, -a * .06));
+  /* back: two uprights carried up from the rear legs, a wide top band and a lower rail (the slot is between them) */
+  const tilt = .17, bz = Dp / 2 - .03, up = (t) => [SH + t * Math.cos(tilt), bz + t * Math.sin(tilt)];
+  [-1, 1].forEach(a => { const [yy, zz] = up(.19); mk(new THREE.BoxGeometry(.034, .38, .03), a * (W / 2 - .03), yy, zz, tilt); });
+  { const [yy, zz] = up(.3); mk(new THREE.BoxGeometry(W - .03, .17, .022), 0, yy, zz, tilt); }
+  { const [yy, zz] = up(.1); mk(new THREE.BoxGeometry(W - .06, .05, .02), 0, yy, zz, tilt); }
+  g.userData.scaleOnly = true;
+  return g;
+}

@@ -245,7 +245,20 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - גובה שמצויר כקווים ולא כטקסט, וגובה שכתוב במטרים (1.20): לא נקראים.
 - דלת הזזה ודלת שמצוירת בלי קשת: לא נחשבות דלת.
 
-## 1.79.0 (מבנה ומערכות אינם ריהוט: אלכסון אחד, קווקוו, מילת שירות; מהלימוד של 9.12)
+## Learned from the יעל תקשורת drawing (v1.79.0, owner's markup 9.12.2026)
+- Desk lengths 90–200 cm (175 included). A desk shorter than 115 cm counts only as a cell of a workstation block (another desk facing it back to back).
+- A box that holds two desk cells (two 90×65 back to back with the screen between) is the block's outline, not one desk.
+- Workstation blocks: facing pairs standing end to end become benches of four (two pairs each), chairs on the outer sides.
+- Frameless booths (when the designer chooses frameless): only for desks of an open space (facing another or in a row), one ח per desk, open towards its chair.
+  Never for a desk with a return, a manager's desk, a desk longer than 185 cm or a desk alone in its room. A screen line by such a desk is the room's glass wall.
+- 205–240 × 70–85 cm: a manager's desk, or a meeting table when chairs stand along both long sides (two and more each side). A desk that a meeting table butts onto (a T) is the manager's desk.
+- "מנהל" written in or by a desk: manager's desk.
+- A sink (a small box with a tap or drain drawn in it) inside a table: a kitchen island or bar. No table and no chairs are placed.
+- Reception counter for several people: desks end to end, all chairs on one side, an outline line along their front (1–12 cm out) and a side panel line at one end that runs back past the clerks' edge. A closed box round lab benches, or a row facing a wall, is not a counter.
+- Cross-hatched boxes (columns, drains in the facade) are structure, never cabinets. An X whose box is not closed (one side is a wall or a desk) is still a cabinet.
+- A free circle 50–160 cm across is a round table; three chairs and more round it are plastic chairs.
+
+## 1.80.0 (מבנה ומערכות אינם ריהוט: אלכסון אחד, קווקוו, מילת שירות; מהלימוד של 9.12)
 
 ### קופסה עם אלכסון אחד בלבד
 - קופסה שעובר בה קו אחד מפינה לפינה, בלי האלכסון השני, היא סימון ולא רהיט: סבכת אוויר חוזר, שקע או פתח, תעלה, עמוד, ובחלק מהמשרדים ארון גבוה. X (שני אלכסונים) נשאר הסימן של ארון.
@@ -253,13 +266,14 @@ and are applied after the shapes are found (desk, chair, cabinet, partition, wal
 - קופסה כזו בקצה של שולחן אינה השלוחה שלו.
 
 ### קופסה ממולאת בקווקוו
-- כך ממלאים עמוד, קטע קיר או פיר: שמונה קווים אלכסוניים ומעלה לאותו כיוון (או שתי וערב), שכל אחד מהם נמצא כולו בתוך הקופסה, אורכו 0.6 מעומק הקופסה ומעלה, והם פרוסים לאורך חמש שישיות ממנה.
+- מ-1.79.0 קופסה שיש בתוכה ארבעה קווים ומעלה בשיפוע של בערך 45 מעלות יורדת לגמרי (עמודים ומרזבים בחזית). הכלל הזה נשאר כמו שהוא.
+- נוסף היום, לקווקוו בזווית אחרת (תלול או שטוח): שמונה קווים אלכסוניים ומעלה לאותו כיוון (או שתי וערב), שכל אחד מהם נמצא כולו בתוך הקופסה, אורכו 0.6 מעומק הקופסה ומעלה, והם פרוסים לאורך חמש שישיות ממנה.
 - תיבת X ממולאת בקווקוו אינה ארון. קופסה כזו בקצה של שולחן אינה שלוחה. קופסה כזו במידת שולחן: בלי כיסא ובלי שלוחה לא מוצעת, ועם כיסא מסומנת "דורש בדיקה".
 - לא נספרים: דוגמת ריצוף שעוברת מתחת לשולחן (הקצוות שלה מחוץ לקופסה), הקווים הקצרים של כיסא, כמה קווי "זכוכית" על שולחן, ושני האלכסונים של X.
 
 ### מילת שירות שכתובה בתוך הקופסה
 - המילים: פיר, חשמל, תקשורת, כיבוי, הידרנט, מעלית, אוורור, מיזוג, עמוד, SHAFT, DUCT, RISER, VOID, OPEN TO BELOW, ELEC, FHC, FHR, HYDRANT, LIFT, ELEVATOR, COLUMN, LED. מילה שלמה בלבד ("פיר" ולא "פירוט", "חשמל" ולא "חשמלאי"), גם כשהעברית שמורה ב-PDF בסדר הפוך.
-- תיבת X שהמילה כתובה בתוכה (עד 2 ס"מ ממנה) אינה ארון. קופסה במידת שולחן: בלי כיסא ובלי שלוחה לא מוצעת, ועם כיסא מסומנת "דורש בדיקה" עם הכיתוב שנמצא.
+- תיבת X שהמילה כתובה בתוכה (עד 2 ס"מ ממנה) אינה ארון, גם X שמצויר בלי קופסה סגורה (1.79.0). קופסה במידת שולחן: בלי כיסא ובלי שלוחה לא מוצעת, ועם כיסא מסומנת "דורש בדיקה" עם הכיתוב שנמצא.
 - כיתוב שעומד מחוץ לקופסה (על קו מוביל, או שם של חדר) לא משנה כלום. תגית פריט (FC-1) וגובה (H210) אינם מילות שירות.
 
 ### מה נשאר כמו שהיה
