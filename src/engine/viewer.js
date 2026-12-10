@@ -251,7 +251,7 @@ export function createViewer({ root, stage, $, $$, S, product, cat, family, ui }
     const fs = Math.round(fh * .26); x.fillStyle = '#F8DC55'; x.font = `700 ${fs}px sans-serif`; x.textAlign = 'left'; x.fillText(siteBrand(), fh * .3, fy + fh * .45);
     x.fillStyle = '#F3EEE5'; x.font = `500 ${Math.round(fs * .55)}px sans-serif`; x.fillText(`${ui.name} · ${ui.code()}`, fh * .3, fy + fh * .78);
     x.textAlign = 'right'; x.direction = 'rtl'; x.fillText(P.snapLine(), w - fh * .3, fy + fh * .45);
-    x.fillText('© ' + siteHost(), w - fh * .3, fy + fh * .78);
+    x.fillText('© ' + new Date().getFullYear() + ' ' + siteBrand() + ' · ' + siteHost() + ' — כל הזכויות שמורות', w - fh * .3, fy + fh * .78);
     c.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${siteBrand().replace(/\s+/g, '-')}-${ui.code()}.png`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); ui.toast('התמונה נשמרה'); }, 'image/png');
   }
 

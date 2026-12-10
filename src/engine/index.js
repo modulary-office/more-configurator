@@ -140,6 +140,7 @@ function start(mount, product, cat, family, pend, rq) {
       <div class="mrc-ctas"><button class="mrc-cta" data-act="add">${ico.plus}הוספה לפרויקט</button><button class="mrc-ghost mrc-quote-btn" data-act="quote">${ico.send}בקשת הצעת מחיר לתצורה הזו</button>${WA ? `<a class="mrc-wa" data-wa href="https://wa.me/${WA}" target="_blank" rel="noopener">שליחת הלוגו והפרטים בוואטסאפ</a>` : ''}<p class="mrc-note">ההדמיה בתלת־ממד היא להמחשה בלבד. ייתכנו הבדלים קלים בגוון, במרקם ובפרטי הצורה בין ההדמיה למוצר בפועל.</p></div>
       <div class="mrc-row"><button class="mrc-ghost" data-act="project">${ico.folder}הפרויקט שלי <span class="mrc-cnt" data-out="pcount"></span></button><button class="mrc-ghost" data-act="share">${ico.share}שיתוף</button><button class="mrc-ghost" data-act="snap">${ico.cam}תמונה</button></div>
       <p class="mrc-note">${esc(product.note || '')}</p>
+      <p class="mrc-copy">${project.copyrightLine()} · העיצוב, המנוע והתכנים מוגנים בזכויות יוצרים; אין להעתיק או לשכפל.</p>
     </div>
 </div>`;
   const host = document.querySelector('div.product');

@@ -37,6 +37,7 @@ export function count() { return active().items.reduce((n, i) => n + i.qty, 0); 
 export const siteBrand = () => { try { return /modularymore/.test(location.hostname) ? 'MORE by MODULARY' : 'MODULARY'; } catch (e) { return 'MODULARY'; } };
 /* the real logo of the site, used as the watermark */
 export const siteLogo = () => new URL('../catalogs/brand/' + (siteBrand() === 'MODULARY' ? 'modulary' : 'more') + '.png', import.meta.url).href;
+export const copyrightLine = () => `© ${new Date().getFullYear()} ${siteBrand()} · ${siteHost()} — כל הזכויות שמורות`;
 export const siteHost = () => { try { return location.hostname.replace(/^www\./, '') || 'modulary.co.il'; } catch (e) { return 'modulary.co.il'; } };
 export function isAdmin() {
   try { if (/[?&]mrcfg-admin=1/.test(location.search)) localStorage.setItem(ADMIN_KEY, '1'); if (/[?&]mrcfg-admin=0/.test(location.search)) localStorage.removeItem(ADMIN_KEY); return localStorage.getItem(ADMIN_KEY) === '1'; }

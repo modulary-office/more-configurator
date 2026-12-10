@@ -92,7 +92,7 @@ function boot() {
   </header>
   <div class="mpl-main">
     <div class="mpl-stage">
-      <canvas class="mpl-2d"></canvas><div class="mpl-3d" hidden></div>
+      <canvas class="mpl-2d"></canvas><div class="mpl-copy">© ${new Date().getFullYear()} MODULARY · modulary.co.il — כל הזכויות שמורות. הכלי והתכנים מוגנים בזכויות יוצרים.</div><div class="mpl-3d" hidden></div>
       <div class="mpl-empty"><b>מתחילים משרטוט</b><ol class="mpl-steps"><li>מעלים תמונה או PDF של תוכנית הקומה</li><li>מסמנים מידה אחת ידועה, כדי שהכול יהיה בקנה מידה אמיתי</li><li>לוחצים על מקום בשרטוט, בוחרים רהיט ומעצבים אותו</li><li>צופים בחלל בתלת מימד</li></ol><span>השרטוט נשאר בדפדפן שלכם בלבד ולא נשלח לשום מקום.</span><button class="mpl-b mpl-pri" data-a="upload">בחירת קובץ</button></div>
       <button type="button" class="mpl-sidetog" data-a="side" aria-label="הסתרת רשימת הפריטים" title="הסתרה או הצגה של רשימת הפריטים">‹</button><div class="mpl-zoom" hidden><button type="button" data-z="in" aria-label="הגדלה">+</button><button type="button" data-z="out" aria-label="הקטנה">−</button><button type="button" data-z="fit" aria-label="כל השרטוט">⤢</button></div><div class="mpl-hint"></div><div class="mpl-pop" hidden></div><div class="mpl-det" hidden></div>
     </div>
