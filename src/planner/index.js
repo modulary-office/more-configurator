@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces, doorAt, partNotes } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.82.0';
+const PVER = '1.83.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -790,7 +790,7 @@ function boot() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
-    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts });
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts, soft: shapeC.sh.soft });
     /* the curves inside a confirmed stair (a curved walking line, a round break mark) are not chairs */
     r.curves = chairPieces(shapeC.sh, mpp()).filter(c => !inStair(r.stairs, c[0], c[1], 0, true));
     /* chairs drawn as a box with a back strip and no curve count like chairs drawn with arcs (v1.67.0) */
@@ -817,6 +817,8 @@ function boot() {
       /* a box full of writing (six lines or more) is a note or a title cell, not a table */
       found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); /* an L-shaped desk: the worker sits in the inner corner, on the side the return reaches out to. This holds whatever chairs are drawn */
       found.forEach(t => { t.seenRaw = !!t.seen; });
+      /* a table read from a rounded outline (rounded corners, an oval, a boat) stays only with chairs on both long sides (v1.83.0) */
+      found = found.filter(softKeep);
       /* a table with a sink in it is a kitchen island or a bar: not ours to place as a table, and its stools are not office chairs (owner's rule, v1.79.0) */
       DET.sinks = found.filter(t => t.sink).length; found = found.filter(t => !t.sink);
       /* chairs along both long sides of a long desk-sized box (210/80 with three and three): a meeting table (v1.79.0) */
@@ -949,7 +951,7 @@ function boot() {
         const [x, y] = P(t.chairs[0][0] !== undefined ? t.chairs[0][0] : t.chairs[1][0], s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0)));
         return { s: 1, off: false, type: 'counter', st: t.st, why: t.why, items }; }
       if (t.kind === 'meeting') {
-        const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
+        const st = sanitize(pdMeet.product, pdMeet.cat, { ...pdMeet.product.defaults, shape: t.shape || 'rect', w: snap(t.L * 100, [240, 270, 300, 330, 360, 400, 440, 480, 520, 560, 600]), d: snap(t.S * 100, [90, 100, 110, 120, 130, 140, 150, 160]) });
         /* smaller than our smallest (240×90): the nearest we make, marked; the end that butts onto a desk stays where it is drawn (v1.79.0) */
         let mcx = t.cx, mcy = t.cy, mst = t.st, mwhy = t.why; const dL = st.w / 100 - t.L;
         if (dL > .1 || st.d / 100 - t.S > .08) { mst = 'check'; mwhy = `בשרטוט ${Math.round(t.L * 100)}/${Math.round(t.S * 100)}, הקטן שלנו ${st.w}×${st.d}`;
@@ -1003,24 +1005,25 @@ function boot() {
     });
     return res.concat(await roundCands(found, pr));
   }
-  /* round tables (v1.79.0): a circle 50–160 cm across drawn in one path, standing free (not inside a box: a basin, a drain, a lid), not on a table.
+  /* round tables (v1.79.0): a circle 50–160 cm across drawn in one path (or, v1.83.0, as a polygon of twelve short pieces and more), standing free (not inside a box: a basin, a drain, a lid), not on a table.
      Chairs round it (three and more) are plastic chairs, one per chair drawn (owner's rule); otherwise it is offered without chairs */
   async function roundCands(found, pr) {
     if (!shapeC || !shapeC.sh || !shapeC.sh.rounds) return [];
     const mm = mpp(), pd = pdata['round-table'] = pdata['round-table'] || await prod('round-table'), out = [];
     const boxes = shapeC.sh.rects.filter(r => Math.max(r.w, r.h) * mm < 3.2);
     const cv = (pr && pr.curves) || [];
-    for (const [cx, cy, dpx] of shapeC.sh.rounds) { const d = dpx * mm; if (d < .5 || d > 1.6) continue;
+    for (const [cx, cy, dpx] of shapeC.sh.rounds) { const d = dpx * mm, big = d > 1.6; if (d < .5 || d > 2.4) continue;   /* 160–240: a round conference table, only with five chairs and more round it (v1.83.0) */
       if (boxes.some(r => Math.abs(r.cx - cx) < r.w / 2 && Math.abs(r.cy - cy) < r.h / 2 && r.w * mm > d * .9)) continue;
       if (found.some(t => t.x0 !== undefined && cx > t.x0 && cx < t.x1 && cy > t.y0 && cy < t.y1)) continue;
       if (out.some(o => Math.hypot(o.cx - cx, o.cy - cy) * mm < d)) continue;
       /* chairs: groups of curved pieces in a ring round it, by angle */
       const ang = cv.filter(c => { const r = Math.hypot(c[0] - cx, c[1] - cy) * mm; return r > d / 2 + .03 && r < d / 2 + .7 && c[2] * mm < .7; }).map(c => Math.atan2(c[1] - cy, c[0] - cx)).sort((a, b) => a - b);
-      let n = 0; for (let i = 0; i < ang.length; i++) { const g = i ? ang[i] - ang[i - 1] : ang[0] + 2 * Math.PI - ang[ang.length - 1]; if (g > .45) n++; }
+      let n = 0; for (let i = 0; i < ang.length; i++) { const g = i ? ang[i] - ang[i - 1] : ang[0] + 2 * Math.PI - ang[ang.length - 1]; if (g > (big ? .3 / (d / 2 + .35) : .45)) n++; }
       if (ang.length && !n) n = 1;
+      if (big && n < 5) continue;
       const seats = n >= 3 ? Math.min(6, n) : 0, w = Math.max(60, Math.min(160, Math.round(d * 20) * 5));
       const st = sanitize(pd.product, pd.cat, { ...pd.product.defaults, w, d: w, chairs: !!seats, seats: seats || 4, chairk: 'cafe' });
-      out.push({ cx, cy, c: { s: 1, off: false, type: 'round', st: 'ok', why: '', items: [{ src: { product: 'round-table', name: 'שולחן עגול', state: st, w: w / 100, d: w / 100 }, px: cx, py: cy, rot: 0, state: st, swap: false, w: w / 100, d: w / 100 }] } }); }
+      out.push({ cx, cy, c: { s: 1, off: false, type: 'round', st: big ? 'check' : 'ok', why: big ? `שולחן עגול גדול, קוטר ${Math.round(d * 100)} ס״מ בשרטוט: העגול הגדול שלנו ${w}` : '', items: [{ src: { product: 'round-table', name: 'שולחן עגול', state: st, w: w / 100, d: w / 100 }, px: cx, py: cy, rot: 0, state: st, swap: false, w: w / 100, d: w / 100 }] } }); }
     return out.map(o => o.c);
   }
   async function partCands(cvm) {

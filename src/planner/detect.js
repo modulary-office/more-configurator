@@ -368,6 +368,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
   const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
   let m = vp.transform.slice(); const st = [], subs = [];
   const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const bez = (f, c1, c2, e) => { const a = f[f.length - 1]; for (const t of [.25, .5, .75, 1]) { const u = 1 - t; f.push([u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * e[0], u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * e[1]]); } };
   for (let i = 0; i < ol.fnArray.length; i++) {
     const f = ol.fnArray[i], a = ol.argsArray[i];
     if (f === O.save) st.push(m); else if (f === O.restore) { if (st.length) m = st.pop(); }
@@ -376,9 +377,12 @@ export async function pdfShapes(pdfjs, bytes, s) {
     else if (f === O.constructPath) {
       const ops = a[0], co = a[1]; let j = 0, cur = null;
       for (const op of ops) {
-        if (op === O.moveTo) { cur = { p: [P(co[j], co[j + 1])], c: 0 }; subs.push(cur); j += 2; }
-        else if (op === O.lineTo) { cur && cur.p.push(P(co[j], co[j + 1])); j += 2; }
-        else if (op === O.curveTo) { if (cur) { cur.c++; cur.p.push(P(co[j + 4], co[j + 5])); } j += 6; } else if (op === O.curveTo2 || op === O.curveTo3) { if (cur) { cur.c++; cur.p.push(P(co[j + 2], co[j + 3])); } j += 4; }
+        /* f: the same path with its curves walked in four steps each, to measure the shape of a rounded outline (v1.83.0) */
+        if (op === O.moveTo) { const q = P(co[j], co[j + 1]); cur = { p: [q], c: 0, f: [q] }; subs.push(cur); j += 2; }
+        else if (op === O.lineTo) { if (cur) { const q = P(co[j], co[j + 1]); cur.p.push(q); cur.f.push(q); } j += 2; }
+        else if (op === O.curveTo) { if (cur) { cur.c++; const e = P(co[j + 4], co[j + 5]); bez(cur.f, P(co[j], co[j + 1]), P(co[j + 2], co[j + 3]), e); cur.p.push(e); } j += 6; }
+        else if (op === O.curveTo2 || op === O.curveTo3) { if (cur) { cur.c++; const e = P(co[j + 2], co[j + 3]), k = P(co[j], co[j + 1]); bez(cur.f, op === O.curveTo2 ? cur.f[cur.f.length - 1] : k, op === O.curveTo2 ? k : e, e); cur.p.push(e); } j += 4; }
+        else if (op === O.closePath) { if (cur) cur.z = 1; }
         else if (op === O.rectangle) { const x = co[j], y = co[j + 1], w = co[j + 2], h = co[j + 3]; subs.push({ p: [P(x, y), P(x + w, y), P(x + w, y + h), P(x, y + h), P(x, y)], c: 0 }); cur = null; j += 4; }
       }
     }
@@ -471,9 +475,50 @@ export async function pdfShapes(pdfjs, bytes, s) {
   /* round tables: a closed curve as wide as it is high (a circle drawn in one path) */
   const rounds = []; subs.forEach(sp => { if (!sp.c || sp.p.length < 3) return; const a = sp.p[0], z = sp.p[sp.p.length - 1], xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
     if (w < 4 || Math.abs(w - h) > Math.max(w, h) * .08 || Math.hypot(a[0] - z[0], a[1] - z[1]) > w * .04) return; rounds.push([(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, (w + h) / 2]); });
+  /* tables whose outline is not a plain rectangle (v1.83.0): rounded or cut corners, an oval, round ends, a boat. And a circle drawn as a polygon of short straight pieces */
+  const soft = []; subs.forEach(sp => { if (!sp.f || sp.f.length < 5) return; const o = softOutline(sp.f, !!sp.z); if (!o) return;
+    if (o.soft === 'round') { if (!sp.c) rounds.push([o.cx, o.cy, (o.w + o.h) / 2]); return; }
+    const same = q => Math.abs(q.cx - o.cx) < 1.5 && Math.abs(q.cy - o.cy) < 1.5 && Math.abs(q.w - o.w) < 1.5 && Math.abs(q.h - o.h) < 1.5;
+    if (!rects.some(same) && !soft.some(same)) soft.push(o); });
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5], i.str.trim()]; }); } catch (e) {}
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])) };
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)) };
+}
+
+/* ---------- tables that are not a plain rectangle (v1.83.0, from the drawing-conventions study of 11 Dec 2026) ---------- */
+/* One closed outline, walked point by point (curves already cut into short steps). It is read only when it stands square to the sheet and bulges nowhere inwards.
+   rc: a rectangle with rounded or cut corners: it fills 93% and more of its box and has a straight piece along each of the four sides, half the side and more.
+   ov: an oval, round ends or a boat: it fills 74–93% of its box. shape says which of our tops is nearest (ellipse, oval = round ends, egg = long sides bowing out, round = corners).
+   round: as wide as it is high, filling its box like a circle (74–80%), drawn with twelve points and more: a circle made of short straight pieces.
+   Anything else (a plain four-point box, an open line, a shape with a dent, a triangle, a cloud) returns null */
+export function softOutline(f, closed = false) {
+  let p = []; for (const q of f) { const z = p[p.length - 1]; if (!z || Math.hypot(q[0] - z[0], q[1] - z[1]) > 1e-3) p.push(q); }
+  if (p.length < 5) return null;
+  const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0, h = y1 - y0, dg = Math.hypot(w, h);
+  if (w < 3 || h < 3) return null;
+  if (Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < dg * .01) p = p.slice(0, -1); else if (!closed) return null;
+  const n = p.length; if (n < 5) return null;
+  let area = 0, pos = 0, neg = 0; const tol = Math.max(.6, Math.min(w, h) * .012), cov = [0, 0, 0, 0];
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], c = p[(i + 2) % n]; area += a[0] * b[1] - b[0] * a[1];
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), lim = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) * .02 + 1e-6;
+    if (cr > lim) pos++; else if (cr < -lim) neg++;
+    if (Math.abs(a[1] - b[1]) < tol) { if (Math.abs(a[1] - y0) < tol) cov[0] += Math.abs(a[0] - b[0]); else if (Math.abs(a[1] - y1) < tol) cov[1] += Math.abs(a[0] - b[0]); }
+    if (Math.abs(a[0] - b[0]) < tol) { if (Math.abs(a[0] - x0) < tol) cov[2] += Math.abs(a[1] - b[1]); else if (Math.abs(a[0] - x1) < tol) cov[3] += Math.abs(a[1] - b[1]); } }
+  if (pos && neg) return null;   /* a dent: not a table top */
+  const fill = Math.abs(area) / 2 / (w * h), o = { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w, h, fill };
+  const hz = w >= h, lg = (hz ? Math.min(cov[0], cov[1]) / w : Math.min(cov[2], cov[3]) / h), sh = (hz ? Math.min(cov[2], cov[3]) / h : Math.min(cov[0], cov[1]) / w);
+  if (fill >= .93) { if (fill > 1.001 || lg < .5 || sh < .5) return null; return { ...o, soft: 'rc', shape: 'round' }; }
+  if (fill < .74) return null;
+  if (Math.abs(w - h) <= Math.max(w, h) * .08) return fill <= .8 && n >= 12 ? { ...o, soft: 'round' } : null;
+  return { ...o, soft: 'ov', shape: lg >= .35 ? (sh >= .3 ? 'round' : 'oval') : fill < .82 ? 'ellipse' : 'egg' };
+}
+/* a table read from a rounded outline stays only with people sitting at it: a chair on each long side and three chairs in all.
+   Without them the same outline is a rug, a bath, a planter, a basin, an island or a car. Fewer than two a side: marked for a look */
+export function softKeep(t) {
+  if (!t.soft) return true; const a = t.chairs ? t.chairs[0].length : 0, b = t.chairs ? t.chairs[1].length : 0;
+  if (!a || !b || a + b < 3) return false;
+  if ((a < 2 || b < 2) && t.st === 'ok') { t.st = 'check'; t.why = `קו מתאר מעוגל, ${Math.round(t.L * 100)}×${Math.round(t.S * 100)} ס״מ, ורק ${a + b} כיסאות לידו: שולחן ישיבות, או שטיח עם כורסאות`; }
+  return true;
 }
 
 /* ---------- stairs and ramps (v1.66.0, from the drawing-conventions study of 6 Dec 2026) ---------- */
@@ -770,12 +815,17 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const cm = v => v * mpp * 100, DW = [90, 100, 110, 120, 130, 140, 150, 160, 170, 175, 180, 190, 200], DD = [60, 65, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
   rects = rects.filter(r => !r.hatch);   /* hatched boxes are structure (v1.79.0) */
+  /* rounded outlines of meeting-table size (v1.83.0). One that a plain box already covers (the same top drawn twice) is not added */
+  if (lines && lines.soft) for (const q of lines.soft) { const L = cm(Math.max(q.w, q.h)), S = cm(Math.min(q.w, q.h)); if (L < 197 || L > 620 || S < 85 || S > 160 || inBand(q.cx, q.cy)) continue;
+    if (rects.some(r => Math.abs(r.cx - q.cx) < q.w * .1 && Math.abs(r.cy - q.cy) < q.h * .1 && r.w >= q.w * .8 && r.w <= q.w * 1.1 && r.h >= q.h * .8 && r.h <= q.h * 1.1)) continue;
+    rects = rects.concat([{ cx: q.cx, cy: q.cy, w: q.w, h: q.h, x: false, d: false, soft: q.soft, shape: q.shape }]); }
   const runs = cabRuns(rects, mpp);   /* rows of boxes with one diagonal each: a wall of cupboards (v1.82.0) */
   for (const r of rects) {
     const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)), hz = r.w >= r.h;
     const b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
     /* deeper than 65 cm a box with an X may be a shaft, a lift or an opening in the floor (from 80 cm it is never taken) */
     /* a small, nearly square box with an X is a chair seen from above (its base's arms cross under the seat), a column or a mark, never a cabinet (v1.67.0) */
+    if (r.soft) { tables.push({ ...b, kind: 'meeting', soft: r.soft, shape: r.shape, st: r.soft === 'ov' ? 'check' : 'ok', why: r.soft === 'ov' ? `שולחן ישיבות שמצויר ${r.shape === 'ellipse' ? 'כאליפסה' : r.shape === 'oval' ? 'עם קצוות עגולים' : r.shape === 'egg' ? 'בצורת סירה' : 'עם פינות קטומות'}, ${R(L)}×${R(S)} ס״מ: כדאי לוודא את הצורה והמידה` : '' }); continue; }
     if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
     if (r.d) b.diag = true;
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
