@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.83.0';
+const PVER = '1.84.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -821,6 +821,8 @@ function boot() {
       found = found.filter(softKeep);
       /* a table with a sink in it is a kitchen island or a bar: not ours to place as a table, and its stools are not office chairs (owner's rule, v1.79.0) */
       DET.sinks = found.filter(t => t.sink).length; found = found.filter(t => !t.sink);
+      /* sofas, armchairs and the coffee tables before them (v1.84.0) are taken out when the boxes are sorted: only counted here */
+      DET.sofas = (pr.sofas || []).length; DET.coffee = (pr.coffee || []).length;
       /* chairs along both long sides of a long desk-sized box (210/80 with three and three): a meeting table (v1.79.0) */
       found.forEach(t => { if (t.kind === 'desk' && t.meetLike && !t.ret) { t.kind = 'meeting'; t.seen = true; } });
       found.forEach(t => { if (t.kind !== 'desk' || !t.ret) return; const sd = Math.sign((t.ret.cx - t.cx) * -t.uy + (t.ret.cy - t.cy) * t.ux) || 1; t.sit = sd; t.seen = true; t.unsure = ''; });
@@ -1015,6 +1017,8 @@ function boot() {
     for (const [cx, cy, dpx] of shapeC.sh.rounds) { const d = dpx * mm, big = d > 1.6; if (d < .5 || d > 2.4) continue;   /* 160–240: a round conference table, only with five chairs and more round it (v1.83.0) */
       if (boxes.some(r => Math.abs(r.cx - cx) < r.w / 2 && Math.abs(r.cy - cy) < r.h / 2 && r.w * mm > d * .9)) continue;
       if (found.some(t => t.x0 !== undefined && cx > t.x0 && cx < t.x1 && cy > t.y0 && cy < t.y1)) continue;
+      /* a round coffee table: a circle up to 120 cm standing before the open front of a sofa (v1.84.0) */
+      if (d <= 1.2 && pr && pr.sofas && sofaFront(pr.sofas.filter(q => q.u), mm, { x0: cx - dpx / 2, x1: cx + dpx / 2, y0: cy - dpx / 2, y1: cy + dpx / 2 }, .15, .7)) continue;
       if (out.some(o => Math.hypot(o.cx - cx, o.cy - cy) * mm < d)) continue;
       /* chairs: groups of curved pieces in a ring round it, by angle */
       const ang = cv.filter(c => { const r = Math.hypot(c[0] - cx, c[1] - cy) * mm; return r > d / 2 + .03 && r < d / 2 + .7 && c[2] * mm < .7; }).map(c => Math.atan2(c[1] - cy, c[0] - cx)).sort((a, b) => a - b);

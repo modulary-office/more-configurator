@@ -808,6 +808,43 @@ export function framedBy(rects, mpp, c) {
   if (c.x0 === undefined) return false; const lo = .06 / mpp, hi = .3 / mpp;
   return rects.some(q => { const m = [c.x0 - (q.cx - q.w / 2), (q.cx + q.w / 2) - c.x1, c.y0 - (q.cy - q.h / 2), (q.cy + q.h / 2) - c.y1]; return m.every(v => v >= lo && v <= hi); });
 }
+/* ---------- sofas and lounge seating (v1.84.0, from the drawing-conventions study of 12 Dec 2026) ---------- */
+/* A sofa or an armchair drawn as a box is the size of a desk (180×80, 200×90) or of a meeting table, but it is not empty: a strip runs inside it along three sides exactly
+   (the back and the two arms), 8–28 cm in from the edge and along half of each side and more, and the fourth side (the front) is open. Short lines square to the back,
+   starting at it, cut the seat into equal places of 45–85 cm. A desk is empty, or has one line (a cable tray), or a double edge 1–4 cm in on all four sides; a drawer unit
+   under it is one 40–45 cm part at one end, never an even division.
+   Returns null, or { back: 'top'|'bot'|'lef'|'rig' (the side the back stands on), u: strips on three sides, seats, strong }.
+   strong: three strips with the seat cut into even places of up to 85 cm, or a single-seat armchair. Three strips without a division, or one strip (a bench with a back and
+   no arms) with an even division into places of up to 78 cm, are not sure: a reception counter with thick ends, a shared desk with a tray and lines between its places */
+export function sofaIn(lines, mpp, b) {
+  if (!lines || !mpp || b.x0 === undefined) return null;
+  const hs = lines.hs || [], vs = lines.vs || [], lo = .08 / mpp, hi = .28 / mpp, g = .02 / mpp;
+  const strip = (arr, c, sgn, a0, a1) => { let best = 0; for (const l of arr) { const d = (l[0] - c) * sgn; if (d < lo || d > hi || l[1] < a0 - g || l[2] > a1 + g) continue; if (l[2] - l[1] >= (a1 - a0) * .5 && (!best || d < best)) best = d; } return best; };
+  const s = { top: strip(hs, b.y0, 1, b.x0, b.x1), bot: strip(hs, b.y1, -1, b.x0, b.x1), lef: strip(vs, b.x0, 1, b.y0, b.y1), rig: strip(vs, b.x1, -1, b.y0, b.y1) };
+  const on = Object.keys(s).filter(k => s[k]), n = on.length; if (n !== 1 && n !== 3) return null;
+  const opp = { top: 'bot', bot: 'top', lef: 'rig', rig: 'lef' }, back = n === 1 ? on[0] : opp[Object.keys(s).find(k => !s[k])], hz = back === 'top' || back === 'bot';
+  /* W along the back, D from the back to the front. The back stands on a long side, or the box is nearly square (an armchair) */
+  const W = (hz ? b.x1 - b.x0 : b.y1 - b.y0) * mpp, D = (hz ? b.y1 - b.y0 : b.x1 - b.x0) * mpp;
+  if (D < .55 || D > 1.2 || W < .6 || W > 4.2 || W < D * (n === 3 ? .74 : 1.2)) return null;
+  const a0 = (hz ? b.x0 : b.y0) + (n === 3 ? s[hz ? 'lef' : 'top'] : 0), a1 = (hz ? b.x1 : b.y1) - (n === 3 ? s[hz ? 'rig' : 'bot'] : 0);
+  const bl = back === 'top' ? b.y0 + s.top : back === 'bot' ? b.y1 - s.bot : back === 'lef' ? b.x0 + s.lef : b.x1 - s.rig, fe = back === 'top' ? b.y1 : back === 'bot' ? b.y0 : back === 'lef' ? b.x1 : b.x0;
+  const z0 = Math.min(bl, fe), z1 = Math.max(bl, fe), c0 = hz ? b.y0 : b.x0, c1 = hz ? b.y1 : b.x1, t3 = .03 / mpp, cs = [];
+  /* the lines between the places: square to the back, touching it, along half the seat's depth and more */
+  for (const l of hz ? vs : hs) { if (l[0] < a0 + .3 / mpp || l[0] > a1 - .3 / mpp || l[1] < c0 - g || l[2] > c1 + g) continue;
+    if (l[1] > bl + t3 || l[2] < bl - t3 || Math.min(l[2], z1) - Math.max(l[1], z0) < (z1 - z0) * .5) continue; cs.push(l[0]); }
+  cs.sort((x, y) => x - y); const u = cs.filter((v, i) => !i || v - cs[i - 1] > t3), pts = [a0, ...u, a1], parts = pts.slice(1).map((v, i) => (v - pts[i]) * mpp);
+  const mn = Math.min(...parts), mx = Math.max(...parts), even = parts.length >= 2 && mn >= .45 && mx <= 1.1 && mx / mn <= 1.3;
+  if (n === 1) return even && mx <= .78 ? { back, u: false, seats: parts.length, strong: false } : null;   /* places of 80 cm and more along a tray line are a shared desk */
+  if (parts.length >= 2 && !even) return { back, u: true, seats: parts.length, strong: false };
+  const seat = (a1 - a0) * mpp; if (seat < .4) return null;
+  return { back, u: true, seats: parts.length, strong: even ? mx <= .85 : seat <= 1.1 && W <= 1.3 && D >= .65 };
+}
+/* the sofa (of those given) whose open front faces the box b { x0, y0, x1, y1 }: b stands lo–hi metres in front of it, and 60% and more of b's width lies before the sofa */
+export function sofaFront(sofas, mpp, b, lo = .2, hi = .65) {
+  return (sofas || []).find(f => { const hz = f.back === 'top' || f.back === 'bot';
+    const gap = (f.back === 'top' ? b.y0 - f.y1 : f.back === 'bot' ? f.y0 - b.y1 : f.back === 'lef' ? b.x0 - f.x1 : f.x0 - b.x1) * mpp; if (gap < lo || gap > hi) return false;
+    const p0 = hz ? b.x0 : b.y0, p1 = hz ? b.x1 : b.y1, f0 = hz ? f.x0 : f.y0, f1 = hz ? f.x1 : f.y1; return Math.min(p1, f1) - Math.max(p0, f0) >= (p1 - p0) * .6; }) || null;
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -845,6 +882,25 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], w = q.diag ? 'תיבה עם אלכסון אחד: סימון של פתח, תעלה או ארון גבוה, ולא שלוחה' : hatchIn(lines.sl, mpp, q) ? 'התיבה ממולאת בקווקוו: עמוד או קטע קיר, ולא שלוחה' : linedIn(lines, mpp, q) ? 'התיבה מלאה בקווים צפופים לאורכה: ארון עד התקרה או נגרות קבועה, ולא שלוחה' : ''; if (w) { struct.push({ ...q, was: 'ret', why: w }); rets.splice(i, 1); } }
   } else for (let i = rets.length - 1; i >= 0; i--) if (rets[i].diag) rets.splice(i, 1);
   for (const t of tables) { const w = t.diag ? 'תיבה עם אלכסון אחד מפינה לפינה: סימון של פתח, תעלה, סבכה או ארון גבוה, ולא שולחן' : structWhy(t, mpp, lines) || (linedIn(lines, mpp, t) ? 'התיבה מלאה בקווים צפופים לאורכה: כך מסמנים ארון עד התקרה או נגרות קבועה, ולא שולחן' : ''); if (w) { t.struct = w; t.st = 'check'; t.why = w; } }
+  /* sofas and armchairs (v1.84.0): a box with the strips of a back and two arms inside it is not a table, and neither is a box lying inside it (the seat's own rectangle).
+     Sure ones are taken out; unsure ones are kept apart like structure (t.struct): dropped when no chair is drawn at them, marked for a look when one is.
+     A small table standing before a sofa's open front, 20–65 cm away and parallel to it, is a coffee table and not a desk. A table with sofas close against both
+     its long sides, facing one another, is a meeting booth: kept, marked for a look */
+  const sofas = [], coffee = [];
+  if (lines) {
+    for (const r of rects) { if (r.x || r.d || r.soft) continue; const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)); if (L < 60 || L > 420 || S < 55 || S > 120) continue;
+      const hz = r.w >= r.h, b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
+      const f = sofaIn(lines, mpp, b); if (f) sofas.push({ ...b, kind: 'sofa', ...f }); }
+    if (sofas.length) { const e = .03 / mpp, inside = (t, f) => t.x0 > f.x0 - e && t.x1 < f.x1 + e && t.y0 > f.y0 - e && t.y1 < f.y1 + e;
+      for (let i = tables.length - 1; i >= 0; i--) { const t = tables[i]; if (t.soft) continue; const f = sofas.find(f => f.strong && inside(t, f)) || sofas.find(f => inside(t, f)); if (!f) continue;
+        if (f.strong) { tables.splice(i, 1); continue; }
+        if (!t.struct) { const w = f.u ? 'בתוך התיבה מצויר פס לאורך שלושה צדדים (גב ושתי משענות יד): ספה או כורסה, ולא שולחן' : 'בתוך התיבה פס לאורך צד אחד וקווים שמחלקים אותה למושבים שווים: אולי ספסל או ספה, ולא שולחן'; t.struct = w; t.st = 'check'; t.why = w; } }
+      for (let i = rets.length - 1; i >= 0; i--) if (sofas.some(f => f.strong && inside(rets[i], f))) rets.splice(i, 1);
+      const U = sofas.filter(f => f.u), par = (t, f) => (t.ux === 1) === (f.back === 'top' || f.back === 'bot');
+      for (let i = tables.length - 1; i >= 0; i--) { const t = tables[i]; if (t.soft || t.struct) continue;
+        if (t.kind === 'desk' && t.L <= 1.45 && t.S <= .75) { const f = sofaFront(U, mpp, t, .2, .65); if (f && (t.L / t.S < 1.3 || par(t, f))) { coffee.push(t); tables.splice(i, 1); continue; } }
+        const by = U.filter(f => par(t, f) && sofaFront([f], mpp, t, -.06, .25)), opp = { top: 'bot', bot: 'top', lef: 'rig', rig: 'lef' };
+        if (by.some(f => by.some(o => o.back === opp[f.back]))) { t.booth = true; t.st = 'check'; t.why = 'שולחן בין שתי ספות שעומדות פנים אל פנים: תא ישיבה (בות\'), ולא שולחן עבודה או שולחן ישיבות רגיל'; } } } }
   /* a "meeting table" that is really a group of desks standing face to face: its rectangle is filled by desk-sized boxes (two and more), or cut by lines
      running right across it into desk-sized cells. The big rectangle is dropped and the cells are the desks (owner's rule) */
   { const deskLike = (l, s2) => l >= 85 && l <= 205 && s2 >= 55 && s2 <= 92, e = .04 / mpp;
@@ -1015,7 +1071,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     for (let grew = fronts.length > 0; grew;) { grew = false;
       for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], f = fronts.find(f => f.ux === p.ux && Math.abs(ax(f) - ax(p)) * mpp < .05 && Math.max(lo(f), lo(p)) - Math.min(hi(f), hi(p)) < .3 / mpp);
         if (f) { fronts.push({ ...p, full: true, by: f.by }); parts2.splice(i, 1); grew = true; } } } }
-  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct };
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct, sofas, coffee };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
