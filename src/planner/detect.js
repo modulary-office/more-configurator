@@ -845,6 +845,37 @@ export function sofaFront(sofas, mpp, b, lo = .2, hi = .65) {
     const gap = (f.back === 'top' ? b.y0 - f.y1 : f.back === 'bot' ? f.y0 - b.y1 : f.back === 'lef' ? b.x0 - f.x1 : f.x0 - b.x1) * mpp; if (gap < lo || gap > hi) return false;
     const p0 = hz ? b.x0 : b.y0, p1 = hz ? b.x1 : b.y1, f0 = hz ? f.x0 : f.y0, f1 = hz ? f.x1 : f.y1; return Math.min(p1, f1) - Math.max(p0, f0) >= (p1 - p0) * .6; }) || null;
 }
+/* ---------- kitchens and wash basins (v1.85.0, from the drawing-conventions study of 13 Dec 2026) ---------- */
+/* a word that names a kitchen appliance or a sink, written inside a box. Whole words only; no short tags (DW, MW, REF can be an item tag of a desk) */
+const KIT_HE = ['מקרר', 'מקפיא', 'מדיח', 'מיקרוגל', 'כיור', 'כיריים', 'תנור'];
+const KIT_RE = [new RegExp('(?:^|[^א-ת])ה?(?:' + KIT_HE.join('|') + ')(?![א-ת])'), new RegExp('(?:^|[^א-ת])(?:' + KIT_HE.map(w => [...w].reverse().join('')).join('|') + ')ה?(?![א-ת])'),
+  /(?:^|[^a-z])(?:fridge|refrigerator|freezer|dish\s*washer|microwave|sink|oven|hob|cooktop)(?![a-z])/i];
+export function kitchenWord(str) { const s = String(str || ''); return KIT_RE.some(r => r.test(s)); }
+/* A kitchen worktop, a sink unit or a vanity top is a box of desk size (90×60, 120×60, 140×60, 180×70), but it is not empty:
+   bowl: a closed rounded shape 25–62 cm across lying wholly inside the box (its middle at least 0.4 of its size from every edge), with a small round drain or tap (under 12 cm) inside it.
+   hob: three and more rings of 10–28 cm (burners; rings drawn one inside another count once), of like size (largest up to 2.3 of the smallest), apart from one another, all within 95 × 62 cm.
+   A desk is empty; a grommet is one small circle; a chair pushed under a desk lies half outside it.
+   Returns null, or { bowls, rings, sure }. sure: two bowls and more (a double sink, a vanity top with two basins), or a bowl with a hob in the same top.
+   One bowl alone (maybe a table lamp or a plant on a desk) and a hob alone (maybe plates on a dining table) are not sure */
+export function wetIn(lines, mpp, b) {
+  if (!lines || !mpp || !lines.curves || b.x0 === undefined) return null;
+  const cv = lines.curves.filter(c => c[3] && c[0] > b.x0 && c[0] < b.x1 && c[1] > b.y0 && c[1] < b.y1); if (cv.length < 2) return null;
+  const m = c => c[2] * mpp, deep = (c, k) => Math.min(c[0] - b.x0, b.x1 - c[0], c[1] - b.y0, b.y1 - c[1]) >= c[2] * k, dist = (a, z) => Math.hypot(a[0] - z[0], a[1] - z[1]);
+  const small = cv.filter(c => m(c) < .12), bowls = [];
+  for (const c of cv.filter(c => m(c) >= .25 && m(c) <= .62 && deep(c, .4)).sort((a, z) => z[2] - a[2])) {
+    if (bowls.some(o => dist(o, c) < o[2] * .5)) continue;   /* the bowl's inner line */
+    if (small.some(q => dist(q, c) < c[2] * .5)) bowls.push(c); }
+  const rg = []; for (const c of cv.filter(c => m(c) >= .1 && m(c) <= .28 && deep(c, .5)).sort((a, z) => z[2] - a[2])) {
+    if (bowls.some(o => dist(o, c) < o[2] * .55) || rg.some(o => dist(o, c) < o[2] * .5)) continue; rg.push(c); }
+  let rings = 0;
+  for (const c of rg) { const g = rg.filter(o => dist(o, c) * mpp <= .8); if (g.length < 3 || g.length <= rings) continue;
+    const ds = g.map(m), xs = g.map(o => o[0]), ys = g.map(o => o[1]), w = (Math.max(...xs) - Math.min(...xs)) * mpp, h = (Math.max(...ys) - Math.min(...ys)) * mpp;
+    if (Math.max(...ds) / Math.min(...ds) > 2.3 || Math.max(w, h) > .95 || Math.min(w, h) > .62) continue;
+    if (g.some(o => g.some(q => q !== o && dist(o, q) < (o[2] + q[2]) * .45))) continue;   /* burners stand apart */
+    rings = g.length; }
+  if (!bowls.length && !rings) return null;
+  return { bowls: bowls.length, rings, sure: bowls.length >= 2 || (bowls.length >= 1 && rings >= 3) };
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -932,6 +963,30 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     t.sink = rects.some(q => { const ql = cm(Math.max(q.w, q.h)), qs = cm(Math.min(q.w, q.h)); if (ql < 30 || ql > 100 || qs < 25 || qs > 70 || q.w * q.h > (t.x1 - t.x0) * (t.y1 - t.y0) * .35) return false;
       if (!(q.cx - q.w / 2 > t.x0 - 1 && q.cx + q.w / 2 < t.x1 + 1 && q.cy - q.h / 2 > t.y0 - 1 && q.cy + q.h / 2 < t.y1 + 1)) return false;
       return lines.curves.some(c => c[3] && c[2] * mpp < .12 && Math.abs(c[0] - q.cx) < q.w / 2 && Math.abs(c[1] - q.cy) < q.h / 2); }); }
+  /* kitchens and wash basins (v1.85.0). A table with two bowls in it, or a bowl and a hob, is a kitchen worktop or a vanity top: taken out like the table with a sink (v1.79.0).
+     One bowl, a hob alone, or the name of an appliance or a sink written in the box: kept apart like structure (t.struct), dropped when no chair is drawn at it and marked for a look when one is.
+     A box with a bowl or a hob standing at a desk's end is not its return. A table standing against a sure worktop (edge to edge, within 6 cm) is the same run of worktop */
+  const wet = [];
+  if (lines) { const g6 = .06 / mpp, tch = (a, z) => a.x0 - g6 < z.x1 && z.x0 - g6 < a.x1 && a.y0 - g6 < z.y1 && z.y0 - g6 < a.y1, e2 = .02 / mpp;
+    const wWhy = w => w.bowls && w.rings ? 'בתוך התיבה מצוירים כיור וכיריים: משטח מטבח, ולא שולחן' : w.bowls >= 2 ? 'בתוך התיבה מצוירים שני כיורים או יותר: משטח מטבח או משטח כיורים, ולא שולחן'
+      : w.bowls ? 'בתוך התיבה מצוירת צורה מעוגלת עם נקודת ניקוז: אולי כיור (משטח מטבח או כיור רחצה), ולא שולחן' : `בתוך התיבה מצוירות ${w.rings} טבעות צמודות: אולי כיריים של משטח מטבח, ולא שולחן`;
+    for (const t of tables) { if (t.drop || t.soft) continue; const w = wetIn(lines, mpp, t);
+      if (w) { if (w.sure || t.sink) { t.sink = true; wet.push({ ...t, ...w, sure: true }); } else { wet.push({ ...t, ...w }); if (!t.struct) { t.struct = wWhy(w); t.st = 'check'; t.why = t.struct; } }
+        struct.push({ ...t, was: 'ret', why: wWhy(w).replace('ולא שולחן', 'ולא שלוחה') }); continue; }   /* its edge is not a neighbour desk's return drawn as one line either */
+      if (t.sink) { wet.push({ ...t, bowls: 1, rings: 0, sure: true }); struct.push({ ...t, was: 'ret', why: 'בתוך התיבה מצויר כיור: משטח מטבח, ולא שלוחה' }); continue; }
+      if (t.struct) continue;
+      const k = (lines.texts || []).find(q => q[0] > t.x0 - e2 && q[0] < t.x1 + e2 && q[1] > t.y0 - e2 && q[1] < t.y1 + e2 && kitchenWord(q[2]));
+      if (k) { t.struct = `כתוב בתוך התיבה "${k[2]}": מכשיר מטבח, כיור או משטח מטבח, ולא שולחן`; t.st = 'check'; t.why = t.struct; } }
+    for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], w = wetIn(lines, mpp, q); if (!w) continue;
+      wet.push({ ...q, ...w }); struct.push({ ...q, was: 'ret', why: wWhy(w).replace('ולא שולחן', 'ולא שלוחה') }); rets.splice(i, 1); }
+    const sure = wet.filter(q => q.sure);
+    if (sure.length) for (const t of tables) { if (t.drop || t.soft || t.sink || t.struct) continue;
+      if (sure.some(q => tch(q, t) && !(q.x0 > t.x0 - e2 && q.x1 < t.x1 + e2 && q.y0 > t.y0 - e2 && q.y1 < t.y1 + e2) && !(t.x0 > q.x0 - e2 && t.x1 < q.x1 + e2 && t.y0 > q.y0 - e2 && t.y1 < q.y1 + e2))) {
+        t.struct = 'התיבה צמודה למשטח שמצוירים בו כיור או כיריים: כנראה המשך של משטח המטבח, ולא שולחן'; t.st = 'check'; t.why = t.struct; } }
+    /* an X box with the name of an appliance written in it (a fridge or a tall unit drawn with an X) is not a cabinet */
+    for (let i = cabs.length - 1; i >= 0; i--) { const c = cabs[i]; if (c.x0 === undefined) continue;
+      const k = (lines.texts || []).find(q => q[0] > c.x0 - e2 && q[0] < c.x1 + e2 && q[1] > c.y0 - e2 && q[1] < c.y1 + e2 && kitchenWord(q[2]));
+      if (k) { struct.push({ ...c, was: 'cab', why: `כתוב בתוך התיבה "${k[2]}": מכשיר מטבח, ולא ארון` }); cabs.splice(i, 1); } } }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
@@ -1071,7 +1126,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     for (let grew = fronts.length > 0; grew;) { grew = false;
       for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], f = fronts.find(f => f.ux === p.ux && Math.abs(ax(f) - ax(p)) * mpp < .05 && Math.max(lo(f), lo(p)) - Math.min(hi(f), hi(p)) < .3 / mpp);
         if (f) { fronts.push({ ...p, full: true, by: f.by }); parts2.splice(i, 1); grew = true; } } } }
-  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct, sofas, coffee };
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct, sofas, coffee, wet };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
