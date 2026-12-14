@@ -445,7 +445,10 @@ export async function pdfShapes(pdfjs, bytes, s) {
   /* chairs, plants and door swings are drawn with curves: the middle of each curved piece, to tell where a chair stands */
   /* chairs are also drawn as arcs made of short slanted strokes: each such stroke counts as a small curved piece */
   const curves = []; subs.forEach(sp => { if (sp.p.length < 2) return;
-    if (sp.c) { const xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]); curves.push([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), 1]); return; }
+    if (sp.c) { const xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), cv = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2, Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)), 1];
+      /* a quarter circle drawn alone (the swing of a door, of a cupboard door or of a casement): marked with its hinge, the corner it turns on (v1.86.0) */
+      const h = !sp.z && sp.f ? quarterArc(sp.f) : null; if (h) cv.push(0, 1, h[0], h[1]);
+      curves.push(cv); return; }
     for (let i = 1; i < sp.p.length; i++) { const a = sp.p[i - 1], b = sp.p[i], dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if (dx > .3 && dy > .3) curves.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(dx, dy), 0, Math.sign((b[0] - a[0]) * (b[1] - a[1]))]); } });
   /* reference tags: a circle cut across by a horizontal line (the grid and elevation marks, "אל 11"). What is written inside them is not a chair */
   const tags = [];
@@ -648,6 +651,44 @@ export function doorArcs(lines, mpp, stairs = []) {
   if (!lines || !lines.curves || !mpp) return [];
   const d = lines.curves.filter(c => c[3] && c[2] * mpp >= .55 && c[2] * mpp <= 1.25 && !inStair(stairs, c[0], c[1], 0, true));
   return d.filter(c => d.filter(o => o !== c && Math.hypot(o[0] - c[0], o[1] - c[1]) * mpp < 1.3).length < 2);
+}
+/* ---------- doors and windows (v1.86.0, from the drawing-conventions study of 14 Dec 2026) ---------- */
+/* An open line that is a quarter of a circle: it fills a square box, starts and ends at two opposite corners of it, and every point of it is one radius away
+   from one of the two other corners. That corner is the hinge. Returns [hx, hy], or null (an arch, a half circle, an oval, a wavy line, a closed shape) */
+export function quarterArc(f) {
+  if (!f || f.length < 4) return null;
+  const xs = f.map(q => q[0]), ys = f.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0, h = y1 - y0, R = (w + h) / 2;
+  if (R < 2 || Math.abs(w - h) > R * .12) return null;
+  const a = f[0], z = f[f.length - 1], t = R * .1, at = (p, x, y) => Math.abs(p[0] - x) < t && Math.abs(p[1] - y) < t;
+  const d1 = (at(a, x0, y0) && at(z, x1, y1)) || (at(a, x1, y1) && at(z, x0, y0)), d2 = (at(a, x1, y0) && at(z, x0, y1)) || (at(a, x0, y1) && at(z, x1, y0));
+  if (!d1 && !d2) return null;
+  for (const c of d1 ? [[x1, y0], [x0, y1]] : [[x0, y0], [x1, y1]]) if (f.every(p => Math.abs(Math.hypot(p[0] - c[0], p[1] - c[1]) - R) < R * .08)) return c;
+  return null;
+}
+/* The swings of the drawing: quarter circles of 28–125 cm (a door's leaf, the small leaf of a double door, a cupboard's or a locker's door, a casement).
+   A swing is not a chair. Quarter circles turning on one and the same point are the quarters of a circle or of a half circle (a round chair, a round table,
+   a door swinging both ways) and are left as they were */
+export function swingArcs(curves, mpp) {
+  if (!curves || !mpp) return [];
+  const q = curves.filter(c => c[3] && c[5] && c[2] * mpp >= .28 && c[2] * mpp <= 1.25), all = curves.filter(c => c[3] && c[5]);
+  return q.filter(c => !all.some(o => o !== c && Math.hypot(o[6] - c[6], o[7] - c[7]) * mpp < .04 + .08 * c[2] * mpp));
+}
+/* A window or a glazed front standing in a wall, read from the lines alone: the thin line b is one of three and more parallel lines that all run from jamb to jamb
+   (each ends within 12 cm of b's ends), 9.5–40 cm from the first to the last (a wall's thickness; a desk's screen is 9 cm at most) and no more than 20 cm apart.
+   Lines lying in or on a piece of furniture (boxes: { x0, y0, x1, y1 }) are its own edges and are not counted; a wall's face running on past the ends is not counted either.
+   Returns the number of lines (3: maybe, 4 and more: a window), or 0 */
+export function windowLines(lines, mpp, b, boxes = []) {
+  if (!lines || !mpp || !lines.hs || !lines.vs) return 0;
+  const hz = b.x1 - b.x0 >= b.y1 - b.y0, lo = hz ? b.x0 : b.y0, hi = hz ? b.x1 : b.y1, mid = hz ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2, e = .12 / mpp, g = .01 / mpp;
+  const inBox = (p, a, z) => boxes.some(o => { const o0 = hz ? o.y0 : o.x0, o1 = hz ? o.y1 : o.x1, l0 = hz ? o.x0 : o.y0, l1 = hz ? o.x1 : o.y1; return p > o0 - g && p < o1 + g && Math.min(z, l1) - Math.max(a, l0) > (z - a) * .5; });
+  const ps = (hz ? lines.hs : lines.vs).filter(l => Math.abs(l[0] - mid) * mpp <= .45 && Math.abs(l[1] - lo) < e && Math.abs(l[2] - hi) < e && !inBox(l[0], l[1], l[2])).map(l => l[0]).sort((x, y) => x - y);
+  const u = ps.filter((v, i) => !i || v - ps[i - 1] > .008 / mpp); if (u.length < 3) return 0;
+  /* the run of lines around b itself, each no more than 20 cm from the next */
+  let i0 = 0, bd = Infinity; u.forEach((v, i) => { const d = Math.abs(v - mid); if (d < bd) { bd = d; i0 = i; } });
+  if (bd * mpp > .06) return 0;
+  let a = i0, z = i0; while (a > 0 && (u[a] - u[a - 1]) * mpp <= .2) a--; while (z < u.length - 1 && (u[z + 1] - u[z]) * mpp <= .2) z++;
+  const span = (u[z] - u[a]) * mpp, n = z - a + 1;
+  return n >= 3 && span >= .095 && span <= .4 ? n : 0;
 }
 /* a door and a thin line (b: { x0, y0, x1, y1 } in drawing px). A door's quarter circle sits with one side on the wall it stands in, so its middle is half its size away from that line.
    'in': the door stands in the line itself, which stops at the opening (within 25 cm of the line's end): only a room's wall has a door in it, a desk's screen never.
@@ -1119,7 +1160,12 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const doors = lines ? doorArcs(lines, mpp, stairs) : [], fronts = [];
   if (parts2.length) { parts2 = parts2.slice(); partNotes(lines && lines.texts, mpp, parts2, cabs2, TT);
     const lo = p => p.ux ? p.x0 : p.y0, hi = p => p.ux ? p.x1 : p.y1, ax = p => p.ux ? p.cy : p.cx;
+    /* a window in a wall (v1.86.0): four and more parallel lines from jamb to jamb across a wall's thickness are glazing, not a desk's screen; three: marked for a look */
+    const fb = lines ? TT.concat(rets, cabs2).filter(o => o.x0 !== undefined) : [];
     for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], dr = doorAt(doors, mpp, p), n = p.note; delete p.note;
+      const wn = lines ? windowLines(lines, mpp, p, fb) : 0;
+      if (wn >= 4 && dr !== 'in' && !(n && n.full)) { fronts.push({ ...p, full: true, by: 'window' }); parts2.splice(i, 1); continue; }
+      if (wn === 3 && p.st === 'ok') { p.st = 'check'; p.why = 'שלושה קווים מקבילים באותו אורך ובעובי של קיר: אולי חלון או חזית זכוכית ולא מחיצה של שולחן'; }
       if (dr === 'in' || (n && n.full)) { fronts.push({ ...p, full: true, by: dr === 'in' ? 'door' : 'height' }); parts2.splice(i, 1); continue; }
       if (dr === 'by' && p.st === 'ok') { p.st = 'check'; p.why = 'דלת נפתחת אל הקו הזה: אולי מחיצת חדר עד התקרה ולא מחיצה של שולחן'; }
       if (n && n.h) p.hcm = n.h; }
