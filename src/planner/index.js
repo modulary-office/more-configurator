@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.85.0';
+const PVER = '1.86.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -793,6 +793,8 @@ function boot() {
     const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts, soft: shapeC.sh.soft });
     /* the curves inside a confirmed stair (a curved walking line, a round break mark) are not chairs */
     r.curves = chairPieces(shapeC.sh, mpp()).filter(c => !inStair(r.stairs, c[0], c[1], 0, true));
+    /* the swing of a door, of the small leaf of a double door or of a cupboard's door is a quarter circle drawn alone: not a chair (v1.86.0) */
+    { const sw = new Set(swingArcs(shapeC.sh.curves, mpp())); if (sw.size) r.curves = r.curves.filter(c => !sw.has(c)); r.swings = [...sw]; }
     /* chairs drawn as a box with a back strip and no curve count like chairs drawn with arcs (v1.67.0) */
     if (r.seats && r.seats.length) r.curves = r.curves.concat(seatPieces(r.seats, mpp()));
     shapeC.r = r; shapeC.m = mpp(); return r;
