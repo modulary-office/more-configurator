@@ -483,9 +483,12 @@ export async function pdfShapes(pdfjs, bytes, s) {
     if (o.soft === 'round') { if (!sp.c) rounds.push([o.cx, o.cy, (o.w + o.h) / 2]); return; }
     const same = q => Math.abs(q.cx - o.cx) < 1.5 && Math.abs(q.cy - o.cy) < 1.5 && Math.abs(q.w - o.w) < 1.5 && Math.abs(q.h - o.h) < 1.5;
     if (!rects.some(same) && !soft.some(same)) soft.push(o); });
+  /* a desk and its return drawn as one L-shaped outline (v1.87.0): kept apart, and cut into a desk and a return when the scale is known */
+  const ells = []; subs.forEach(sp => { if (!sp.f || sp.f.length < 6) return; const o = lOutline(sp.f, !!sp.z); if (!o) return;
+    if (!ells.some(q => Math.abs(q.x0 - o.x0) < 1.5 && Math.abs(q.x1 - o.x1) < 1.5 && Math.abs(q.y0 - o.y0) < 1.5 && Math.abs(q.y1 - o.y1) < 1.5 && q.mx === o.mx && q.my === o.my)) ells.push(o); });
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5], i.str.trim()]; }); } catch (e) {}
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)) };
+  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)), ells };
 }
 
 /* ---------- tables that are not a plain rectangle (v1.83.0, from the drawing-conventions study of 11 Dec 2026) ---------- */
@@ -522,6 +525,44 @@ export function softKeep(t) {
   if (!a || !b || a + b < 3) return false;
   if ((a < 2 || b < 2) && t.st === 'ok') { t.st = 'check'; t.why = `קו מתאר מעוגל, ${Math.round(t.L * 100)}×${Math.round(t.S * 100)} ס״מ, ורק ${a + b} כיסאות לידו: שולחן ישיבות, או שטיח עם כורסאות`; }
   return true;
+}
+
+/* ---------- a desk and its return drawn as one outline (v1.87.0, from the drawing-conventions study of 15 Dec 2026) ---------- */
+/* One closed outline in the shape of an L, square to the sheet: its box with one corner cut out. The inner corner may be rounded or cut a little.
+   Two sides of the box are drawn in full; of the other two only a piece is drawn, starting at the corner opposite the missing one: a (along x, the width of
+   the upright arm) and b (along y, the thickness of the lying arm). The outline's area must be that of the L, plus at most 35% of the cut-out corner
+   (a fillet or a small chamfer), and the two inner edges must be straight along 60% of their length. Returns { x0, y0, x1, y1, mx, my (which corner is missing: -1 = x0 / y0, 1 = x1 / y1), a, b } in the units given, or null.
+   A plain box, a U, a T, a step with two cuts, a triangle, a wave-shaped or a half-cut top return null */
+export function lOutline(f, closed = false) {
+  let p = []; for (const q of f) { const z = p[p.length - 1]; if (!z || Math.hypot(q[0] - z[0], q[1] - z[1]) > 1e-3) p.push(q); }
+  if (p.length < 6 || p.length > 80) return null;
+  const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = x1 - x0, h = y1 - y0;
+  if (w < 3 || h < 3) return null;
+  if (Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < Math.hypot(w, h) * .01) p = p.slice(0, -1); else if (!closed) return null;
+  const n = p.length; if (n < 6) return null;
+  const tol = Math.max(.6, Math.min(w, h) * .012), S = { t: [], b: [], l: [], r: [] }; let area = 0;
+  for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1];
+    if (Math.abs(a[1] - b[1]) < tol && Math.abs(a[0] - b[0]) > tol) { if (Math.abs(a[1] - y0) < tol) S.t.push([Math.min(a[0], b[0]), Math.max(a[0], b[0])]); else if (Math.abs(a[1] - y1) < tol) S.b.push([Math.min(a[0], b[0]), Math.max(a[0], b[0])]); }
+    if (Math.abs(a[0] - b[0]) < tol && Math.abs(a[1] - b[1]) > tol) { if (Math.abs(a[0] - x0) < tol) S.l.push([Math.min(a[1], b[1]), Math.max(a[1], b[1])]); else if (Math.abs(a[0] - x1) < tol) S.r.push([Math.min(a[1], b[1]), Math.max(a[1], b[1])]); } }
+  area = Math.abs(area) / 2;
+  /* each side of the box: how much of it is drawn, and from where to where */
+  const ext = (iv, lo, hi) => { if (!iv.length) return { len: 0, lo: hi, hi: lo }; iv.sort((a, z) => a[0] - z[0]); let len = 0, c = iv[0].slice(); for (const v of iv.slice(1)) { if (v[0] <= c[1] + tol) c[1] = Math.max(c[1], v[1]); else { len += c[1] - c[0]; c = v.slice(); } } len += c[1] - c[0]; return { len, lo: iv[0][0], hi: Math.max(...iv.map(v => v[1])) }; };
+  const T = ext(S.t, x0, x1), B = ext(S.b, x0, x1), L = ext(S.l, y0, y1), R = ext(S.r, y0, y1), full = (e, d) => e.len >= d - 2 * tol;
+  const fh = [full(T, w), full(B, w)], fv = [full(L, h), full(R, h)];
+  if (fh[0] === fh[1] || fv[0] === fv[1]) return null;   /* exactly one lying side and one upright side run the whole way */
+  const my = fh[0] ? 1 : -1, mx = fv[0] ? 1 : -1, ph = my < 0 ? T : B, pv = mx < 0 ? L : R;   /* the missing corner is where the two part-drawn sides would meet */
+  /* the part-drawn sides are each one piece, starting at the far corner */
+  if (ph.len < 3 || pv.len < 3 || ph.hi - ph.lo > ph.len + tol || pv.hi - pv.lo > pv.len + tol) return null;
+  if (Math.abs((mx < 0 ? ph.hi - x1 : ph.lo - x0)) > tol || Math.abs((my < 0 ? pv.hi - y1 : pv.lo - y0)) > tol) return null;
+  const a = ph.len, b = pv.len; if (w - a < 3 || h - b < 3) return null;
+  /* the two inner edges are drawn straight along 60% and more of their length each: a rounded or cut inner corner takes the rest. A stepped or wavy inside is not an L */
+  { const xi = mx < 0 ? x1 - a : x0 + a, yi = my < 0 ? y1 - b : y0 + b; let iv = 0, ih = 0;
+    for (let i = 0; i < n; i++) { const c = p[i], d = p[(i + 1) % n];
+      if (Math.abs(c[0] - xi) < tol && Math.abs(d[0] - xi) < tol) iv += Math.abs(c[1] - d[1]); else if (Math.abs(c[1] - yi) < tol && Math.abs(d[1] - yi) < tol) ih += Math.abs(c[0] - d[0]); }
+    if (iv < (h - b) * .6 || ih < (w - a) * .6) return null; }
+  const exact = w * b + a * (h - b), notch = (w - a) * (h - b);
+  if (area < exact - .03 * w * h || area > exact + .35 * notch) return null;
+  return { x0, y0, x1, y1, mx, my, a, b };
 }
 
 /* ---------- stairs and ramps (v1.66.0, from the drawing-conventions study of 6 Dec 2026) ---------- */
@@ -928,6 +969,19 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   if (lines && lines.soft) for (const q of lines.soft) { const L = cm(Math.max(q.w, q.h)), S = cm(Math.min(q.w, q.h)); if (L < 197 || L > 620 || S < 85 || S > 160 || inBand(q.cx, q.cy)) continue;
     if (rects.some(r => Math.abs(r.cx - q.cx) < q.w * .1 && Math.abs(r.cy - q.cy) < q.h * .1 && r.w >= q.w * .8 && r.w <= q.w * 1.1 && r.h >= q.h * .8 && r.h <= q.h * 1.1)) continue;
     rects = rects.concat([{ cx: q.cx, cy: q.cy, w: q.w, h: q.h, x: false, d: false, soft: q.soft, shape: q.shape }]); }
+  /* a desk and its return drawn as one L-shaped outline (v1.87.0). The outline is cut into the desk (one arm, whole) and the return (what is left of the other arm)
+     only when the desk has the size of a desk (90–200 × 60–90, or 203–242 × 68–85) and the return that of a return (35–65 wide, reaching 50–160 out, and longer than
+     it is wide). When both ways of cutting fit, the deeper arm is the desk, then the longer. A part already drawn as a box of its own is not added again.
+     Anything else (a corner sofa with 90 cm arms, a long kitchen run, a room, a bench 40 deep) is left alone */
+  if (lines && lines.ells) for (const q of lines.ells) { const W = cm(q.x1 - q.x0), H = cm(q.y1 - q.y0), A = cm(q.a), Bt = cm(q.b);
+    const dOK = (l, s2) => (is(l, DW, 4) && is(s2, DD, 4)) || (l >= 203 && l <= 242 && s2 >= 68 && s2 < 85), rOK = (wd, out) => wd >= 35 && wd <= 65.5 && out >= 50 && out <= 160 && out > wd + 2;
+    const o1 = dOK(W, Bt) && rOK(A, H - Bt), o2 = dOK(H, A) && rOK(Bt, W - A); if (!o1 && !o2) continue;
+    const lying = o1 && o2 ? (Math.abs(Bt - A) >= 2 ? Bt > A : W >= H) : o1;
+    const hy0 = q.my < 0 ? q.y1 - q.b : q.y0, hy1 = q.my < 0 ? q.y1 : q.y0 + q.b, vx0 = q.mx < 0 ? q.x1 - q.a : q.x0, vx1 = q.mx < 0 ? q.x1 : q.x0 + q.a;
+    const box = (xa, ya, xb, yb) => ({ cx: (xa + xb) / 2, cy: (ya + yb) / 2, w: xb - xa, h: yb - ya, x: false, d: false, lsh: true });
+    const two = lying ? [box(q.x0, hy0, q.x1, hy1), box(vx0, q.my < 0 ? q.y0 : hy1, vx1, q.my < 0 ? hy0 : q.y1)] : [box(vx0, q.y0, vx1, q.y1), box(q.mx < 0 ? q.x0 : vx1, hy0, q.mx < 0 ? vx0 : q.x1, hy1)];
+    if (inBand(two[0].cx, two[0].cy)) continue; const g3 = .03 / mpp;
+    rects = rects.concat(two.filter(o => !rects.some(r => Math.abs(r.cx - o.cx) < g3 && Math.abs(r.cy - o.cy) < g3 && Math.abs(r.w - o.w) < g3 && Math.abs(r.h - o.h) < g3))); }
   const runs = cabRuns(rects, mpp);   /* rows of boxes with one diagonal each: a wall of cupboards (v1.82.0) */
   for (const r of rects) {
     const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h)), hz = r.w >= r.h;
@@ -937,6 +991,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     if (r.soft) { tables.push({ ...b, kind: 'meeting', soft: r.soft, shape: r.shape, st: r.soft === 'ov' ? 'check' : 'ok', why: r.soft === 'ov' ? `שולחן ישיבות שמצויר ${r.shape === 'ellipse' ? 'כאליפסה' : r.shape === 'oval' ? 'עם קצוות עגולים' : r.shape === 'egg' ? 'בצורת סירה' : 'עם פינות קטומות'}, ${R(L)}×${R(S)} ס״מ: כדאי לוודא את הצורה והמידה` : '' }); continue; }
     if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
     if (r.d) b.diag = true;
+    if (r.lsh) b.lsh = true;   /* a part of an L-shaped outline (v1.87.0) */
     if (is(L, DW, 1.5) && is(S, DD, 1.5)) tables.push({ ...b, kind: 'desk', st: 'ok', why: '' });
     else if (is(L, DW, 4) && is(S, DD, 4)) tables.push({ ...b, kind: 'desk', st: 'check', why: `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` });
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
@@ -1072,6 +1127,16 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     d.ret = r; r.desk = d;
     if (ds.length > 1) { d.st = 'check'; d.why = `שלוחה ${Math.round(r.L * 100)} ס״מ שנוגעת בשני שולחנות: שויכה לקרוב`; }
   }
+  /* a desk read from an L-shaped outline (v1.87.0) is always marked for a look: the same outline is drawn for a kitchen run, an L-shaped counter or a bench.
+     The planner drops it when no chair is drawn at it in a plan that draws chairs */
+  for (const t of T) { if (!t.lsh || t.kind !== 'desk' || t.struct) continue; t.st = 'check';
+    t.why = t.ret ? `שולחן ושלוחה שמצוירים בקו מתאר אחד בצורת ר: שולחן ${R(t.L * 100)}×${R(t.S * 100)} ס״מ ושלוחה ${R(t.ret.L * 100)}×${R(t.ret.S * 100)} ס״מ. כדאי לוודא שזה שולחן עבודה ולא משטח מטבח, דלפק או ספסל`
+      : `חלק מקו מתאר בצורת ר, ${R(t.L * 100)}×${R(t.S * 100)} ס״מ, והחלק השני לא נלקח כשלוחה: כדאי לוודא שזה שולחן`; }
+  /* an X box lying wholly inside a desk's outline and taking up to 45% of it (v1.87.0): the desk's drawer pedestal drawn through the top, not a cabinet standing
+     by itself. It is not offered. A bigger one (a cabinet drawn with a double outline) is left as it was */
+  { const e = .03 / mpp; for (let i = cabs.length - 1; i >= 0; i--) { const c = cabs[i]; if (c.x0 === undefined || c.run || c.door) continue;
+      const t = T.find(t => t.kind === 'desk' && !t.struct && c.x0 > t.x0 - e && c.x1 < t.x1 + e && c.y0 > t.y0 - e && c.y1 < t.y1 + e); if (!t || c.L * c.S > t.L * t.S * .45) continue;
+      struct.push({ ...c, was: 'cab', why: 'תיבת X בתוך קו המתאר של שולחן: ארגז המגירות של השולחן שמצויר דרך הפלטה, ולא ארון נפרד' }); cabs.splice(i, 1); t.ped = true; } }
   /* frameless partitions: thin panels (1.5–9 cm) touching a desk or its return: the screens of an open space. Drawn as thin boxes or as pairs of lines */
   const parts = [], pg = .08 / mpp, near = (a, z) => a.x0 - pg < z.x1 && z.x0 - pg < a.x1 && a.y0 - pg < z.y1 && z.y0 - pg < a.y1;
   const desks = T.filter(t => t.kind === 'desk'), owners = desks.concat(rets.filter(r => r.desk));
