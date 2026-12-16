@@ -19,7 +19,7 @@ import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLa
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.87.0';
+const PVER = '1.88.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -821,6 +821,8 @@ function boot() {
       found.forEach(t => { t.seenRaw = !!t.seen; });
       /* a desk read from an L-shaped outline (v1.87.0) stays only with a chair drawn at it, when the plan draws chairs at any desk: without one the same outline is a kitchen run, a counter or a bench */
       { const any = found.some(t => t.kind === 'desk' && t.seenRaw); if (any) found = found.filter(t => !t.lsh || t.seenRaw); }
+      /* the same for a desk that is a cell of a long slab cut by lines (v1.88.0): without a chair it may be a run of joinery, a tiled top or a table of a schedule */
+      { const any = found.some(t => t.kind === 'desk' && t.seenRaw); if (any) found = found.filter(t => !t.cell || t.seenRaw); }
       /* a table read from a rounded outline (rounded corners, an oval, a boat) stays only with chairs on both long sides (v1.83.0) */
       found = found.filter(softKeep);
       /* a table with a sink in it is a kitchen island or a bar: not ours to place as a table, and its stools are not office chairs (owner's rule, v1.79.0) */
@@ -861,8 +863,10 @@ function boot() {
     const pdMgr = pdata['manager-desk'] = pdata['manager-desk'] || await prod('manager-desk');
     found.forEach(t => { t.mate = null; t.skip = false; });
     /* a desk shorter than 115 cm counts only as a cell of a block of workstations (one facing it back to back); alone it is a cabinet, a printer or a bin (v1.79.0) */
+    /* back to back: the rear edges meet (within 10 cm). Two cells of one slab (v1.88.0) may have the slab's cable trunking between them, up to 37 cm */
+    const backs = (t, o) => { const g = Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S; return Math.abs(g) < .1 || (!!t.slab && t.slab === o.slab && g > 0 && g < .37); };
     const faces = t => found.some(o => o !== t && o.kind === 'desk' && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
-        && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && Math.abs(Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S) < .1);
+        && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && backs(t, o));
     /* a desk standing end to end with another of the same depth (a row of an open space) */
     const besideOf = t => found.some(o => o !== t && o.kind === 'desk' && !o.ret && o.ux === t.ux && Math.abs(o.S - t.S) < .06 && Math.abs(((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp()) < .06 && Math.abs(Math.abs(((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp()) - (o.L + t.L) / 2) < .1);
     found = found.filter(t => !(t.kind === 'desk' && t.L < 1.15 && !t.ret && !faces(t)));
@@ -870,7 +874,7 @@ function boot() {
     found.forEach(t => { t.open = t.kind === 'desk' && (faces(t) || besideOf(t)); });
     found.forEach(t => { if (t.kind !== 'desk' || t.mate || t.skip || t.ret) return;
       const m = found.find(o => o !== t && o.kind === 'desk' && !o.mate && !o.skip && !o.ret && o.ux === t.ux && Math.abs(o.L - t.L) < .05 && Math.abs(o.S - t.S) < .05
-        && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && Math.abs(Math.abs((o.cx - t.cx) * -t.uy + (o.cy - t.cy) * t.ux) * mpp() - t.S) < .1);
+        && Math.abs((o.cx - t.cx) * t.ux + (o.cy - t.cy) * t.uy) * mpp() < .06 && backs(t, o));
       if (m) { t.mate = m; m.skip = true; } });
     /* pairs standing end to end in a row (a block of workstations): one bench for every two pairs, four people, the last pair alone (v1.79.0) */
     { const prs = found.filter(t => t.mate && !t.skip), mm = mpp();
@@ -936,7 +940,7 @@ function boot() {
         const st = sanitize(pdBench.product, pdBench.cat, { ...pdBench.product.defaults, layout: 'bench', w: Math.round(W * 100), d: snap(Dp * 100, [118, 138]), scr: DET.pod === 'desk' });
         const items = [{ src: { product: 'bench-desk', name: 'עמדות עבודה משותפות', state: st, w: W, d: st.d / 100 }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: st.d / 100 }];
         ds.forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(q.cx + nx * s2 * (q.S / 2 + .3) / mpp(), q.cy + ny * s2 * (q.S / 2 + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
-        return { s: 1, off: false, type: 'bench', st: 'ok', why: '', items }; }
+        return { s: 1, off: false, type: 'bench', st: ds.some(q => q.cell) ? 'check' : 'ok', why: ds.some(q => q.cell) ? 'שולחן משותף שנקרא ממשטח אחד ארוך שמחולק בקווים, בלי מלבן לכל עמדה: כדאי לוודא שאלה עמדות עבודה ואת המידה' : '', items }; }
       if (t.counter) { const c = t.counter, sgn = t.sit || 1, rot = (deg(t.ux, t.uy) + (sgn > 0 ? 180 : 0)) % 360, acr = t.cx * -t.uy + t.cy * t.ux;
         const st = sanitize(pdC.product, pdC.cat, { ...pdC.product.defaults, style: 'plain', w: Math.max(100, Math.min(500, Math.round(c.len * 10) * 10)) });
         const px = t.ux * c.mid + -t.uy * acr, py = t.uy * c.mid + t.ux * acr;
@@ -947,7 +951,7 @@ function boot() {
         const st = sanitize(pdBench.product, pdBench.cat, { ...pdBench.product.defaults, layout: 'pair', n: 2, w: Math.max(100, fitW(t.L * 100, [120, 140, 150, 160, 170, 180, 200])), d: snap(t.S * 200, [118, 138]), scr: DET.pod === 'desk' });
         const W = t.L, Dp = t.S * 2, items = [{ src: { product: 'bench-desk', name: 'עמדות עבודה משותפות', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
         [t, m].forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(mx + nx * s2 * (t.S + .3) / mpp(), my + ny * s2 * (t.S + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
-        return { s: 1, off: false, type: 'bench', st: 'ok', why: '', items }; }
+        return { s: 1, off: false, type: 'bench', st: t.cell || m.cell ? 'check' : 'ok', why: t.cell || m.cell ? 'שולחן משותף שנקרא ממשטח אחד ארוך שמחולק בקווים, בלי מלבן לכל עמדה: כדאי לוודא שאלה עמדות עבודה ואת המידה' : '', items }; }
       /* a long table with one single chair, on one side only, is a reception counter and not a meeting table: nobody holds a meeting alone.
          The clerk sits where the chair is drawn, the front faces the other way */
       if (t.kind === 'meeting' && t.S <= 1.0 && t.chairs && t.chairs[0].length + t.chairs[1].length === 1) {

@@ -958,6 +958,32 @@ export function wetIn(lines, mpp, b) {
   if (!bowls.length && !rings) return null;
   return { bowls: bowls.length, rings, sure: bowls.length >= 2 || (bowls.length >= 1 && rings >= 3) };
 }
+/* shared desks drawn as one slab (v1.88.0, from the drawing-conventions study of 16 Dec 2026). A long bench for six, eight or twelve people is often one rectangle
+   with a line (or the two lines of a cable trunking, up to 35 cm apart) along its middle and lines across it between the seats, and no box for each desk.
+   Read only when it is strict: the slab is 1.97–15 m long and 1.1–2 m deep; the middle line or lines leave two rows of the same depth (within 3 cm), 55–92 cm each;
+   the lines across cut the length into two cells and more, all of the same length (within 4 cm), 100–205 cm, each lying along the slab. A line across may be drawn in
+   pieces that stop at the trunking (gaps up to 35 cm). A line that runs on past the slab by 15 cm and more (an axis, a dimension line, a wall) is not one of its own.
+   Returns the cells as boxes [x0, y0, x1, y1], or null: toilet cubicles (cells standing across), a wall of cupboards (one row), shelving (short cells), a room */
+export function benchCells(lines, mpp, b) {
+  if (!lines || !lines.hs || !lines.vs || !(mpp > 0)) return null;
+  const hz = b.x1 - b.x0 >= b.y1 - b.y0, a0 = hz ? b.x0 : b.y0, a1 = hz ? b.x1 : b.y1, c0 = hz ? b.y0 : b.x0, c1 = hz ? b.y1 : b.x1;
+  const Lm = (a1 - a0) * mpp, Sm = (c1 - c0) * mpp; if (Lm < 1.97 || Lm > 15 || Sm < 1.1 || Sm > 2) return null;
+  const e = .04 / mpp, over = .15 / mpp;
+  const cuts = (list, p0, p1, lo, hi, maxGap) => { const m = (hi - lo) * .06, own = list.filter(l => l[0] > p0 + e && l[0] < p1 - e && l[2] > lo && l[1] < hi && l[1] > lo - over && l[2] < hi + over).sort((a, z) => a[0] - z[0]);
+    const out = []; let g = [];
+    const flush = () => { if (!g.length) return; g.sort((a, z) => a[1] - z[1]); if (g[0][1] <= lo + m) { let pos = g[0][2], ok = true; for (const l of g.slice(1)) { if (l[1] > pos + maxGap) { ok = false; break; } pos = Math.max(pos, l[2]); }
+        if (ok && pos >= hi - m) out.push(g.reduce((k, l) => k + l[0], 0) / g.length); } g = []; };
+    for (const l of own) { if (g.length && l[0] - g[g.length - 1][0] > e / 2) flush(); g.push(l); } flush();
+    return out.filter((v, i) => !i || v - out[i - 1] > .03 / mpp); };
+  const mid = cuts(hz ? lines.hs : lines.vs, c0, c1, a0, a1, .12 / mpp);
+  if (mid.length < 1 || mid.length > 2 || (mid[mid.length - 1] - mid[0]) * mpp > .35) return null;
+  const d1 = (mid[0] - c0) * mpp, d2 = (c1 - mid[mid.length - 1]) * mpp; if (Math.abs(d1 - d2) > .03 || d1 < .55 || d1 > .92) return null;
+  const acr = cuts(hz ? lines.vs : lines.hs, a0, a1, c0, c1, .35 / mpp); if (!acr.length) return null;
+  const A = [a0, ...acr, a1], len = A.slice(1).map((v, i) => (v - A[i]) * mpp);
+  if (Math.max(...len) - Math.min(...len) > .04 || Math.min(...len) < 1 || Math.max(...len) > 2.05 || Math.min(...len) <= d1) return null;
+  const cells = []; for (let i = 0; i + 1 < A.length; i++) for (const [ca, cb] of [[c0, mid[0]], [mid[mid.length - 1], c1]]) cells.push(hz ? [A[i], ca, A[i + 1], cb] : [ca, A[i], cb, A[i + 1]]);
+  return cells;
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -1034,6 +1060,12 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     /* the same for a desk-sized box: two 90×65 cells back to back with a screen between them make a 137×90 box that is not one desk (v1.79.0) */
     for (const m of tables.filter(t => t.kind === 'desk')) { const inn = rects.filter(r => !r.x && r.cx - r.w / 2 > m.x0 - e && r.cx + r.w / 2 < m.x1 + e && r.cy - r.h / 2 > m.y0 - e && r.cy + r.h / 2 < m.y1 + e && Math.abs(r.w * r.h - (m.x1 - m.x0) * (m.y1 - m.y0)) > (m.x1 - m.x0) * (m.y1 - m.y0) * .15 && deskLike(cm(Math.max(r.w, r.h)), cm(Math.min(r.w, r.h))));
       const apart = inn.filter((r, i) => !inn.slice(0, i).some(o => Math.hypot(o.cx - r.cx, o.cy - r.cy) * mpp < .3)); if (apart.length >= 2) m.drop = true; }
+    /* the cells of a slab read by benchCells (v1.88.0): desks of one shared bench, always marked for a look */
+    let slabN = 0; const addCells = (cs, bx) => { const id = ++slabN, n = cs.length, SL = R(cm(Math.max(bx.x1 - bx.x0, bx.y1 - bx.y0))), SS = R(cm(Math.min(bx.x1 - bx.x0, bx.y1 - bx.y0)));
+      for (const c of cs) { const w = c[2] - c[0], h = c[3] - c[1], cx = (c[0] + c[2]) / 2, cy = (c[1] + c[3]) / 2; if (tables.some(t => t.kind === 'desk' && !t.drop && Math.hypot(t.cx - cx, t.cy - cy) * mpp < .15)) continue;
+        const L = cm(Math.max(w, h)), S = cm(Math.min(w, h)), hz = w >= h;
+        tables.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: c[0], x1: c[2], y0: c[1], y1: c[3], kind: 'desk', cell: true, slab: id, st: 'check',
+          why: `עמדה ${R(L)}×${R(S)} ס״מ מתוך משטח אחד ארוך (${SL}×${SS} ס״מ) שמחולק בקווים ל-${n} עמדות: שולחן משותף שמצויר בלי מלבן לכל עמדה. כדאי לוודא שאלה עמדות עבודה` }); } };
     for (const m of tables.filter(t => t.kind === 'meeting')) {
       const inn = rects.filter(r => !r.x && r.cx - r.w / 2 > m.x0 - e && r.cx + r.w / 2 < m.x1 + e && r.cy - r.h / 2 > m.y0 - e && r.cy + r.h / 2 < m.y1 + e && deskLike(cm(Math.max(r.w, r.h)), cm(Math.min(r.w, r.h))));
       const W = m.x1 - m.x0, H = m.y1 - m.y0;
@@ -1043,16 +1075,23 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       if (!lines) continue;
       const xs = [...new Set((lines.vs || []).filter(([x, a, b]) => x > m.x0 + e * 3 && x < m.x1 - e * 3 && a < m.y0 + H * .06 && b > m.y1 - H * .06).map(l => Math.round(l[0])))].sort((a, b) => a - b).filter((x, i, A) => !i || x - A[i - 1] > e * 3);
       const ys = [...new Set((lines.hs || []).filter(([y, a, b]) => y > m.y0 + e * 3 && y < m.y1 - e * 3 && a < m.x0 + W * .06 && b > m.x1 - W * .06).map(l => Math.round(l[0])))].sort((a, b) => a - b).filter((y, i, A) => !i || y - A[i - 1] > e * 3);
-      if (!xs.length && !ys.length) continue;
+      /* no whole line cuts it into desks: the stricter reading of a bench slab, whose lines across may stop at the trunking (v1.88.0) */
+      const slab = () => { if (m.soft || m.struct || m.booth) return; const bc = benchCells(lines, mpp, m); if (bc) { m.drop = true; addCells(bc, m); } };
+      if (!xs.length && !ys.length) { slab(); continue; }
       const X = [m.x0, ...xs, m.x1], Y = [m.y0, ...ys, m.y1], cells = [];
       for (let i = 0; i + 1 < X.length; i++) for (let j = 0; j + 1 < Y.length; j++) cells.push([X[i], Y[j], X[i + 1], Y[j + 1]]);
       /* the cells of desk size are the desks (two and more); a wider cell between them is the gap between two groups, closed by lines that happen to line up */
       const dc = cells.filter(c => deskLike(cm(Math.max(c[2] - c[0], c[3] - c[1])), cm(Math.min(c[2] - c[0], c[3] - c[1]))));
-      if (dc.length < 2) continue;
-      m.drop = true;
+      if (dc.length < 2) { slab(); continue; }
+      m.drop = true; const sid = ++slabN;   /* cells of one slab: the planner pairs them also across the slab's cable trunking (v1.88.0) */
       for (const c of dc) { const w = c[2] - c[0], h = c[3] - c[1], cx = (c[0] + c[2]) / 2, cy = (c[1] + c[3]) / 2; if (tables.some(t => t.kind === 'desk' && Math.hypot(t.cx - cx, t.cy - cy) * mpp < .15)) continue;
         const L = cm(Math.max(w, h)), S = cm(Math.min(w, h)), hz = w >= h, std = is(L, DW, 1.5) && is(S, DD, 1.5);
-        tables.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: c[0], x1: c[2], y0: c[1], y1: c[3], kind: 'desk', st: std ? 'ok' : 'check', why: std ? '' : `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` }); } }
+        tables.push({ cx, cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: c[0], x1: c[2], y0: c[1], y1: c[3], kind: 'desk', slab: sid, st: std ? 'ok' : 'check', why: std ? '' : `מידה לא עגולה: ${R(L)}×${R(S)} ס״מ` }); } }
+    /* a slab too long (over 6.2 m) or too deep (over 1.6 m) for a meeting table was no table at all until now: the same strict reading (v1.88.0) */
+    if (lines) for (const r of rects) { if (r.x || r.d || r.soft || r.lsh) continue; const L = cm(Math.max(r.w, r.h)), S = cm(Math.min(r.w, r.h));
+      if (L > 1500 || S < 110 || S > 200 || (L <= 620 && S <= 160)) continue;
+      const bx = { x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
+      const bc = benchCells(lines, mpp, bx); if (bc) addCells(bc, bx); }
     for (let i = tables.length - 1; i >= 0; i--) if (tables[i].drop) tables.splice(i, 1); }
   /* a sink drawn in a table (a small box with a round tap or drain in it) makes it a kitchen island or a bar with a sink: never a meeting table or a desk (owner's rule, v1.79.0) */
   if (lines && lines.curves) for (const t of tables) { if (t.drop) continue;
