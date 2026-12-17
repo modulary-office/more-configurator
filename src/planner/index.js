@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront, counterShelf, inkBeside, shelfCounter } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.88.0';
+const PVER = '1.89.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -819,6 +819,12 @@ function boot() {
       /* a box full of writing (six lines or more) is a note or a title cell, not a table */
       found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); /* an L-shaped desk: the worker sits in the inner corner, on the side the return reaches out to. This holds whatever chairs are drawn */
       found.forEach(t => { t.seenRaw = !!t.seen; });
+      /* a counter's shelf on a long table (v1.89.0): one line along the whole table leaves a band of 18–42 cm on one side, all the chairs are on the other side
+         (two and more; one is enough for a box read only for its shelf), and no wall runs along the shelf's side: a reception counter. A box read only for its shelf
+         that is not a counter is dropped */
+      { const ln = { hs: shapeC.sh.hs, vs: shapeC.sh.vs };
+        found = found.filter(t => { if (t.kind !== 'meeting' || t.x0 === undefined || t.soft) return true; const sh = counterShelf(ln, mpp(), t), as = shelfCounter(t, sh);
+          if (as && as.as === 'counter' && inkBeside(gray, f, mpp(), t, sh.side) <= .45) t.shelfC = { ...as, depth: sh.depth }; return !t.shelfBox || !!t.shelfC; }); }
       /* a desk read from an L-shaped outline (v1.87.0) stays only with a chair drawn at it, when the plan draws chairs at any desk: without one the same outline is a kitchen run, a counter or a bench */
       { const any = found.some(t => t.kind === 'desk' && t.seenRaw); if (any) found = found.filter(t => !t.lsh || t.seenRaw); }
       /* the same for a desk that is a cell of a long slab cut by lines (v1.88.0): without a chair it may be a run of joinery, a tiled top or a table of a schedule */
@@ -909,6 +915,14 @@ function boot() {
           return t.sit > 0 ? r0 <= f0 + g && r0 >= f0 - .25 / mm && r1 >= bk + past : r1 >= f0 - g && r1 <= f0 + .25 / mm && r0 <= bk - past; });
         if (!front || !side) continue;
         ch.sort((a, z) => al(a) - al(z)); ch[0].counter = { ch, len, mid: (lo + hi) / 2 }; ch.forEach(c => { c.open = false; }); ch.slice(1).forEach(c => { c.skip = true; }); } }
+    /* a counter's shelf on a desk standing alone (v1.89.0): one line along the whole desk leaves a band of 20–42 cm on the side away from the chair, and no wall runs
+       along that side. The desk stays a desk, only marked for a look, and only when the plan has two such desks at most: where every desk is drawn with that band it is
+       the desks' style (a monitor shelf, a wide cable tray) */
+    if (shapeC && shapeC.sh) { const ln = { hs: shapeC.sh.hs, vs: shapeC.sh.vs }, marks = [];
+      found.forEach(t => { if (t.kind !== 'desk' || t.skip || t.x0 === undefined) return; const sh = counterShelf(ln, mpp(), t); if (!shelfCounter(t, sh)) return;
+        if (inkBeside(gray, f, mpp(), t, sh.side) > .45) return;   /* the shelf side stands against a wall: a worktop along a wall, not a counter */
+        marks.push([t, sh]); });
+      if (marks.length <= 2) marks.forEach(([t, sh]) => { if (t.st !== 'ok') return; t.st = 'check'; t.why = `קו לאורך השולחן משאיר פס של ${Math.round(sh.depth * 100)} ס״מ בצד שמול הכיסא: אולי זה דלפק קבלה עם מדף עליון ולא שולחן עבודה`; }); }
     /* deeper than a metre with one single chair: neither a reception counter nor a meeting table. In doubt it is left out */
     found = found.filter(t => !(t.kind === 'meeting' && t.S > 1.0 && t.chairs && t.chairs[0].length + t.chairs[1].length === 1));
     /* a ramp: a box of meeting-table size with no chair, an arrow along it or its slope written in it (v1.66.0) */
@@ -952,6 +966,12 @@ function boot() {
         const W = t.L, Dp = t.S * 2, items = [{ src: { product: 'bench-desk', name: 'עמדות עבודה משותפות', state: st, w: W, d: Dp }, px: mx, py: my, rot: deg(t.ux, t.uy), state: st, swap: false, w: W, d: Dp }];
         [t, m].forEach(q => { if (q.seen === false) return; const s2 = Math.sign((q.cx - mx) * -t.uy + (q.cy - my) * t.ux) || 1; items.push(chairAt(mx + nx * s2 * (t.S + .3) / mpp(), my + ny * s2 * (t.S + .3) / mpp(), deg(t.ux, t.uy) + (s2 > 0 ? 180 : 0))); });
         return { s: 1, off: false, type: 'bench', st: t.cell || m.cell ? 'check' : 'ok', why: t.cell || m.cell ? 'שולחן משותף שנקרא ממשטח אחד ארוך שמחולק בקווים, בלי מלבן לכל עמדה: כדאי לוודא שאלה עמדות עבודה ואת המידה' : '', items }; }
+      /* a long table with a counter's shelf along one side and all its chairs on the other (v1.89.0): a reception counter for as many clerks, always marked for a look */
+      if (t.kind === 'meeting' && t.shelfC) { const s = t.shelfC.sit, rot = (deg(t.ux, t.uy) + (s > 0 ? 180 : 0)) % 360, al = t.chairs[s > 0 ? 0 : 1];
+        const st = sanitize(pdC.product, pdC.cat, { ...pdC.product.defaults, style: 'plain', w: Math.max(100, Math.min(500, Math.round(t.L * 10) * 10)) });
+        const items = [{ src: { product: 'counter', name: 'דלפק קבלה', state: st, w: st.w / 100, d: t.S }, px: t.cx, py: t.cy, rot, state: st, swap: false, w: st.w / 100, d: t.S }];
+        al.forEach(a => { const [x, y] = P(a, s * (t.S / 2 + .3)); items.push(chairAt(x, y, deg(t.ux, t.uy) + (s > 0 ? 180 : 0))); });
+        return { s: 1, off: false, type: 'counter', st: 'check', why: `דלפק קבלה ל-${al.length}: כל הכיסאות בצד אחד, ולאורך הצד השני פס של ${Math.round(t.shelfC.depth * 100)} ס״מ (מדף עליון). כדאי לוודא שזה דלפק ולא שולחן עם מדף, ואת המידה`, items }; }
       /* a long table with one single chair, on one side only, is a reception counter and not a meeting table: nobody holds a meeting alone.
          The clerk sits where the chair is drawn, the front faces the other way */
       if (t.kind === 'meeting' && t.S <= 1.0 && t.chairs && t.chairs[0].length + t.chairs[1].length === 1) {
@@ -1000,7 +1020,7 @@ function boot() {
       /* "מנהל" written in or by the desk (the PDF may hold Hebrew reversed): a manager's desk (v1.79.0) */
       const lab = !!(shapeC && shapeC.sh && (shapeC.sh.texts || []).some(q => { const g = .15 / mpp(); if (q[0] < t.x0 - g || q[0] > t.x1 + g || q[1] < t.y0 - g || q[1] > t.y1 + g) return false; const w = String(q[2]).replace(/[^\u05d0-\u05ea]/g, ''); return /מנהל|להנמ/.test(w); }));
       /* a meeting table butting onto the desk (a T): the manager's desk with its meeting table (owner's markup, v1.79.0) */
-      const tee = found.some(o => o !== t && o.kind === 'meeting' && o.x0 !== undefined && o.x0 < t.x1 + .08 / mpp() && t.x0 < o.x1 + .08 / mpp() && o.y0 < t.y1 + .08 / mpp() && t.y0 < o.y1 + .08 / mpp());
+      const tee = found.some(o => o !== t && o.kind === 'meeting' && !o.shelfC && o.x0 !== undefined && o.x0 < t.x1 + .08 / mpp() && t.x0 < o.x1 + .08 / mpp() && o.y0 < t.y1 + .08 / mpp() && t.y0 < o.y1 + .08 / mpp());
       const mgr = !!(t.ride && t.ret) || lab || tee, pdD = mgr ? pdMgr : pdDesk, pidD = mgr ? 'manager-desk' : 'office-desk', nmD = mgr ? 'שולחן מנהל' : 'שולחן עבודה';
       const pat = { ...pdD.product.defaults, ret: 'none', w: fitW(t.L * 100, [120, 140, 150, 160, 170, 180, 200, 220, 240]), d: snap(t.S * 100, [60, 70, 80, 90]) };
       /* the return: on the sitter's right when it lies toward the desk's local +x (the sitter faces the desk) */

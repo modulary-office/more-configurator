@@ -984,6 +984,51 @@ export function benchCells(lines, mpp, b) {
   const cells = []; for (let i = 0; i + 1 < A.length; i++) for (const [ca, cb] of [[c0, mid[0]], [mid[mid.length - 1], c1]]) cells.push(hz ? [A[i], ca, A[i + 1], cb] : [ca, A[i], cb, A[i + 1]]);
   return cells;
 }
+/* the raised shelf of a reception counter (v1.89.0, from the drawing-conventions study of 17 Dec 2026). A straight counter is often one rectangle with one line
+   along its whole length: a narrow band on the visitors' side (the shelf they sign on, about 30 cm) and a wide band on the clerk's side (the worktop).
+   Strict: the box is 1.4–6.2 m long and 55–110 cm deep; one line (or the two of a panel's thickness, up to 6 cm apart) runs inside it from end to end (pieces with gaps
+   up to 12 cm), leaving a band of 18–42 cm on one side and 45 cm and more on the other, the wide one wider by 10 cm and more. No line crosses the box, and a line that runs
+   on past the box by 15 cm and more (an axis, a dimension line, a wall) is not one of its own.
+   Returns { side, depth }: side is the shelf's side in the table's frame (+1 towards the normal (−uy, ux), as sit and chairs[0]), depth in metres. Or null:
+   a cable tray or a screen (a band under 18 cm), two desks back to back or a bench (a line down the middle), a splashback, a cupboard, a grid */
+export function counterShelf(lines, mpp, b) {
+  if (!lines || !lines.hs || !lines.vs || !(mpp > 0) || !b || b.x0 === undefined) return null;
+  const hz = b.x1 - b.x0 >= b.y1 - b.y0, a0 = hz ? b.x0 : b.y0, a1 = hz ? b.x1 : b.y1, c0 = hz ? b.y0 : b.x0, c1 = hz ? b.y1 : b.x1;
+  const Lm = (a1 - a0) * mpp, Sm = (c1 - c0) * mpp; if (Lm < 1.4 || Lm > 6.2 || Sm < .55 || Sm > 1.1) return null;
+  const e = .04 / mpp, over = .15 / mpp, m = (a1 - a0) * .05, gap = .12 / mpp;
+  const along = (hz ? lines.hs : lines.vs).filter(l => l[0] > c0 + e && l[0] < c1 - e && l[2] > a0 && l[1] < a1 && l[1] > a0 - over && l[2] < a1 + over).sort((p, q) => p[0] - q[0]);
+  const full = []; let g = [];
+  const flush = () => { if (!g.length) return; g.sort((p, q) => p[1] - q[1]); if (g[0][1] <= a0 + m) { let pos = g[0][2], ok = true; for (const l of g.slice(1)) { if (l[1] > pos + gap) { ok = false; break; } pos = Math.max(pos, l[2]); }
+      if (ok && pos >= a1 - m) full.push(g.reduce((k, l) => k + l[0], 0) / g.length); } g = []; };
+  for (const l of along) { if (g.length && l[0] - g[g.length - 1][0] > .02 / mpp) flush(); g.push(l); } flush();
+  if (!full.length || (full[full.length - 1] - full[0]) * mpp > .06) return null;
+  const across = (hz ? lines.vs : lines.hs).some(l => l[0] > a0 + e && l[0] < a1 - e && Math.min(l[2], c1) - Math.max(l[1], c0) >= (c1 - c0) * .6);
+  if (across) return null;
+  const d1 = (full[0] - c0) * mpp, d2 = (c1 - full[full.length - 1]) * mpp, low = d1 < d2, strip = Math.min(d1, d2), work = Math.max(d1, d2);
+  if (strip < .18 || strip > .42 || work < .45 || work < strip + .1) return null;
+  return { side: hz ? (low ? -1 : 1) : (low ? 1 : -1), depth: strip };
+}
+/* how much ink lies just outside one long edge of a box (3–11 cm out, along its middle 76%): a wall running along that edge fills the band. gray is the page raster at factor f */
+export function inkBeside(gray, f, mpp, b, side) {
+  if (!gray || !gray.data || !(mpp > 0) || !b || b.x0 === undefined) return 0;
+  const gd = gray.data, gw = gray.cols, gh = gray.rows, hz = b.x1 - b.x0 >= b.y1 - b.y0, a = .03 / mpp * f, z = .11 / mpp * f;
+  const x0 = b.x0 * f, x1 = b.x1 * f, y0 = b.y0 * f, y1 = b.y1 * f, mx = (x1 - x0) * .12, my = (y1 - y0) * .12;
+  /* side +1 is the normal (−uy, ux): below a lying box (+y), to the left of a standing one (−x) */
+  const [xa, ya, xb, yb] = hz ? (side > 0 ? [x0 + mx, y1 + a, x1 - mx, y1 + z] : [x0 + mx, y0 - z, x1 - mx, y0 - a]) : (side > 0 ? [x0 - z, y0 + my, x0 - a, y1 - my] : [x1 + a, y0 + my, x1 + z, y1 - my]);
+  let n = 0, k = 0; for (let y = Math.max(0, Math.round(ya)); y <= Math.min(gh - 1, Math.round(yb)); y++) for (let x = Math.max(0, Math.round(xa)); x <= Math.min(gw - 1, Math.round(xb)); x++) { n++; if (gd[y * gw + x] < 215) k++; }
+  return n ? k / n : 0;
+}
+/* what a table with a counter's shelf is (v1.89.0). A long table (of meeting-table size, up to a metre deep) with two chairs and more, all on one side, and the shelf along
+   the other side: a reception counter for as many clerks (a box read only for its shelf, t.shelfBox, also with one chair). A desk standing alone (not in a row, not half of a pair, no return, 1.6 m and longer) with its chair on one side and
+   a shelf of 20 cm and more along the other: still a desk, only marked for a look. Returns { as: 'counter' | 'mark', sit, n } or null */
+export function shelfCounter(t, sh) {
+  if (!t || !sh) return null;
+  if (t.kind === 'meeting') { if (t.S > 1.0 || !t.chairs) return null; const a = t.chairs[0].length, b = t.chairs[1].length; if ((a && b) || a + b < (t.shelfBox ? 1 : 2)) return null;
+    const s = a ? 1 : -1; return sh.side === -s ? { as: 'counter', sit: s, n: a + b } : null; }
+  if (t.kind === 'desk') { if (t.ret || t.mate || t.skip || t.counter || t.cell || t.lsh || t.open || t.hrun || t.group || !t.seenRaw || !t.sit || t.L < 1.6 || sh.depth < .2) return null;
+    return sh.side === -Math.sign(t.sit) ? { as: 'mark', sit: Math.sign(t.sit), n: 1 } : null; }
+  return null;
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -1023,6 +1068,9 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     else if (L >= 197 && L <= 620 && S >= 85 && S <= 160) tables.push({ ...b, kind: 'meeting', st: 'ok', why: '' });
     /* 205–240 long and 70–85 deep: a big manager's desk, or a meeting table for six (210/80). The chairs decide later: chairs on both long sides make it a meeting table (v1.79.0) */
     else if (L >= 203 && L <= 242 && S >= 68 && S < 85) tables.push({ ...b, kind: 'desk', wide: true, st: 'ok', why: '' });
+    /* longer than a desk and shallower than a meeting table (243–620 × 55–85), with a counter's shelf drawn along it (v1.89.0): kept apart as a long table (t.shelfBox).
+       The planner keeps it only as a reception counter, when all its chairs are on the side away from the shelf; otherwise it is dropped, as such a box always was */
+    else if (L > 242 && L <= 620 && S >= 55 && S < 85 && !r.d && lines && counterShelf(lines, mpp, b)) tables.push({ ...b, kind: 'meeting', shelfBox: true, st: 'check', why: '' });
     /* a box of a row of cupboards drawn with one diagonal each: a cabinet, always marked for a look. One of desk size stays with the desks above (v1.82.0) */
     else if (runs.has(r)) cabs.push({ ...b, st: 'check', run: true, why: `שורה של תיבות צמודות עם אלכסון אחד, ${R(L)}×${R(S)} ס״מ: בחלק מהמשרדים כך מסמנים קיר ארונות. כדאי לוודא שאלה ארונות ולא סבכות או פאנלים` });
     else if (L >= 50 && L <= 160 && S >= 35 && S <= 65.5) rets.push({ ...b, kind: 'ret' });   /* any box standing at the end of a desk, whatever is written in it ("מדפסת"), is its return (owner's rule) */
