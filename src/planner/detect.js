@@ -487,7 +487,9 @@ export async function pdfShapes(pdfjs, bytes, s) {
   const ells = []; subs.forEach(sp => { if (!sp.f || sp.f.length < 6) return; const o = lOutline(sp.f, !!sp.z); if (!o) return;
     if (!ells.some(q => Math.abs(q.x0 - o.x0) < 1.5 && Math.abs(q.x1 - o.x1) < 1.5 && Math.abs(q.y0 - o.y0) < 1.5 && Math.abs(q.y1 - o.y1) < 1.5 && q.mx === o.mx && q.my === o.my)) ells.push(o); });
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
-  let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); return [m2[4], m2[5], i.str.trim()]; }); } catch (e) {}
+  let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); /* [3],[4]: the middle of the writing, [5],[6]: its length and height in px (v1.90.0), to tell what is written inside a mark's circle */
+    const fh = Math.hypot(m2[2], m2[3]) || 0, ad = Math.hypot(m2[0], m2[1]) || 1, wp = (i.width || 0) * s;
+    return [m2[4], m2[5], i.str.trim(), m2[4] + m2[0] / ad * wp / 2 + (fh ? m2[2] / fh : 0) * fh * .35, m2[5] + m2[1] / ad * wp / 2 + (fh ? m2[3] / fh : 0) * fh * .35, wp, fh]; }); } catch (e) {}
   return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)), ells };
 }
 
@@ -563,6 +565,67 @@ export function lOutline(f, closed = false) {
   const exact = w * b + a * (h - b), notch = (w - a) * (h - b);
   if (area < exact - .03 * w * h || area > exact + .35 * notch) return null;
   return { x0, y0, x1, y1, mx, my, a, b };
+}
+
+/* ---------- dimension lines and reference marks (v1.90.0, from the drawing-conventions study of 18 Dec 2026) ---------- */
+/* A dimension line carries a terminator at each end: an oblique stroke (the "architectural tick", a short stroke at about 45 degrees whose middle sits on the line),
+   an arrowhead (two short slanted legs meeting at the end) or a dot. With oblique strokes the line often runs a little past the stroke, so the stroke may sit
+   up to 20 cm in from the end. Both strokes of one dimension lean the same way.
+   hz: the line is horizontal, at c, from lo to hi (drawing px); otherwise vertical. True only when BOTH ends carry a terminator: a line of the furniture
+   (a counter's shelf, a bench's trunking, the edge of a return) has none */
+function dimEnd(lines, mpp, hz, c, e, dir) {
+  const sl = lines.sl || [], on = .015 / mpp, inn = .2 / mpp, out = .03 / mpp; let legs = 0, tick = 0;
+  for (const q of sl) { const l = Math.hypot(q[2] - q[0], q[3] - q[1]) * mpp; if (l < .03 || l > .45) continue;
+    const mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2, al = ((hz ? mx : my) - e) * dir, ac = Math.abs((hz ? my : mx) - c);
+    const dx = Math.abs(q[2] - q[0]), dy = Math.abs(q[3] - q[1]), r = dx / Math.max(1e-6, dy);
+    /* the stroke: 4 cm and more, leaning 25–65 degrees, crossing the line with its middle on it */
+    if (!tick && l >= .04 && r > .45 && r < 2.2 && ac <= on && al <= out && al >= -inn) { const a0 = hz ? q[1] : q[0], a1 = hz ? q[3] : q[2]; if ((a0 - c) * (a1 - c) < 0) tick = (q[2] - q[0]) * (q[3] - q[1]) > 0 ? 1 : -1; }
+    /* an arrowhead's leg: one of its ends at the line's end, the leg lying back along the line */
+    const ex = hz ? e : c, ey = hz ? c : e, n0 = Math.hypot(q[0] - ex, q[1] - ey) < .02 / mpp, n1 = Math.hypot(q[2] - ex, q[3] - ey) < .02 / mpp;
+    if ((n0 || n1) && l <= .4 && al < 0) legs++; }
+  if (tick) return tick;
+  if (legs >= 2) return 2;
+  const ex = hz ? e : c, ey = hz ? c : e;
+  return (lines.curves || []).some(k => k[3] && k[2] * mpp <= .12 && Math.hypot(k[0] - ex, k[1] - ey) < .03 / mpp) ? 3 : 0;
+}
+export function dimLine(lines, mpp, hz, c, lo, hi) {
+  if (!lines || !(mpp > 0) || !(hi > lo) || (hi - lo) * mpp < .25) return false;
+  const a = dimEnd(lines, mpp, hz, c, lo, -1); if (!a) return false;
+  const b = dimEnd(lines, mpp, hz, c, hi, 1); if (!b) return false;
+  return !(Math.abs(a) === 1 && Math.abs(b) === 1 && a !== b);   /* two strokes leaning opposite ways are not one dimension */
+}
+/* A reference mark drawn as a circle is not a round table. Grid bubbles, door numbers, section and elevation heads and level marks are drawn at a fixed size
+   on paper (about 5–12 mm), which is 50–120 cm on a 1:100 plan: the size of a round table. Any one of these says it is a mark:
+   - a short code written in it and nothing else: one to three digits, one or two letters (Latin or Hebrew, with or without an apostrophe), or a letter with digits
+     (A, 12, B3, 1a, א, ב'). A product tag with a hyphen (T-1, FT-02) is not a code: architects write those inside the furniture itself.
+     Neither is a number that gives the circle's own diameter or radius (80, D120, R60);
+   - a straight line across it through its middle, from rim to rim, no longer than 1.8 of its diameter (the cross of a level mark, the split of a section head).
+     A floor joint or an axis running under a table is far longer;
+   - a straight line (whole or dashed) that ends on its rim and points at its middle, 1.2 diameters and more long, with nothing like it leaving the opposite side:
+     the axis the bubble belongs to.
+   Returns the reason in Hebrew, or ''. The planner asks only for a circle with fewer than three chairs round it */
+export function bubbleWhy(sh, mpp, cx, cy, dpx) {
+  if (!sh || !(mpp > 0) || !(dpx > 0)) return '';
+  const r = dpx / 2, CODE = /^(?:\d{1,3}|[A-Za-z]{1,2}'?|[\u05d0-\u05ea]{1,2}['\u05f3]?|[A-Za-z]\d{1,3}|\d{1,3}[A-Za-z])$/;
+  const inC = (sh.texts || []).filter(t => Math.hypot((t[3] === undefined ? t[0] : t[3]) - cx, (t[4] === undefined ? t[1] : t[4]) - cy) < r * .85);
+  /* a number that is the circle's own size (its diameter or radius, in cm or mm) is the table's dimension, not a code */
+  const dcm = dpx * mpp * 100, own = t => { const n = +(String(t[2]).match(/\d+/) || [0])[0]; return n > 0 && [dcm, dcm / 2, dcm * 10, dcm * 5].some(v => Math.abs(n - v) <= v * .12); };
+  if (inC.length && inC.length <= 2 && inC.every(t => CODE.test(String(t[2]).replace(/\s+/g, '')) && !own(t))) return `בתוך העיגול כתוב "${inC.map(t => t[2]).join(' ')}": סימון (ציר, מספר דלת או הפניה), ולא שולחן עגול`;
+  const segs = (sh.hs || []).map(l => [l[1], l[0], l[2], l[0]]).concat((sh.vs || []).map(l => [l[0], l[1], l[0], l[2]]), sh.sl || []);
+  const tolC = dpx * .06, ray = new Map(); let across = false;
+  for (const q of segs) { const dx = q[2] - q[0], dy = q[3] - q[1], L = Math.hypot(dx, dy); if (L < 1e-6) continue;
+    const ux = dx / L, uy = dy / L, off = Math.abs((cx - q[0]) * uy - (cy - q[1]) * ux); if (off > tolC) continue;
+    const t0 = (q[0] - cx) * ux + (q[1] - cy) * uy, t1 = t0 + L;   /* where its ends lie along itself, measured from the point nearest the middle */
+    if (t0 <= -r * .9 && t1 >= r * .9) { if (L <= dpx * 1.8) across = true; continue; }
+    if (off > dpx * .04) continue;
+    /* a piece lying outside the circle on a line through its middle: gathered by direction (6 degrees) */
+    const lo = Math.min(Math.abs(t0), Math.abs(t1)), hi = Math.max(Math.abs(t0), Math.abs(t1)); if (t0 * t1 < 0 || lo < r * .9 || lo > r + dpx * 3) continue;
+    const sg = t0 > 0 ? 1 : -1, ang = Math.round((Math.atan2(uy * sg, ux * sg) * 180 / Math.PI + 360) % 360 / 6) % 60, g = ray.get(ang) || ray.set(ang, { len: 0, near: 1e9 }).get(ang);
+    g.len += Math.min(hi, r + dpx * 3) - lo; g.near = Math.min(g.near, lo); }
+  if (across) return 'קו ישר חוצה את העיגול דרך המרכז: סימון מפלס, חתך או הפניה, ולא שולחן עגול';
+  /* the axis comes to the bubble from one side only: a floor joint or a line cut where the table hides it carries on beyond the other side */
+  for (const [k, g] of ray) if (g.near <= r + tolC && g.len >= dpx * 1.2 && ![-1, 0, 1].some(d => { const o = ray.get((k + 30 + d + 60) % 60); return o && o.near <= r + tolC; })) return 'קו ארוך מגיע אל שפת העיגול ומכוון אל המרכז שלו: בועה של ציר או סימון, ולא שולחן עגול';
+  return '';
 }
 
 /* ---------- stairs and ramps (v1.66.0, from the drawing-conventions study of 6 Dec 2026) ---------- */
@@ -969,16 +1032,16 @@ export function benchCells(lines, mpp, b) {
   const hz = b.x1 - b.x0 >= b.y1 - b.y0, a0 = hz ? b.x0 : b.y0, a1 = hz ? b.x1 : b.y1, c0 = hz ? b.y0 : b.x0, c1 = hz ? b.y1 : b.x1;
   const Lm = (a1 - a0) * mpp, Sm = (c1 - c0) * mpp; if (Lm < 1.97 || Lm > 15 || Sm < 1.1 || Sm > 2) return null;
   const e = .04 / mpp, over = .15 / mpp;
-  const cuts = (list, p0, p1, lo, hi, maxGap) => { const m = (hi - lo) * .06, own = list.filter(l => l[0] > p0 + e && l[0] < p1 - e && l[2] > lo && l[1] < hi && l[1] > lo - over && l[2] < hi + over).sort((a, z) => a[0] - z[0]);
+  const cuts = (list, p0, p1, lo, hi, maxGap, lhz) => { const m = (hi - lo) * .06, own = list.filter(l => l[0] > p0 + e && l[0] < p1 - e && l[2] > lo && l[1] < hi && l[1] > lo - over && l[2] < hi + over && !dimLine(lines, mpp, lhz, l[0], l[1], l[2])).sort((a, z) => a[0] - z[0]);
     const out = []; let g = [];
     const flush = () => { if (!g.length) return; g.sort((a, z) => a[1] - z[1]); if (g[0][1] <= lo + m) { let pos = g[0][2], ok = true; for (const l of g.slice(1)) { if (l[1] > pos + maxGap) { ok = false; break; } pos = Math.max(pos, l[2]); }
         if (ok && pos >= hi - m) out.push(g.reduce((k, l) => k + l[0], 0) / g.length); } g = []; };
     for (const l of own) { if (g.length && l[0] - g[g.length - 1][0] > e / 2) flush(); g.push(l); } flush();
     return out.filter((v, i) => !i || v - out[i - 1] > .03 / mpp); };
-  const mid = cuts(hz ? lines.hs : lines.vs, c0, c1, a0, a1, .12 / mpp);
+  const mid = cuts(hz ? lines.hs : lines.vs, c0, c1, a0, a1, .12 / mpp, hz);
   if (mid.length < 1 || mid.length > 2 || (mid[mid.length - 1] - mid[0]) * mpp > .35) return null;
   const d1 = (mid[0] - c0) * mpp, d2 = (c1 - mid[mid.length - 1]) * mpp; if (Math.abs(d1 - d2) > .03 || d1 < .55 || d1 > .92) return null;
-  const acr = cuts(hz ? lines.vs : lines.hs, a0, a1, c0, c1, .35 / mpp); if (!acr.length) return null;
+  const acr = cuts(hz ? lines.vs : lines.hs, a0, a1, c0, c1, .35 / mpp, !hz); if (!acr.length) return null;
   const A = [a0, ...acr, a1], len = A.slice(1).map((v, i) => (v - A[i]) * mpp);
   if (Math.max(...len) - Math.min(...len) > .04 || Math.min(...len) < 1 || Math.max(...len) > 2.05 || Math.min(...len) <= d1) return null;
   const cells = []; for (let i = 0; i + 1 < A.length; i++) for (const [ca, cb] of [[c0, mid[0]], [mid[mid.length - 1], c1]]) cells.push(hz ? [A[i], ca, A[i + 1], cb] : [ca, A[i], cb, A[i + 1]]);
@@ -996,7 +1059,7 @@ export function counterShelf(lines, mpp, b) {
   const hz = b.x1 - b.x0 >= b.y1 - b.y0, a0 = hz ? b.x0 : b.y0, a1 = hz ? b.x1 : b.y1, c0 = hz ? b.y0 : b.x0, c1 = hz ? b.y1 : b.x1;
   const Lm = (a1 - a0) * mpp, Sm = (c1 - c0) * mpp; if (Lm < 1.4 || Lm > 6.2 || Sm < .55 || Sm > 1.1) return null;
   const e = .04 / mpp, over = .15 / mpp, m = (a1 - a0) * .05, gap = .12 / mpp;
-  const along = (hz ? lines.hs : lines.vs).filter(l => l[0] > c0 + e && l[0] < c1 - e && l[2] > a0 && l[1] < a1 && l[1] > a0 - over && l[2] < a1 + over).sort((p, q) => p[0] - q[0]);
+  const along = (hz ? lines.hs : lines.vs).filter(l => l[0] > c0 + e && l[0] < c1 - e && l[2] > a0 && l[1] < a1 && l[1] > a0 - over && l[2] < a1 + over && !dimLine(lines, mpp, hz, l[0], l[1], l[2])).sort((p, q) => p[0] - q[0]);
   const full = []; let g = [];
   const flush = () => { if (!g.length) return; g.sort((p, q) => p[1] - q[1]); if (g[0][1] <= a0 + m) { let pos = g[0][2], ok = true; for (const l of g.slice(1)) { if (l[1] > pos + gap) { ok = false; break; } pos = Math.max(pos, l[2]); }
       if (ok && pos >= a1 - m) full.push(g.reduce((k, l) => k + l[0], 0) / g.length); } g = []; };
@@ -1259,6 +1322,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       const fromEnd = Math.min(c - a0, a1 - c) * mpp; if (fromEnd < .35 || fromEnd > .65) continue;
       let side = 0, len = 0; if (Math.abs(lo - e1) < tol) { side = 1; len = hi - lo; } else if (Math.abs(hi - e0) < tol) { side = -1; len = hi - lo; } else continue;
       len *= mpp; if (len < .5 || len > 1.6) continue;
+      if (dimLine(lines, mpp, !t.ux, c, lo, hi)) continue;   /* a dimension line leaving the desk's edge (the width of the passage beside it) is not the edge of a return (v1.90.0) */
       const endSgn = c - a0 < a1 - c ? -1 : 1, mid = (endSgn < 0 ? a0 : a1) - endSgn * fromEnd / 2 / mpp, out = (side > 0 ? e1 : e0) + side * len / 2 / mpp;
       const fx = t.ux ? mid : out, fy = t.ux ? out : mid;
       /* the edge or the inner lines of a box already set aside as structure or joinery (one diagonal, hatching, close lines) are not a return either (v1.82.0) */

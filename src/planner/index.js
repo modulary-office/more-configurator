@@ -15,11 +15,11 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront, counterShelf, inkBeside, shelfCounter } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, bubbleWhy, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront, counterShelf, inkBeside, shelfCounter } from './detect.js';
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.89.0';
+const PVER = '1.90.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -1053,6 +1053,8 @@ function boot() {
       let n = 0; for (let i = 0; i < ang.length; i++) { const g = i ? ang[i] - ang[i - 1] : ang[0] + 2 * Math.PI - ang[ang.length - 1]; if (g > (big ? .3 / (d / 2 + .35) : .45)) n++; }
       if (ang.length && !n) n = 1;
       if (big && n < 5) continue;
+      /* a reference mark drawn as a circle (a grid bubble, a door number, a level or section mark) is not a round table (v1.90.0). Three chairs and more round it keep it a table */
+      if (n < 3 && bubbleWhy(shapeC.sh, mm, cx, cy, dpx)) continue;
       const seats = n >= 3 ? Math.min(6, n) : 0, w = Math.max(60, Math.min(160, Math.round(d * 20) * 5));
       const st = sanitize(pd.product, pd.cat, { ...pd.product.defaults, w, d: w, chairs: !!seats, seats: seats || 4, chairk: 'cafe' });
       out.push({ cx, cy, c: { s: 1, off: false, type: 'round', st: big ? 'check' : 'ok', why: big ? `שולחן עגול גדול, קוטר ${Math.round(d * 100)} ס״מ בשרטוט: העגול הגדול שלנו ${w}` : '', items: [{ src: { product: 'round-table', name: 'שולחן עגול', state: st, w: w / 100, d: w / 100 }, px: cx, py: cy, rot: 0, state: st, swap: false, w: w / 100, d: w / 100 }] } }); }
