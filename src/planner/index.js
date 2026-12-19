@@ -2,7 +2,7 @@
    A customer's drawing (picture or PDF) lies on the floor at its real scale. Products are placed on it: each one goes through
    the regular configurator, then stands on the drawing in 2D (a top view rendered from its own 3D model) and in a 3D view of the whole space.
    Everything stays in this browser (IndexedDB) or in a project file the user saves – nothing is uploaded. */
-import * as THREE from 'three';
+import * as THREE_NS from 'three';
 import { bench } from '../families/bench.js';
 import { cabinet } from '../families/cabinet.js';
 import { desk } from '../families/desk.js';
@@ -15,11 +15,14 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
-import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, drawingColors, findTables, pdfShapes, classifyRects, bubbleWhy, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront, counterShelf, inkBeside, shelfCounter } from './detect.js';
+import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, scaleFromBar, writtenScale, drawingColors, findTables, pdfShapes, classifyRects, bubbleWhy, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront, counterShelf, inkBeside, shelfCounter } from './detect.js';
+/* three.js is used through a name of the bundle's own (v1.91.0). The build hides the import line from the code-protection step, which then knows nothing of the import's name
+   and may give the same short name to a variable inside a function: every use of three.js in that function then breaks ("is not a constructor"). A plain const is a name it sees */
+const THREE = THREE_NS;
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.90.0';
+const PVER = '1.91.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -71,7 +74,7 @@ function boot() {
   let D = { v: 1, img: '', iw: 0, ih: 0, mpp: 0, ptpp: 0, seq: 0, items: [] };
   const rt = {};                                  /* runtime per item: { host, inner, P, thumb, m } */
   let img = null, sel = null, mode = '', view = '2d', undo = null;
-  let pdfBytes = null, pdfS = 0, ghost = false;                  /* the PDF itself, kept for reading its walls */
+  let pdfBytes = null, pdfS = 0, ghost = false, ratioAll = [];                  /* the PDF itself, kept for reading its walls */
   const DET = { stage: '', drag: null, rect: null, cand: [], thr: .7, kind: '' };
   const mpp = () => D.mpp || (D.iw ? 12 / D.iw : .01);      /* without a scale the drawing is taken as 12 m wide */
 
@@ -502,7 +505,7 @@ function boot() {
         const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs';
         const buf = await f.arrayBuffer(); pdfBytes = buf.slice(0); idb.set('pdf', pdfBytes); D.walls = null; buildArch();
         const doc = await pdfjs.getDocument({ data: buf }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 }), s = Math.min(4, 3200 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: s });
-        pdfS = s; D.pdfS = s; try { const tc = await page.getTextContent(), m = tc.items.map(i => i.str).join(' ').match(/1\s*[:׃]\s*(20|25|50|75|100|200)(?!\d)/); ratio = m ? +m[1] : 0; } catch (e) { ratio = 0; } c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
+        pdfS = s; D.pdfS = s; try { const tc = await page.getTextContent(), ws = writtenScale(tc.items.map(i => i.str)); ratio = ws.r; ratioAll = ws.all; } catch (e) { ratio = 0; ratioAll = []; } c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); await page.render({ canvasContext: g, viewport: vp }).promise; ptpp = 1 / s;
         if (doc.numPages > 1) toast(`ב-PDF יש ${doc.numPages} עמודים. נפתח העמוד הראשון`);
       } else {
         pdfBytes = null; D.pdfS = 0; D.walls = null; buildArch();
@@ -1116,7 +1119,9 @@ function boot() {
     try { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; /* the drawing's own dimension numbers say the scale best; then the sizes of its desks */
       try { const sh = await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1); shapeC = { b: pdfBytes, sh }; r = scaleFromDims(sh, pdfS || D.pdfS || 1); if (r) why = 'לפי קווי המידה בשרטוט'; } catch (e) { console.warn(e); }
       if (!r) { r = scaleFromDesks(await pdfRects(pdfjs, pdfBytes)); if (r) why = 'לפי מידות השולחנות בשרטוט'; } } catch (e) { console.warn(e); }
-    if (!r && textRatio) { r = textRatio; why = 'לפי הכיתוב בשרטוט'; }
+    /* then the sheet's graphic scale, when a unit is written beside it (v1.91.0); then the scale written on the sheet */
+    if (!r && shapeC && shapeC.b === pdfBytes) { try { r = scaleFromBar(shapeC.sh, pdfS || D.pdfS || 1); if (r) why = 'לפי קנה המידה הגרפי שמצויר בגיליון'; } catch (e) { console.warn(e); r = 0; } }
+    if (!r && textRatio) { r = textRatio; why = ratioAll.length > 1 ? 'לפי הכיתוב בשרטוט; בגיליון כתובים כמה קני מידה: ' + ratioAll.map(v => '1:' + v).join(', ') : 'לפי הכיתוב בשרטוט'; }
     if (!r) { r = 50; why = 'ברירת מחדל, הנפוץ בתוכניות'; }
     const setR = v => { scaleSet(.0254 / 72 * D.ptpp * v, false); D.ratio = v; };
     setR(r); ghost = true; draw();
