@@ -830,7 +830,7 @@ export function partNotes(texts, mpp, parts, cabs = [], tables = []) {
   return parts;
 }
 export function titleBands(rects, mpp = 0, lines = null) {
-  if (rects.length < 8) return edgeStrips(lines);
+  if (rects.length < 8) return edgeStrips(lines).concat(scaleBars(rects, lines && lines.texts));
   const X0 = Math.min(...rects.map(r => r.cx - r.w / 2)), X1 = Math.max(...rects.map(r => r.cx + r.w / 2)), Y0 = Math.min(...rects.map(r => r.cy - r.h / 2)), Y1 = Math.max(...rects.map(r => r.cy + r.h / 2)), W = X1 - X0, H = Y1 - Y0, out = [];
   for (const hz of [false, true]) {
     const lo = r => hz ? r.cy - r.h / 2 : r.cx - r.w / 2, hi = r => hz ? r.cy + r.h / 2 : r.cx + r.w / 2, len = r => hz ? r.w : r.h, span = hz ? W : H, cross = hz ? H : W, c0 = hz ? Y0 : X0;
@@ -843,7 +843,7 @@ export function titleBands(rects, mpp = 0, lines = null) {
       if (a - c0 > cross * .12 && c0 + cross - b > cross * .12) continue;       /* and stand at its edge */
       const m = cross * .01; out.push(hz ? [X0 - 1, a - m, X1 + 1, b + m] : [a - m, Y0 - 1, b + m, Y1 + 1]); }
   }
-  return out.concat(gridTables(rects, mpp), edgeStrips(lines));
+  return out.concat(gridTables(rects, mpp), edgeStrips(lines), scaleBars(rects, lines && lines.texts));
 }
 /* the title strip of a sheet: the sheet's frame is drawn with lines running its whole length, and the strip that holds the architect's details, the scale and the
    building's name is closed by one more line of the very same length, close to one of the frame's sides. Lines of one extent, three and more: the outer two are the frame,
@@ -884,6 +884,63 @@ export function gridTables(rects, mpp = 0) {
     if (mpp) { const dk = L.filter(r => { const a = Math.max(r.w, r.h) * mpp, b = Math.min(r.w, r.h) * mpp; return a >= 1 && a <= 2.05 && b >= .55 && b <= .92; }).length; if (dk >= L.length * .4) continue; }
     const m = Math.max(4, (x1 - x0) * .02); out.push([x0 - m, y0 - m, x1 + m, y1 + m]); }
   return out;
+}
+/* ---------- the sheet's own furniture: the graphic scale and the written scales (v1.91.0, from the drawing-conventions study of 19 Dec 2026) ---------- */
+/* a graphic scale: a thin bar of boxes (black and white in turn, in one row or in two) with numbers written along it, the first of them 0, each number standing at the
+   end of a box, and the numbers growing in step with the distance from the 0. At 1:100 its boxes come out 50-200 cm long and 10-30 cm deep, like a row of low cabinets
+   or a coloured partition. texts: [x, y, str, midx, midy, len, height]. Returns the bands [x0, y0, x1, y1] that hold each bar (nothing inside is furniture), each with
+   k (px for one unit of the numbers) and u (metres in one unit, when a unit is written beside the bar; else 0) */
+const BAR_UNITS = [[/^(?:mm|מ["״]מ|ממ)\.?$/i, .001], [/^(?:cm|ס["״]מ|מ["״]ס|סמ)\.?$/i, .01], [/^(?:m|mt|mtr|meters?|metres?|מ['׳]?|['׳]מ|מטר|מטרים|רטמ)\.?$/i, 1]];
+const barUnit = str => { const k = BAR_UNITS.find(q => q[0].test(String(str || '').trim())); return k ? k[1] : 0; };
+export function scaleBars(rects, texts) {
+  const out = []; if (!texts || texts.length < 3 || !rects || rects.length < 2) return out;
+  const T = [], U = [];
+  for (const t of texts) { const str = String(t[2] || '').trim(), x = t[3] !== undefined ? t[3] : t[0], y = t[4] !== undefined ? t[4] : t[1], fh = t[6] || 0, w = t[5] || 0;
+    const u0 = barUnit(str); if (u0) { U.push({ x, y, u: u0 }); continue; }
+    const m = /^(\d{1,4}(?:[.,]\d{1,2})?)\s*([^\d\s.,].*)?$/.exec(str); if (!m) continue;
+    let u = 0; if (m[2]) { u = barUnit(m[2]); if (!u) continue; }
+    T.push({ x, y, v: +m[1].replace(',', '.'), u, fh, w: m[2] ? w : 0 }); }
+  const B = rects.map(r => ({ x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2, h: r.h, cy: r.cy }));
+  for (const z of T) { if (z.v !== 0) continue;
+    const fh = z.fh || 0, row = T.filter(t => t !== z && t.v > 0 && t.x > z.x && Math.abs(t.y - z.y) <= Math.max(2, fh * .6)).sort((a, b) => a.x - b.x);
+    if (row.length < 2) continue;
+    /* the numbers grow with the distance: one pitch (px for a unit) fits them all */
+    const plain = row.filter(t => !t.w), ks = (plain.length ? plain : row).map(t => (t.x - z.x) / t.v).sort((a, b) => a - b), k = ks[ks.length >> 1];
+    const span = row[row.length - 1].x - z.x, tol = Math.max(2.5, span * .04); if (!(k > 0) || span < 20) continue;
+    let ok = true; for (let i = 0; i < row.length; i++) { const t = row[i]; if (i && t.v <= row[i - 1].v) { ok = false; break; } if (Math.abs(t.x - z.x - k * t.v) > tol + t.w / 2) { ok = false; break; } }
+    if (!ok) continue;
+    /* the bar itself: thin boxes of one depth beside the row of numbers, whose ends stand where the numbers do */
+    const reach = Math.max(fh * 3.5, span * .1), marks = [z.x].concat(row.map(t => z.x + k * t.v));
+    const near = B.filter(b => b.h <= span * .08 && b.x1 - b.x0 >= b.h * .8 && b.x0 > z.x - tol * 2 && b.x1 < marks[marks.length - 1] + tol * 2 && Math.abs(b.cy - z.y) <= reach + b.h);
+    if (near.length < 2) continue;
+    const hs = near.map(b => b.h).sort((a, b) => a - b), hm = hs[hs.length >> 1], bar = near.filter(b => Math.abs(b.h - hm) <= Math.max(1.5, hm * .2));
+    if (bar.length < 2) continue;
+    const y0 = Math.min(...bar.map(b => b.y0)), y1 = Math.max(...bar.map(b => b.y1)); if (y1 - y0 > hm * 2.4) continue;          /* one row or two, touching */
+    const hit = marks.filter(mx => bar.some(b => Math.abs(b.x0 - mx) <= tol || Math.abs(b.x1 - mx) <= tol)).length; if (hit < 2 || hit < marks.length * .5) continue;
+    /* the small divisions drawn to the left of the 0 (one more step of the bar at most) belong to it too */
+    const ext = B.filter(b => Math.abs(b.h - hm) <= Math.max(1.5, hm * .2) && b.y0 >= y0 - 1.5 && b.y1 <= y1 + 1.5 && b.x1 <= z.x + tol && b.x0 >= z.x - span * .35);
+    const bx0 = Math.min(z.x, ...bar.map(b => b.x0), ...ext.map(b => b.x0)), bx1 = Math.max(marks[marks.length - 1], ...bar.map(b => b.x1));
+    if (out.some(o => bx0 < o[2] && bx1 > o[0] && y0 < o[3] && y1 > o[1])) continue;
+    let u = (row.find(t => t.u) || {}).u || 0; if (!u) { const q = U.filter(t => t.x > bx0 - span * .3 && t.x < bx1 + span * .3 && Math.abs(t.y - z.y) <= reach + hm * 2); if (q.length && q.every(t => t.u === q[0].u)) u = q[0].u; }
+    const mg = Math.max(2, fh * .6, hm * .5), b = [bx0 - mg, Math.min(y0, z.y - fh) - mg, bx1 + mg, Math.max(y1, z.y) + mg]; b.k = k; b.u = u; out.push(b); }
+  return out;
+}
+/* the drawing's scale from its graphic scale: only when a unit is written beside the bar, and every bar on the sheet says the same. sh: pdfShapes() output read at
+   s pixels per point. Returns the ratio (50 for 1:50; a standard ratio when within 2.5% of one, else the measured one, for a sheet printed reduced) or 0 */
+export function scaleFromBar(sh, s) {
+  const STD = [10, 20, 25, 40, 50, 75, 80, 100, 125, 150, 200, 250, 500];
+  const rs = scaleBars(sh.rects || [], sh.texts || []).filter(b => b.u && b.k > 0).map(b => (b.u / b.k) / (.0254 / 72 / s)); if (!rs.length) return 0;
+  const lo = Math.min(...rs), hi = Math.max(...rs); if (hi > lo * 1.03 || lo < 10 || hi > 500) return 0;
+  const r = (lo + hi) / 2, k = STD.find(q => Math.abs(r - q) / q < .025); return k || Math.round(r);
+}
+/* the scales written on the sheet ("1:50", "1 : 50", "קנ"מ 1:100"). A sheet may carry several: the plan's, a detail's, and "as indicated" in the title block.
+   The one written most often wins; when two are written as often, the plan's is the smaller drawing scale of them (the larger number): details are drawn larger than plans.
+   strs: the sheet's writing, piece by piece. Returns { r, all } (r: 50 for 1:50, or 0; all: every ratio written, ascending) */
+export function writtenScale(strs) {
+  const txt = (strs || []).map(v => String(v || '')).join(' '), re = /(?:^|[^\d:׃.\/])1\s*[:׃]\s*(20|25|50|75|100|125|150|200|250)(?![.:׃]\d|\d)/g, cnt = new Map(); let m;
+  while ((m = re.exec(txt))) { cnt.set(+m[1], (cnt.get(+m[1]) || 0) + 1); re.lastIndex = m.index + m[0].length - 1; }
+  const all = [...cnt.keys()].sort((a, b) => a - b); if (!all.length) return { r: 0, all };
+  const top = Math.max(...cnt.values()); return { r: Math.max(...all.filter(v => cnt.get(v) === top)), all };
 }
 /* the drawing's scale from its own dimensions: a written number (cm) beside a line of matching direction gives a ratio; the standard ratio most of them agree on wins.
    sh: pdfShapes() output read at s pixels per point. Returns the ratio (50 for 1:50) or 0 */
