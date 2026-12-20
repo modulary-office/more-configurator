@@ -196,6 +196,40 @@ export function findWalls(cv, heavy, struct, mpp, ink = null, doors = null, furn
 
 /* the PDF's own drawing instructions, read directly: (a) heavy black lines, (b) grey structure fills, each drawn white on black
    at the planner's scale s. Reading the instructions (not a rendering) keeps each line's real width, which a rendering loses below one pixel. */
+/* ---------- how the drawing program wrote the PDF (v1.92.0, from the drawing-conventions study of 20 Dec 2026) ----------
+   AutoCAD and ArchiCAD can write their layers into the PDF (optional content); a layer may be switched off there, and then nothing drawn on it is seen on the sheet.
+   ocTrack follows the marked-content brackets of the page: .hid() says whether what is painted now is on a switched-off layer, .name() the name of its layer */
+export async function ocTrack(pdfjs, doc) {
+  let occ = null; try { occ = await doc.getOptionalContentConfig(); } catch (e) {}
+  const O = pdfjs.OPS, stack = [];
+  return {
+    op(f, a) {
+      if (f === O.beginMarkedContentProps) { let o = null;
+        if (a && a[0] === 'OC' && a[1]) { let hid = 0, name = ''; try { hid = occ && !occ.isVisible(a[1]) ? 1 : 0; const g = occ && a[1].type === 'OCG' ? occ.getGroup(a[1].id) : null; name = g && g.name ? String(g.name) : ''; } catch (e) {} o = { hid, name }; }
+        stack.push(o); return true; }
+      if (f === O.beginMarkedContent) { stack.push(null); return true; }
+      if (f === O.endMarkedContent) { stack.pop(); return true; }
+      return false; },
+    hid() { return stack.some(o => o && o.hid); },
+    name() { for (let i = stack.length - 1; i >= 0; i--) if (stack[i] && stack[i].name) return stack[i].name; return ''; }
+  };
+}
+/* a dash pattern that really leaves gaps ([] and [5 0] draw a whole line) */
+export function dashOn(arr) { if (!arr || !arr.length) return false; const v = Array.from(arr).map(Number); if (v.some(x => !(x >= 0)) || !v.some(x => x > 0)) return false; return v.length % 2 ? true : v.some((x, i) => i % 2 && x > 0); }
+/* What a layer's name says, when it says clearly that the layer does not hold furniture. Names follow the AIA / NCS layer list (A-CLNG, E-LITE, S-COLS, A-FLOR-STRS, A-ANNO-DIMS)
+   or are plain words, English or Hebrew. A name that speaks of furniture (FURN, DESK, ריהוט) or says nothing we know returns '' */
+const LY_FURN = /FURN|DESK|TABLE|CHAIR|SEAT|CASEW|CSWK|WDWK|WKSF|PNLS|STOR|FILE|EQPM|EQUIP|FF&?E|ריהוט|רהיט|שולחן|שולחנ|כסא|כיסא|ארון|ארונ|נגרות|מחיצ|עמדו?ת/i;
+const LY_OFF = [[/^(CLNG|CEIL|CEILING|RCP)$/, 'תקרה'], [/^(LITE|LIGHT|LIGHTING|LTG|POWR|POWER|ELEC|ELECTRICAL)$/, 'חשמל ותאורה'], [/^(HVAC|DUCT|DUCTS|MECH|RDFF|SDFF)$/, 'מיזוג אוויר'],
+  [/^(PLUM|PLUMBING|SANR|SANITARY|PFIX|DRAIN)$/, 'אינסטלציה'], [/^(COLS|COLUMN|COLUMNS|STRU|STRUCT|STRUCTURE|BEAM|BEAMS|FNDN)$/, 'שלד'], [/^(STRS|STAIR|STAIRS|RISR|EVTR|ELEVATOR|LIFT)$/, 'מדרגות ומעליות'],
+  [/^(DIMS|DIM|DIMENSION|DIMENSIONS|ANNO|TTLB|TITLE|TITLEBLOCK|LEGN|LEGEND|GRID|NPLT|DEFPOINTS|VIEWPORT|VPORT)$/, 'סימונים ומידות'], [/^(SPKL|SPRN|SPRINKLER|SPRINKLERS|FIRE)$/, 'כיבוי אש'], [/^(DEMO|DEMOLITION)$/, 'הריסה'], [/^(OVHD|OVERHEAD|ABOVE)$/, 'מה שמעל']];
+const LY_OFF_HE = [[/תקר/, 'תקרה'], [/חשמל|תאור|גופי/, 'חשמל ותאורה'], [/מיזוג|מיזו"א|תעלות/, 'מיזוג אוויר'], [/אינסטלצי|ניקוז|ביוב/, 'אינסטלציה'], [/קונסטרוקצי|עמודים|קורות|שלד/, 'שלד'], [/מדרגות|מעלית/, 'מדרגות ומעליות'], [/מידות|צירים|כותרת|מקרא/, 'סימונים ומידות'], [/ספרינקלר|כיבוי/, 'כיבוי אש'], [/הריס/, 'הריסה']];
+export function layerKind(name) {
+  const s = String(name || '').trim(); if (!s || LY_FURN.test(s)) return '';
+  for (const tok of s.toUpperCase().split(/[^A-Z0-9]+/)) { if (!tok) continue; for (const [re, k] of LY_OFF) if (re.test(tok)) return k; }
+  for (const [re, k] of LY_OFF_HE) if (re.test(s)) return k;
+  return '';
+}
+
 export async function pdfLayers(pdfjs, bytes, s) {
   const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), vp = page.getViewport({ scale: s }), ol = await page.getOperatorList(), O = pdfjs.OPS;
   const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height); const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = g.fillStyle = '#fff'; g.lineCap = 'square'; return [c, g]; };
@@ -210,9 +244,10 @@ export async function pdfLayers(pdfjs, bytes, s) {
   const trace = g => { g.beginPath(); path.forEach(sp => { sp.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (sp.closed) g.closePath(); }); };
   const strokeIt = () => { const sc2 = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])), wpt = lw * sc2 / s; if (wpt >= .65 && black(stc)) { hg.lineWidth = Math.max(1.5, lw * sc2); trace(hg); hg.stroke(); } else if (wpt >= .4 && greyInk(stc)) { gg.lineWidth = Math.max(2, lw * sc2); trace(gg); gg.stroke(); } };
   const fillIt = () => { if (grey(flc)) { trace(sg); sg.fill('evenodd'); } else if (black(flc)) { trace(hg); hg.fill('evenodd'); } };   /* a wall poured in solid black is as heavy as a heavy line */
-  const fn = ol.fnArray, args = ol.argsArray;
+  const fn = ol.fnArray, args = ol.argsArray, oc = await ocTrack(pdfjs, doc);   /* what stands on a layer switched off in the PDF is not on the sheet (v1.92.0) */
   for (let i = 0; i < fn.length; i++) {
     const f = fn[i], a = args[i];
+    if (oc.op(f, a)) continue;
     switch (f) {
       case O.save: st.push([m, lw, stc, flc]); break;
       case O.restore: if (st.length) [m, lw, stc, flc] = st.pop(); break;
@@ -236,9 +271,9 @@ export async function pdfLayers(pdfjs, bytes, s) {
         }
         break;
       }
-      case O.stroke: case O.closeStroke: if (f === O.closeStroke) path.forEach(sp => { sp.closed = true; }); strokeIt(); path = []; break;
-      case O.fill: case O.eoFill: fillIt(); path = []; break;
-      case O.fillStroke: case O.eoFillStroke: case O.closeFillStroke: case O.closeEOFillStroke: fillIt(); strokeIt(); path = []; break;
+      case O.stroke: case O.closeStroke: if (f === O.closeStroke) path.forEach(sp => { sp.closed = true; }); if (!oc.hid()) strokeIt(); path = []; break;
+      case O.fill: case O.eoFill: if (!oc.hid()) fillIt(); path = []; break;
+      case O.fillStroke: case O.eoFillStroke: case O.closeFillStroke: case O.closeEOFillStroke: if (!oc.hid()) { fillIt(); strokeIt(); } path = []; break;
       case O.endPath: path = []; break;
     }
   }
@@ -249,10 +284,14 @@ export async function pdfLayers(pdfjs, bytes, s) {
 export async function pdfRects(pdfjs, bytes) {
   const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), ol = await page.getOperatorList(), O = pdfjs.OPS, out = [];
   const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
-  let m = [1, 0, 0, 1, 0, 0]; const st = [];
+  let m = [1, 0, 0, 1, 0, 0], pend = 0; const st = [], oc = await ocTrack(pdfjs, doc);
   const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   for (let i = 0; i < ol.fnArray.length; i++) {
     const f = ol.fnArray[i], a = ol.argsArray[i];
+    if (oc.op(f, a)) continue;
+    /* a path that is never painted (a clipping box) or that stands on a switched-off layer is not on the sheet (v1.92.0) */
+    if (f === O.endPath) { out.length = pend; continue; }
+    if (f === O.stroke || f === O.closeStroke || f === O.fill || f === O.eoFill || f === O.fillStroke || f === O.eoFillStroke || f === O.closeFillStroke || f === O.closeEOFillStroke) { if (oc.hid()) out.length = pend; else pend = out.length; continue; }
     if (f === O.save) st.push(m); else if (f === O.restore) { if (st.length) m = st.pop(); }
     else if (f === O.transform) m = mul(m, a);
     else if (f === O.paintFormXObjectBegin) { st.push(m); if (a && a[0]) m = mul(m, a[0]); } else if (f === O.paintFormXObjectEnd) { if (st.length) m = st.pop(); }
@@ -366,14 +405,25 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
 export async function pdfShapes(pdfjs, bytes, s) {
   const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), vp = page.getViewport({ scale: s }), ol = await page.getOperatorList(), O = pdfjs.OPS;
   const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
-  let m = vp.transform.slice(); const st = [], subs = [];
+  let m = vp.transform.slice(), dash = false, pend = 0, clipped = []; const st = [], subs = [], oc = await ocTrack(pdfjs, doc);
   const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const bez = (f, c1, c2, e) => { const a = f[f.length - 1]; for (const t of [.25, .5, .75, 1]) { const u = 1 - t; f.push([u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * e[0], u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * e[1]]); } };
   for (let i = 0; i < ol.fnArray.length; i++) {
     const f = ol.fnArray[i], a = ol.argsArray[i];
-    if (f === O.save) st.push(m); else if (f === O.restore) { if (st.length) m = st.pop(); }
+    if (oc.op(f, a)) continue;
+    /* how each path is painted (v1.92.0). A path that is ended without being painted is a clipping box, not a line of the drawing (unless a shading is then poured
+       into it); one on a layer switched off in the PDF is not on the sheet; one stroked with a dash pattern is marked (dash), and each path keeps its layer's name (ly) */
+    if (f === O.endPath) { clipped = subs.slice(pend); clipped.forEach(sp => { sp.np = 1; }); pend = subs.length; continue; }
+    if (f === O.shadingFill) { clipped.forEach(sp => { sp.np = 0; }); clipped = []; continue; }
+    if (f === O.stroke || f === O.closeStroke || f === O.fill || f === O.eoFill || f === O.fillStroke || f === O.eoFillStroke || f === O.closeFillStroke || f === O.closeEOFillStroke) {
+      const hid = oc.hid(), ly = oc.name(), strokes = f !== O.fill && f !== O.eoFill;
+      for (let k = pend; k < subs.length; k++) { const sp = subs[k]; if (hid) sp.np = 1; if (ly) sp.ly = ly; if (strokes) { sp.stk = 1; if (dash) sp.dash = 1; } }
+      pend = subs.length; continue; }
+    if (f === O.setDash) { dash = dashOn(a && a[0]); continue; }
+    if (f === O.setGState) { if (a && Array.isArray(a[0])) for (const kv of a[0]) if (kv && kv[0] === 'D' && kv[1]) dash = dashOn(kv[1][0]); continue; }
+    if (f === O.save) st.push([m, dash]); else if (f === O.restore) { if (st.length) [m, dash] = st.pop(); clipped = []; }
     else if (f === O.transform) m = mul(m, a);
-    else if (f === O.paintFormXObjectBegin) { st.push(m); if (a && a[0]) m = mul(m, a[0]); } else if (f === O.paintFormXObjectEnd) { if (st.length) m = st.pop(); }
+    else if (f === O.paintFormXObjectBegin) { st.push([m, dash]); if (a && a[0]) m = mul(m, a[0]); } else if (f === O.paintFormXObjectEnd) { if (st.length) [m, dash] = st.pop(); }
     else if (f === O.constructPath) {
       const ops = a[0], co = a[1]; let j = 0, cur = null;
       for (const op of ops) {
@@ -387,10 +437,11 @@ export async function pdfShapes(pdfjs, bytes, s) {
       }
     }
   }
+  { let w = 0; for (const sp of subs) if (!sp.np) subs[w++] = sp; subs.length = w; }   /* clipping boxes and switched-off layers are gone from here on (v1.92.0) */
   /* every straight piece, indexed by its ends, to look up diagonals */
   const G = 6, idx = new Map(), key = (x, y) => (Math.floor(x / G) * 73856093) ^ Math.floor(y / G);
   const segs = [], sl = [];   /* sl: the slanted straight pieces, with both ends (a stair's break line, an arrowhead's legs) */
-  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; segs.push(sg); if (Math.abs(sg[0][0] - sg[1][0]) > .4 && Math.abs(sg[0][1] - sg[1][1]) > .4) sl.push([sg[0][0], sg[0][1], sg[1][0], sg[1][1]]); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
+  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; sg.dash = sp.dash; sg.ly = sp.ly; segs.push(sg); if (Math.abs(sg[0][0] - sg[1][0]) > .4 && Math.abs(sg[0][1] - sg[1][1]) > .4) sl.push([sg[0][0], sg[0][1], sg[1][0], sg[1][1]]); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
   const near = (x, y, tol) => { const out = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const l = idx.get(key(x + dx * G, y + dy * G)); if (l) out.push(...l); } return out.filter(sg => sg.some(e => Math.abs(e[0] - x) < tol && Math.abs(e[1] - y) < tol)); };
   const hasLine = (a, b, tol) => near(a[0], a[1], tol).some(sg => { const [p, q] = Math.abs(sg[0][0] - a[0]) < tol && Math.abs(sg[0][1] - a[1]) < tol ? sg : [sg[1], sg[0]]; return Math.abs(q[0] - b[0]) < tol && Math.abs(q[1] - b[1]) < tol; });
   const rects = [];
@@ -402,15 +453,16 @@ export async function pdfShapes(pdfjs, bytes, s) {
     const xs = p.map(q => q[0]), ys = p.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     if (x1 - x0 < 3 || y1 - y0 < 3) continue;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    if (rects.some(r => Math.abs(r.cx - cx) < 1.5 && Math.abs(r.cy - cy) < 1.5 && Math.abs(r.w - (x1 - x0)) < 1.5 && Math.abs(r.h - (y1 - y0)) < 1.5)) continue;   /* the same box drawn twice */
+    { const twin = rects.find(r => Math.abs(r.cx - cx) < 1.5 && Math.abs(r.cy - cy) < 1.5 && Math.abs(r.w - (x1 - x0)) < 1.5 && Math.abs(r.h - (y1 - y0)) < 1.5);   /* the same box drawn twice */
+      if (twin) { if (sp.stk) { if (!twin.stk) { twin.dash = !!sp.dash; twin.stk = 1; } else if (!sp.dash) twin.dash = false; } if (twin.ly && layerKind(twin.ly) && !layerKind(sp.ly)) twin.ly = sp.ly || ''; continue; } }   /* drawn once in a whole line, or once on a layer that is not ruled out: that one counts */
     const tol = Math.max(1.5, Math.hypot(x1 - x0, y1 - y0) * .03);
     /* d: one diagonal only (a return grille, a recess, a duct, a tall cupboard), never an X and never a desk (v1.80.0) */
     const d1 = hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol), d2 = hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol), x = d1 && d2;
-    rects.push({ cx, cy, w: x1 - x0, h: y1 - y0, x, d: d1 !== d2 });
+    rects.push({ cx, cy, w: x1 - x0, h: y1 - y0, x, d: d1 !== d2, dash: !!sp.dash, ly: sp.ly || '', stk: sp.stk || 0 });
   }
   /* boxes drawn as four separate lines: two equal horizontal lines joined at both ends by vertical ones */
   const hs = [], vs = [];
-  for (const [a, b] of segs) { if (Math.abs(a[1] - b[1]) < .4 && Math.abs(a[0] - b[0]) > 3) hs.push([a[1], Math.min(a[0], b[0]), Math.max(a[0], b[0])]); else if (Math.abs(a[0] - b[0]) < .4 && Math.abs(a[1] - b[1]) > 3) vs.push([a[0], Math.min(a[1], b[1]), Math.max(a[1], b[1])]); }
+  for (const sg of segs) { const [a, b] = sg; let l = null; if (Math.abs(a[1] - b[1]) < .4 && Math.abs(a[0] - b[0]) > 3) hs.push(l = [a[1], Math.min(a[0], b[0]), Math.max(a[0], b[0])]); else if (Math.abs(a[0] - b[0]) < .4 && Math.abs(a[1] - b[1]) > 3) vs.push(l = [a[0], Math.min(a[1], b[1]), Math.max(a[1], b[1])]); if (l) { l.dash = sg.dash; l.ly = sg.ly; } }
   /* an edge hidden in its middle by what stands on it (a chair drawn over the desk's front): two pieces on one line, each reaching a corner, are one edge.
      The gap may take up to 45% of the edge and each piece is at least 15% of it */
   const bridge = arr => { const by = new Map(); arr.forEach(l => { const k = Math.round(l[0] / .8); (by.get(k) || by.set(k, []).get(k)).push(l); }); const add = [];
@@ -439,7 +491,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
       if (rects.some(q => Math.abs(q.cx - cx) < 1.5 && Math.abs(q.cy - cy) < 1.5 && Math.abs(q.w - w) < 1.5 && Math.abs(q.h - h) < 1.5)) continue;
       const tol = Math.max(1.5, Math.hypot(w, h) * .03), x0 = cx - w / 2, x1 = cx + w / 2, y0 = a[0], y1 = z[0];
       const d1 = hasLine([x0, y0], [x1, y1], tol) || hasLine([x1, y1], [x0, y0], tol), d2 = hasLine([x1, y0], [x0, y1], tol) || hasLine([x0, y1], [x1, y0], tol), x = d1 && d2;
-      rects.push({ cx, cy, w, h, x, d: d1 !== d2 });
+      rects.push({ cx, cy, w, h, x, d: d1 !== d2, dash: !!(a.dash && z.dash), ly: a.ly && a.ly === z.ly ? a.ly : '' });
     }
   }
   /* chairs, plants and door swings are drawn with curves: the middle of each curved piece, to tell where a chair stands */
@@ -1179,6 +1231,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     const b = { cx: r.cx, cy: r.cy, L: L / 100, S: S / 100, ux: hz ? 1 : 0, uy: hz ? 0 : 1, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
     /* deeper than 65 cm a box with an X may be a shaft, a lift or an opening in the floor (from 80 cm it is never taken) */
     /* a small, nearly square box with an X is a chair seen from above (its base's arms cross under the seat), a column or a mark, never a cabinet (v1.67.0) */
+    if (r.dash) b.dash = true; { const k = layerKind(r.ly); if (k) b.lyr = [r.ly, k]; }
     if (r.soft) { tables.push({ ...b, kind: 'meeting', soft: r.soft, shape: r.shape, st: r.soft === 'ov' ? 'check' : 'ok', why: r.soft === 'ov' ? `שולחן ישיבות שמצויר ${r.shape === 'ellipse' ? 'כאליפסה' : r.shape === 'oval' ? 'עם קצוות עגולים' : r.shape === 'egg' ? 'בצורת סירה' : 'עם פינות קטומות'}, ${R(L)}×${R(S)} ס״מ: כדאי לוודא את הצורה והמידה` : '' }); continue; }
     if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
     if (r.d) b.diag = true;
@@ -1198,11 +1251,17 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   /* structure and services (v1.80.0). A box with one diagonal only, a box filled with hatching, or a box with a service word written in it ("פיר", "חשמל", SHAFT, LED):
      as an X box it is never a cabinet, and it is never a return. As a table it is kept apart (t.struct): the planner drops it when no chair is drawn at it, and marks it for a look when one is */
   const struct = [];
+  /* how the box is written in the PDF (v1.92.0): one stroked with a dash pattern is something above the floor (wall cupboards, a beam, a lowered ceiling), something hidden
+     or furniture of a later stage; one on a layer whose name rules furniture out (ceiling, electricity, structure, stairs, dimensions) is not furniture. Both are treated
+     like structure: never a cabinet or a return, and as a table dropped when no chair is drawn at it and marked for a look when one is */
+  const offWhy = q => q.lyr ? `מצויר בשכבה "${String(q.lyr[0]).slice(0, 40)}" (${q.lyr[1]}), ולא בשכבה של ריהוט` : q.dash ? 'מצויר בקו מקווקו: כך מסמנים מה שמעל (ארון עליון, קורה, הנמכת תקרה), מה שמוסתר או רהיט של שלב עתידי, ולא רהיט שעומד היום על הרצפה' : '';
+  for (let i = cabs.length - 1; i >= 0; i--) { const w = offWhy(cabs[i]); if (w) { struct.push({ ...cabs[i], was: 'cab', off: true, why: w }); cabs.splice(i, 1); } }
+  for (let i = rets.length - 1; i >= 0; i--) { const w = offWhy(rets[i]); if (w) { struct.push({ ...rets[i], was: 'ret', off: true, why: w }); rets.splice(i, 1); } }
   if (lines) {
     for (let i = cabs.length - 1; i >= 0; i--) { const w = structWhy(cabs[i], mpp, lines); if (w) { struct.push({ ...cabs[i], was: 'cab', why: w }); cabs.splice(i, 1); } }
     for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], w = q.diag ? 'תיבה עם אלכסון אחד: סימון של פתח, תעלה או ארון גבוה, ולא שלוחה' : hatchIn(lines.sl, mpp, q) ? 'התיבה ממולאת בקווקוו: עמוד או קטע קיר, ולא שלוחה' : linedIn(lines, mpp, q) ? 'התיבה מלאה בקווים צפופים לאורכה: ארון עד התקרה או נגרות קבועה, ולא שלוחה' : ''; if (w) { struct.push({ ...q, was: 'ret', why: w }); rets.splice(i, 1); } }
   } else for (let i = rets.length - 1; i >= 0; i--) if (rets[i].diag) rets.splice(i, 1);
-  for (const t of tables) { const w = t.diag ? 'תיבה עם אלכסון אחד מפינה לפינה: סימון של פתח, תעלה, סבכה או ארון גבוה, ולא שולחן' : structWhy(t, mpp, lines) || (linedIn(lines, mpp, t) ? 'התיבה מלאה בקווים צפופים לאורכה: כך מסמנים ארון עד התקרה או נגרות קבועה, ולא שולחן' : ''); if (w) { t.struct = w; t.st = 'check'; t.why = w; } }
+  for (const t of tables) { const w = t.diag ? 'תיבה עם אלכסון אחד מפינה לפינה: סימון של פתח, תעלה, סבכה או ארון גבוה, ולא שולחן' : offWhy(t) || structWhy(t, mpp, lines) || (linedIn(lines, mpp, t) ? 'התיבה מלאה בקווים צפופים לאורכה: כך מסמנים ארון עד התקרה או נגרות קבועה, ולא שולחן' : ''); if (w) { t.struct = w; t.st = 'check'; t.why = w; } }
   /* sofas and armchairs (v1.84.0): a box with the strips of a back and two arms inside it is not a table, and neither is a box lying inside it (the seat's own rectangle).
      Sure ones are taken out; unsure ones are kept apart like structure (t.struct): dropped when no chair is drawn at them, marked for a look when one is.
      A small table standing before a sofa's open front, 20–65 cm away and parallel to it, is a coffee table and not a desk. A table with sofas close against both
@@ -1310,6 +1369,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       const x0 = (b[0] + hit[0]) / 2, y0 = (b[1] + hit[1]) / 2, x1 = (b[2] + hit[2]) / 2, y1 = (b[3] + hit[3]) / 2, w = cm(x1 - x0), h = cm(y1 - y0), L = Math.max(w, h), S = Math.min(w, h);
       if (S < 28 || S > 75 || L < 40 || L > 260 || L / S < 1.2) continue;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (cabs.concat(more).some(c => Math.hypot(c.cx - cx, c.cy - cy) * mpp < .15)) continue;
+      if (struct.some(c => c.off && c.was === 'cab' && Math.hypot(c.cx - cx, c.cy - cy) * mpp < .15)) continue;   /* its box was ruled out by its dashes or its layer (v1.92.0) */
       /* hatching is many strokes, a cabinet only its two */
       const n = lines.sl.filter(o => { const mx = (o[0] + o[2]) / 2, my = (o[1] + o[3]) / 2; return mx > x0 + 2 && mx < x1 - 2 && my > y0 + 2 && my < y1 - 2; }).length; if (n > 3) continue;
       if (T.some(t => cx > t.x0 && cx < t.x1 && cy > t.y0 && cy < t.y1)) continue;
