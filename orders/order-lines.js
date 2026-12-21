@@ -43,9 +43,13 @@
     if (top) L.push({ d: J('פלטה', map.thickness[S.top], dims(map, W, D), decor(map, S.decor), map.edge[S.top]), q: qq, p: 0, img: 'product' });
 
     if (S.frame === 'electric') L.push({ d: J('רגל שולחן חשמלי', dims(map, W, D), map.frameColors[S.fcolor] || '', S.motor === 'dual' ? 'שני מנועים' : ''), q: qq, p: 0, img: 'frame' });
-    else L.push({ d: J('רגל', frameName(map, S), credenza ? 'רוכב 3 רגליים' : '', dims(map, W, D), S.holes ? '+ פתחי כבלים' : '', S.tray ? '+ תעלת תקשורת' : ''), q: qq, p: 0, img: top ? 'frame' : 'product' });
+    else {
+      // Telescopic frames (רוז, לוטוס, חלון, ח, איקס …) span 120–180: write depth only. Cable openings are done on site – never in the supplier order.
+      const tele = /רוז|לוטוס|חלון|^ח$|איקס/.test(frameName(map, S).split(' ')[0]);
+      L.push({ d: J('רגל', frameName(map, S), tele ? 'עומק ' + D : dims(map, W, D), credenza ? 'רוכב 3 רגליים' : '', tele && W < 120 ? '[רוחב ' + W + ' מתחת לטווח הטלסקופי – לאישור]' : ''), q: qq, p: 0, img: top ? 'frame' : 'product' });
+    }
 
-    if (top && single) L.push({ d: J('סינר', dims(map, W - map.apron.shorterBy, map.apron.height), decor(map, S.decor)), q: qq, p: 0, img: '' });
+    if (top && single) L.push({ d: J('פלטה 17', dims(map, W - map.apron.shorterBy, map.apron.height), decor(map, S.decor), '– סינר צניעות'), q: qq, p: 0, img: '' });
 
     if (credenza) {
       const front = S.rfaceOn ? `חזית ${decor(map, S.rface).replace(/^גוון /, '')}` : '';
