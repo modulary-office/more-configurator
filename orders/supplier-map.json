@@ -32,6 +32,8 @@
   },
   "handles": { "h": "ידיות ח רוכבות", "touch": "פתיחה בטאץ", "bar": "ידיות טלסקר", "integral": "ידית פרופיל C", "none": "פתיחה בטאץ" },
   "returnArr": { "dd": "דלתות + מגירות", "ddd": "מגירות + דלתות + מגירות", "dod": "דלתות + תא פתוח + מגירות", "od": "תאים פתוחים + מגירות", "dr": "מגירות" },
-  "apron": { "height": 35, "shorterBy": 10 },
-  "returnHeight": 65
+  "apron": { "height": 35, "shorterBy": 17 },
+  "returnHeight": 65,
+  "attachedReturn": { "bodyWidth": 80, "drawerUnit": 40, "door": 40, "note": "top (קסקט) length varies, body is always 80" },
+  "defaultFrame": "רגל רוז לבנה"
 }

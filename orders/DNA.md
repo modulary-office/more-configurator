@@ -17,12 +17,18 @@ work orders (2021–2026, ~11,000 lines). The card note says it plainly: *a work
 |---|---|---|
 | top | `פלטה <thickness> <W>\<D> גוון <code> [קנט]` | `פלטה 24 160\80 גוון A488 PS37 מרינדה קנט מדוקק PVC תואם` |
 | frame | `רגל <model> <colour> <W>\<D>`; riding a return: `רוכב 3 רגליים` | `רגל רוז לבנה 160\70`, `רגל בארי שחורה 180\70 רוכב 3 רגליים` |
-| modesty panel | `סינר <W−10>\35 גוון <code>` | top 180 → `סינר 170\35`, top 200 → `סינר 190\35` |
+| modesty panel | `סינר <W−17>\35 גוון <code>` (Marhiv, Dec 2026: always 17 cm shorter than the top) | top 140 → `סינר 123\35`, top 160 → `סינר 143\35`, top 200 → `סינר 183\35` |
 | manager return | `שלוחה <side> H65\40\<L> <arrangement> גוף .. חזית .. ידיות ..` | `שלוחה לימין 160\40 דלתות\מגירות\תא פתוח ידיות לבנות - חזית שקועה` |
-| attached return | `ארגז מגירות תומך שלוחה ..` + `פלטה 28 ממ לשלוחה 90/45` | `שלוחה 80\40 דלת + מגירות לבן , ידיות לבנות קסקט 90\45` |
+| attached return | body is always 80 wide (drawer unit 40 + door 40); only the top (קסקט) length changes, e.g. 100\40. Right return: drawers on the right, door opens left; left return: the mirror. | `שלוחה רתומה לימין H65\40\80 – יחידת מגירות 40 מימין + דלת 40 נפתחת שמאלה` + `קסקט פלטה 28 ממ 100\40` |
 
 Thickness words: `28 ממ` (most common), `17`, `24`, `2.8`. Edge: `קנט מדוקק PVC תואם`.
 Frame models used: רוז, לוטוס, וונציה, בארי, לאטה, חלון, ח, ישרה, פיצה/מדורה (round tops), חשמלי. "כולל ניתוק" appears often on רוז/לוטוס.
+
+## Rules Marhiv set (Dec 2026)
+- No item letters from the architect's plan (A, B, Z …) in supplier lines: each part is its own line, and that's it.
+- Default frame for desks and tables is `רגל רוז לבנה`, unless the order says otherwise (e.g. וונציה, ח).
+- Never write CNC openings / cable boxes (`פתחת CNC`, `תיבת תקשורת`) in a work order to שני – Marhiv does them on site.
+- A return whose side is unknown from the drawing: split them evenly, one right and one left.
 
 ## Cabinets – one line
 `ארון H<height>\<depth>\<width> גוון <code> ידיות <type+colour> [צוקל] [חזית שקועה] [גב מלא] [מדפים 2.8]`
