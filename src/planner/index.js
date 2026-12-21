@@ -22,7 +22,7 @@ const THREE = THREE_NS;
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.92.1';
+const PVER = '1.93.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -761,7 +761,8 @@ function boot() {
       let found = pr ? pr.cabs.map(c => ({ cx: c.cx, cy: c.cy, w: c.L, d: c.S, rot: c.front ? (c.ux ? (c.front > 0 ? 0 : 180) : (c.front > 0 ? 270 : 90)) : cabBack(gray, f, mpp(), c), st: c.st, why: c.why, door: c.door })) : findCabinets(cvm, gray, f, mpp(), skip);
       /* boxes that look like an X in the picture but whose lines in the PDF are not one box with its own diagonals: kept, marked for a look */
       if (pr) { const tg = (shapeC.sh.tags || []), near = (x, y, r) => found.some(o => Math.hypot(o.cx - x, o.cy - y) * mpp() < r) || pr.tables.some(t => (t.seenRaw !== false || t.ret) && Math.abs(t.cx - x) * mpp() < t.L / 2 + .05 && Math.abs(t.cy - y) * mpp() < t.L / 2 + .05);   /* only a table that really is one (a chair or a return beside it) hides a cabinet */
-        found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
+        found = found.concat(findCabinets(cvm, gray, f, mpp(), skip).filter(c => !near(c.cx, c.cy, .3) && !(pr.struct || []).some(q => q.off && q.was === 'cab' && Math.hypot(q.cx - c.cx, q.cy - c.cy) * mpp() < .3) &&   /* its box was ruled out by its dashes or its layer: the picture does not bring it back (v1.93.0) */
+          !tg.some(t => Math.hypot(c.cx - t[0], c.cy - t[1]) < t[2] * 1.2))
           /* what looks like an X in the picture and has curved lines in it, or stands where a chair is drawn as a box, is a chair and not a cabinet (v1.67.0) */
           .filter(c => { const hz = ((Math.round(c.rot / 90) % 2) + 2) % 2 === 0, hw = (hz ? c.w : c.d) / 2 / mpp(), hh = (hz ? c.d : c.w) / 2 / mpp();
             if ((pr.seats || []).some(q => Math.abs(q.cx - c.cx) < hw + q.w / 2 && Math.abs(q.cy - c.cy) < hh + q.h / 2)) return false;
@@ -1132,6 +1133,7 @@ function boot() {
     openPop(b.left - s0.left + b.width / 2, 0, `<h4>בדיקה קצרה לפני הזיהוי</h4>
       <small>זיהיתי קנה מידה <b>1:${r}</b> (${why}). במרכז השרטוט מצויר שולחן 160×80 לדוגמה: אם הוא בגודל של השולחנות בשרטוט, זה נכון.</small>
       <div class="mpl-chips">${[...new Set([20, 25, 50, 100, 200, r])].sort((a, z) => a - z).map(v => `<button type="button" class="mpl-chip${v === r ? ' on' : ''}" data-ratio="${v}">1:${v}</button>`).join('')}<button type="button" class="mpl-chip" data-ratio="m">מדידה ידנית</button></div>
+      ${shapeC && shapeC.b === pdfBytes && shapeC.sh.noLines ? `<small class="mpl-note">בקובץ כמעט אין קווים, כנראה השרטוט שמור בו כתמונה. הזיהוי ייעשה מהתמונה בלבד, והוא פחות מדויק. אם אפשר, כדאי לבקש מהאדריכל PDF שיוצא ישירות מתוכנת השרטוט.</small>` : ''}
       ${shapeC && shapeC.b === pdfBytes && shapeC.sh.noText ? `<small class="mpl-note">לא נמצא כיתוב בקובץ, כנראה הוא מצויר כקווים. גבהים של ארונות ומחיצות, קנה מידה כתוב ומילים כמו ״פיר״ לא ייקראו מהשרטוט.</small>` : ''}
       ${cols.length ? `<small>מה מסמן כל צבע בשרטוט?</small>` + D.colors.map((c, i) => `<div class="mpl-crow"><span class="mpl-sw" style="background:${sw(c)}"></span><div class="mpl-chips">${Object.entries(roleN).map(([k, n]) => `<button type="button" class="mpl-chip${k === 'none' ? ' on' : ''}" data-crole="${i}:${k}">${n}</button>`).join('')}</div></div>`).join('') : ''}
       <button class="mpl-b mpl-pri" data-go="1">המשך לזיהוי</button>`);
