@@ -25,6 +25,8 @@ Thickness words: `28 ממ` (most common), `17`, `24`, `2.8`. Edge: `קנט מד�
 Frame models used: רוז, לוטוס, וונציה, בארי, לאטה, חלון, ח, ישרה, פיצה/מדורה (round tops), חשמלי. "כולל ניתוק" appears often on רוז/לוטוס.
 
 ## Rules Marhiv set (Dec 2026)
+- Modesty panel (סינר) to שני is just a board: `פלטה 17 <W−17>\35 <colour>` (or `סינר צניעות <W−17>\35`). Never order `זוג מחזיק סינר` from שני – the holders are for the customer only.
+- Telescopic frames (רוז, לוטוס, חלון, ח, איקס …) cover widths 120–180 by themselves: write model, colour and depth only – `רגל רוז לבנה עומק 70` (60 / 70 / 80 to match the top), never the width. A top narrower than 120 needs a check.
 - No item letters from the architect's plan (A, B, Z …) in supplier lines: each part is its own line, and that's it.
 - Default frame for desks and tables is `רגל רוז לבנה`, unless the order says otherwise (e.g. וונציה, ח).
 - Never write CNC openings / cable boxes (`פתחת CNC`, `תיבת תקשורת`) in a work order to שני – Marhiv does them on site.
