@@ -405,7 +405,7 @@ export function seatSides(gray, f, mpp, out, extra = [], curves = null) {
 export async function pdfShapes(pdfjs, bytes, s) {
   const doc = await pdfjs.getDocument({ data: bytes.slice(0) }).promise, page = await doc.getPage(1), vp = page.getViewport({ scale: s }), ol = await page.getOperatorList(), O = pdfjs.OPS;
   const mul = (m, t) => [m[0] * t[0] + m[2] * t[1], m[1] * t[0] + m[3] * t[1], m[0] * t[2] + m[2] * t[3], m[1] * t[2] + m[3] * t[3], m[0] * t[4] + m[2] * t[5] + m[4], m[1] * t[4] + m[3] * t[5] + m[5]];
-  let m = vp.transform.slice(), dash = false, pend = 0, clipped = []; const st = [], subs = [], oc = await ocTrack(pdfjs, doc);
+  let m = vp.transform.slice(), dash = false, pend = 0, clipped = [], tm = [1, 0, 0, 1, 0, 0], lm = tm, lead = 0, fresh = true, imgs = 0; const st = [], subs = [], tHid = [], tVis = [], oc = await ocTrack(pdfjs, doc);
   const P = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
   const bez = (f, c1, c2, e) => { const a = f[f.length - 1]; for (const t of [.25, .5, .75, 1]) { const u = 1 - t; f.push([u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * e[0], u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * e[1]]); } };
   for (let i = 0; i < ol.fnArray.length; i++) {
@@ -419,6 +419,14 @@ export async function pdfShapes(pdfjs, bytes, s) {
       const hid = oc.hid(), ly = oc.name(), strokes = f !== O.fill && f !== O.eoFill;
       for (let k = pend; k < subs.length; k++) { const sp = subs[k]; if (hid) sp.np = 1; if (ly) sp.ly = ly; if (strokes) { sp.stk = 1; if (dash) sp.dash = 1; } }
       pend = subs.length; continue; }
+    /* where each run of writing starts, and whether its layer is switched off (v1.93.0): writing on a switched-off layer is not on the sheet either */
+    if (f === O.paintImageXObject || f === O.paintInlineImageXObject || f === O.paintImageXObjectRepeat) { if (!oc.hid()) imgs++; continue; }
+    if (f === O.beginText) { tm = [1, 0, 0, 1, 0, 0]; lm = tm; fresh = true; continue; }
+    if (f === O.setTextMatrix) { if (a && a.length >= 6) { tm = lm = Array.from(a).slice(0, 6); fresh = true; } continue; }
+    if (f === O.moveText || f === O.setLeadingMoveText) { if (f === O.setLeadingMoveText) lead = -a[1]; lm = mul(lm, [1, 0, 0, 1, a[0], a[1]]); tm = lm; fresh = true; continue; }
+    if (f === O.setLeading) { lead = a[0]; continue; }
+    if (f === O.nextLine) { lm = mul(lm, [1, 0, 0, 1, 0, -lead]); tm = lm; fresh = true; continue; }
+    if (f === O.showText || f === O.showSpacedText || f === O.nextLineShowText || f === O.nextLineSetSpacingShowText) { if (fresh) { const q = P(tm[4], tm[5]); (oc.hid() ? tHid : tVis).push(q); fresh = false; } continue; }
     if (f === O.setDash) { dash = dashOn(a && a[0]); continue; }
     if (f === O.setGState) { if (a && Array.isArray(a[0])) for (const kv of a[0]) if (kv && kv[0] === 'D' && kv[1]) dash = dashOn(kv[1][0]); continue; }
     if (f === O.save) st.push([m, dash]); else if (f === O.restore) { if (st.length) [m, dash] = st.pop(); clipped = []; }
@@ -441,7 +449,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
   /* every straight piece, indexed by its ends, to look up diagonals */
   const G = 6, idx = new Map(), key = (x, y) => (Math.floor(x / G) * 73856093) ^ Math.floor(y / G);
   const segs = [], sl = [];   /* sl: the slanted straight pieces, with both ends (a stair's break line, an arrowhead's legs) */
-  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; sg.dash = sp.dash; sg.ly = sp.ly; segs.push(sg); if (Math.abs(sg[0][0] - sg[1][0]) > .4 && Math.abs(sg[0][1] - sg[1][1]) > .4) sl.push([sg[0][0], sg[0][1], sg[1][0], sg[1][1]]); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
+  subs.forEach(sp => { if (sp.c) return; for (let i = 1; i < sp.p.length; i++) { const sg = [sp.p[i - 1], sp.p[i]]; sg.dash = sp.dash; sg.ly = sp.ly; segs.push(sg); if (Math.abs(sg[0][0] - sg[1][0]) > .4 && Math.abs(sg[0][1] - sg[1][1]) > .4) sl.push(Object.assign([sg[0][0], sg[0][1], sg[1][0], sg[1][1]], { dash: sp.dash, ly: sp.ly })); for (const e of sg) { const k = key(e[0], e[1]); (idx.get(k) || idx.set(k, []).get(k)).push(sg); } } });
   const near = (x, y, tol) => { const out = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const l = idx.get(key(x + dx * G, y + dy * G)); if (l) out.push(...l); } return out.filter(sg => sg.some(e => Math.abs(e[0] - x) < tol && Math.abs(e[1] - y) < tol)); };
   const hasLine = (a, b, tol) => near(a[0], a[1], tol).some(sg => { const [p, q] = Math.abs(sg[0][0] - a[0]) < tol && Math.abs(sg[0][1] - a[1]) < tol ? sg : [sg[1], sg[0]]; return Math.abs(q[0] - b[0]) < tol && Math.abs(q[1] - b[1]) < tol; });
   const rects = [];
@@ -514,6 +522,7 @@ export async function pdfShapes(pdfjs, bytes, s) {
     const L = list.filter(q => q[2] - q[1] >= minL).sort((a, z) => a[0] - z[0]);
     for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length && L[j][0] - L[i][0] <= maxG; j++) {
       const a = L[i], z = L[j], g = z[0] - a[0]; if (g < .5) continue;
+      if (a.dash || z.dash || layerKind(a.ly) || layerKind(z.ly)) continue;   /* a screen is two whole lines: one in dashes (something above) or on a layer that rules furniture out does not make one (v1.93.0) */
       const o0 = Math.max(a[1], z[1]), o1 = Math.min(a[2], z[2]), ov = o1 - o0; if (ov < .8 * Math.min(a[2] - a[1], z[2] - z[1])) continue;
       const mid = (a[0] + z[0]) / 2, c = (o0 + o1) / 2, len = Math.max(a[2], z[2]) - Math.min(a[1], z[1]);
       thin.push(hz ? { cx: c, cy: mid, w: len, h: g, hz } : { cx: mid, cy: c, w: g, h: len, hz });
@@ -528,23 +537,28 @@ export async function pdfShapes(pdfjs, bytes, s) {
         if (mx > x0 && mx < x1 && my > y0 && my < y1 && ln < dg * .85 && ln >= Math.min(r.w, r.h) * .5 && ad > .6 && ad < 1.7) n++; }
       r.hatch = n >= 4; if (r.hatch) r.x = false; } }
   /* round tables: a closed curve as wide as it is high (a circle drawn in one path) */
-  const rounds = []; subs.forEach(sp => { if (!sp.c || sp.p.length < 3) return; const a = sp.p[0], z = sp.p[sp.p.length - 1], xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+  const rounds = []; subs.forEach(sp => { if (!sp.c || sp.p.length < 3 || sp.dash || layerKind(sp.ly)) return;   /* a circle in dashes (a turning circle, a light above) or on a ruled-out layer is not a round table (v1.93.0) */
+    const a = sp.p[0], z = sp.p[sp.p.length - 1], xs = sp.p.map(q => q[0]), ys = sp.p.map(q => q[1]), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
     if (w < 4 || Math.abs(w - h) > Math.max(w, h) * .08 || Math.hypot(a[0] - z[0], a[1] - z[1]) > w * .04) return; rounds.push([(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, (w + h) / 2]); });
   /* tables whose outline is not a plain rectangle (v1.83.0): rounded or cut corners, an oval, round ends, a boat. And a circle drawn as a polygon of short straight pieces */
   const soft = []; subs.forEach(sp => { if (!sp.f || sp.f.length < 5) return; const o = softOutline(sp.f, !!sp.z); if (!o) return;
-    if (o.soft === 'round') { if (!sp.c) rounds.push([o.cx, o.cy, (o.w + o.h) / 2]); return; }
+    if (o.soft === 'round') { if (!sp.c && !sp.dash && !layerKind(sp.ly)) rounds.push([o.cx, o.cy, (o.w + o.h) / 2]); return; }
+    o.dash = !!sp.dash; o.ly = sp.ly || '';
     const same = q => Math.abs(q.cx - o.cx) < 1.5 && Math.abs(q.cy - o.cy) < 1.5 && Math.abs(q.w - o.w) < 1.5 && Math.abs(q.h - o.h) < 1.5;
     if (!rects.some(same) && !soft.some(same)) soft.push(o); });
   /* a desk and its return drawn as one L-shaped outline (v1.87.0): kept apart, and cut into a desk and a return when the scale is known */
-  const ells = []; subs.forEach(sp => { if (!sp.f || sp.f.length < 6) return; const o = lOutline(sp.f, !!sp.z); if (!o) return;
+  const ells = []; subs.forEach(sp => { if (!sp.f || sp.f.length < 6) return; const o = lOutline(sp.f, !!sp.z); if (!o) return; o.dash = !!sp.dash; o.ly = sp.ly || '';
     if (!ells.some(q => Math.abs(q.x0 - o.x0) < 1.5 && Math.abs(q.x1 - o.x1) < 1.5 && Math.abs(q.y0 - o.y0) < 1.5 && Math.abs(q.y1 - o.y1) < 1.5 && q.mx === o.mx && q.my === o.my)) ells.push(o); });
   /* where the drawing's writing stands (when it is real text), to know a labelled box (a printer, a bin) from a chair */
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); /* [3],[4]: the middle of the writing, [5],[6]: its length and height in px (v1.90.0), to tell what is written inside a mark's circle */
     const fh = Math.hypot(m2[2], m2[3]) || 0, ad = Math.hypot(m2[0], m2[1]) || 1, wp = (i.width || 0) * s;
     return [m2[4], m2[5], i.str.trim(), m2[4] + m2[0] / ad * wp / 2 + (fh ? m2[2] / fh : 0) * fh * .35, m2[5] + m2[1] / ad * wp / 2 + (fh ? m2[3] / fh : 0) * fh * .35, wp, fh]; }); } catch (e) {}
   /* a drawing with hundreds of lines and no writing at all: its writing is most likely drawn as lines (AutoCAD's SHX fonts, or text turned into geometry), so heights, the written scale and words are not read. The planner says so (v1.92.1) */
-  const noText = !texts.length && segs.length >= 300;
-  return { noText, rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)), ells };
+  if (tHid.length && texts.length) { const at = (list, t) => list.some(q => Math.abs(q[0] - t[0]) < 1.5 && Math.abs(q[1] - t[1]) < 1.5); texts = texts.filter(t => !at(tHid, t) || at(tVis, t)); }   /* a run that starts where only switched-off writing starts */
+  const noText = !texts.length && !tHid.length && segs.length >= 300;
+  /* a picture is painted and there is hardly a line in the file: the drawing is most likely kept in it as a picture (a raster view, a scan). The planner says so (v1.93.0) */
+  const noLines = imgs > 0 && segs.length < 40 && curves.length < 40;
+  return { noText, noLines, rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)), ells };
 }
 
 /* ---------- tables that are not a plain rectangle (v1.83.0, from the drawing-conventions study of 11 Dec 2026) ---------- */
@@ -1213,7 +1227,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   /* rounded outlines of meeting-table size (v1.83.0). One that a plain box already covers (the same top drawn twice) is not added */
   if (lines && lines.soft) for (const q of lines.soft) { const L = cm(Math.max(q.w, q.h)), S = cm(Math.min(q.w, q.h)); if (L < 197 || L > 620 || S < 85 || S > 160 || inBand(q.cx, q.cy)) continue;
     if (rects.some(r => Math.abs(r.cx - q.cx) < q.w * .1 && Math.abs(r.cy - q.cy) < q.h * .1 && r.w >= q.w * .8 && r.w <= q.w * 1.1 && r.h >= q.h * .8 && r.h <= q.h * 1.1)) continue;
-    rects = rects.concat([{ cx: q.cx, cy: q.cy, w: q.w, h: q.h, x: false, d: false, soft: q.soft, shape: q.shape }]); }
+    rects = rects.concat([{ cx: q.cx, cy: q.cy, w: q.w, h: q.h, x: false, d: false, soft: q.soft, shape: q.shape, dash: q.dash, ly: q.ly }]); }
   /* a desk and its return drawn as one L-shaped outline (v1.87.0). The outline is cut into the desk (one arm, whole) and the return (what is left of the other arm)
      only when the desk has the size of a desk (90–200 × 60–90, or 203–242 × 68–85) and the return that of a return (35–65 wide, reaching 50–160 out, and longer than
      it is wide). When both ways of cutting fit, the deeper arm is the desk, then the longer. A part already drawn as a box of its own is not added again.
@@ -1223,7 +1237,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     const o1 = dOK(W, Bt) && rOK(A, H - Bt), o2 = dOK(H, A) && rOK(Bt, W - A); if (!o1 && !o2) continue;
     const lying = o1 && o2 ? (Math.abs(Bt - A) >= 2 ? Bt > A : W >= H) : o1;
     const hy0 = q.my < 0 ? q.y1 - q.b : q.y0, hy1 = q.my < 0 ? q.y1 : q.y0 + q.b, vx0 = q.mx < 0 ? q.x1 - q.a : q.x0, vx1 = q.mx < 0 ? q.x1 : q.x0 + q.a;
-    const box = (xa, ya, xb, yb) => ({ cx: (xa + xb) / 2, cy: (ya + yb) / 2, w: xb - xa, h: yb - ya, x: false, d: false, lsh: true });
+    const box = (xa, ya, xb, yb) => ({ cx: (xa + xb) / 2, cy: (ya + yb) / 2, w: xb - xa, h: yb - ya, x: false, d: false, lsh: true, dash: q.dash, ly: q.ly });
     const two = lying ? [box(q.x0, hy0, q.x1, hy1), box(vx0, q.my < 0 ? q.y0 : hy1, vx1, q.my < 0 ? hy0 : q.y1)] : [box(vx0, q.y0, vx1, q.y1), box(q.mx < 0 ? q.x0 : vx1, hy0, q.mx < 0 ? vx0 : q.x1, hy1)];
     if (inBand(two[0].cx, two[0].cy)) continue; const g3 = .03 / mpp;
     rects = rects.concat(two.filter(o => !rects.some(r => Math.abs(r.cx - o.cx) < g3 && Math.abs(r.cy - o.cy) < g3 && Math.abs(r.w - o.w) < g3 && Math.abs(r.h - o.h) < g3))); }
@@ -1363,7 +1377,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
      Still the owner's cabinet mark (v1.79.0, the cabinet beside the reception counter of the יעל תקשורת drawing) */
   if (lines && lines.sl) { const K = 4, idx = new Map(), bbx = q => [Math.min(q[0], q[2]), Math.min(q[1], q[3]), Math.max(q[0], q[2]), Math.max(q[1], q[3])], key = b => b.map(v => Math.round(v / K)).join(',');
     const pos = [], neg = []; lines.sl.forEach(q => { const len = Math.hypot(q[2] - q[0], q[3] - q[1]) * mpp; if (len < .5 || len > 2.8) return; ((q[2] - q[0]) * (q[3] - q[1]) > 0 ? pos : neg).push(q); });
-    neg.forEach(q => { const b = bbx(q); idx.set(key(b), b); });
+    neg.forEach(q => { const b = bbx(q); b.off = q.dash || layerKind(q.ly) ? 1 : 0; idx.set(key(b), b); });
     const more = [];
     for (const q of pos) { const b = bbx(q); let hit = null;
       for (let i = -1; i <= 1 && !hit; i++) for (let j = -1; j <= 1 && !hit; j++) for (let k = -1; k <= 1 && !hit; k++) for (let l = -1; l <= 1 && !hit; l++) { const kk = [Math.round(b[0] / K) + i, Math.round(b[1] / K) + j, Math.round(b[2] / K) + k, Math.round(b[3] / K) + l].join(','); if (idx.has(kk)) hit = idx.get(kk); }
@@ -1371,6 +1385,8 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       const x0 = (b[0] + hit[0]) / 2, y0 = (b[1] + hit[1]) / 2, x1 = (b[2] + hit[2]) / 2, y1 = (b[3] + hit[3]) / 2, w = cm(x1 - x0), h = cm(y1 - y0), L = Math.max(w, h), S = Math.min(w, h);
       if (S < 28 || S > 75 || L < 40 || L > 260 || L / S < 1.2) continue;
       const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; if (cabs.concat(more).some(c => Math.hypot(c.cx - cx, c.cy - cy) * mpp < .15)) continue;
+      /* an X drawn in dashes, or on a layer that rules furniture out, is not a cabinet also without a closed box; it is remembered, so that the picture does not bring it back (v1.93.0) */
+      if (hit.off || q.dash || layerKind(q.ly)) { struct.push({ cx, cy, L: L / 100, S: S / 100, x0, x1, y0, y1, was: 'cab', off: true, why: q.dash || !layerKind(q.ly) ? 'X שמצויר בקו מקווקו, או בשכבה שאינה של ריהוט: לא ארון' : `מצויר בשכבה "${String(q.ly).slice(0, 40)}" (${layerKind(q.ly)}), ולא בשכבה של ריהוט` }); continue; }
       if (struct.some(c => c.off && c.was === 'cab' && Math.hypot(c.cx - cx, c.cy - cy) * mpp < .15)) continue;   /* its box was ruled out by its dashes or its layer (v1.92.0) */
       /* hatching is many strokes, a cabinet only its two */
       const n = lines.sl.filter(o => { const mx = (o[0] + o[2]) / 2, my = (o[1] + o[3]) / 2; return mx > x0 + 2 && mx < x1 - 2 && my > y0 + 2 && my < y1 - 2; }).length; if (n > 3) continue;
