@@ -221,8 +221,10 @@ export function dashOn(arr) { if (!arr || !arr.length) return false; const v = A
 const LY_FURN = /FURN|DESK|TABLE|CHAIR|SEAT|CASEW|CSWK|WDWK|WKSF|PNLS|STOR|FILE|EQPM|EQUIP|FF&?E|ריהוט|רהיט|שולחן|שולחנ|כסא|כיסא|ארון|ארונ|נגרות|מחיצ|עמדו?ת/i;
 const LY_OFF = [[/^(CLNG|CEIL|CEILING|RCP)$/, 'תקרה'], [/^(LITE|LIGHT|LIGHTING|LTG|POWR|POWER|ELEC|ELECTRICAL)$/, 'חשמל ותאורה'], [/^(HVAC|DUCT|DUCTS|MECH|RDFF|SDFF)$/, 'מיזוג אוויר'],
   [/^(PLUM|PLUMBING|SANR|SANITARY|PFIX|DRAIN)$/, 'אינסטלציה'], [/^(COLS|COLUMN|COLUMNS|STRU|STRUCT|STRUCTURE|BEAM|BEAMS|FNDN)$/, 'שלד'], [/^(STRS|STAIR|STAIRS|RISR|EVTR|ELEVATOR|LIFT)$/, 'מדרגות ומעליות'],
-  [/^(DIMS|DIM|DIMENSION|DIMENSIONS|ANNO|TTLB|TITLE|TITLEBLOCK|LEGN|LEGEND|GRID|NPLT|DEFPOINTS|VIEWPORT|VPORT)$/, 'סימונים ומידות'], [/^(SPKL|SPRN|SPRINKLER|SPRINKLERS|FIRE)$/, 'כיבוי אש'], [/^(DEMO|DEMOLITION)$/, 'הריסה'], [/^(OVHD|OVERHEAD|ABOVE)$/, 'מה שמעל']];
-const LY_OFF_HE = [[/תקר/, 'תקרה'], [/חשמל|תאור|גופי/, 'חשמל ותאורה'], [/מיזוג|מיזו"א|תעלות/, 'מיזוג אוויר'], [/אינסטלצי|ניקוז|ביוב/, 'אינסטלציה'], [/קונסטרוקצי|עמודים|קורות|שלד/, 'שלד'], [/מדרגות|מעלית/, 'מדרגות ומעליות'], [/מידות|צירים|כותרת|מקרא/, 'סימונים ומידות'], [/ספרינקלר|כיבוי/, 'כיבוי אש'], [/הריס/, 'הריסה']];
+  [/^(DIMS|DIM|DIMENSION|DIMENSIONS|ANNO|TTLB|TITLE|TITLEBLOCK|LEGN|LEGEND|GRID|NPLT|DEFPOINTS|VIEWPORT|VPORT)$/, 'סימונים ומידות'], [/^(SPKL|SPRN|SPRINKLER|SPRINKLERS|FIRE)$/, 'כיבוי אש'], [/^(DEMO|DEMOLITION)$/, 'הריסה'], [/^(OVHD|OVERHEAD|ABOVE)$/, 'מה שמעל'],
+  [/^(PATT|TILE|TILES|TILING|PAVING|CARPET|FLOORING)$/, 'ריצוף וחיפוי'], [/^(DOOR|DOORS|WINDOW|WINDOWS)$/, 'דלתות וחלונות']];   /* v1.94.0 */
+const LY_OFF_HE = [[/תקר/, 'תקרה'], [/חשמל|תאור|גופי/, 'חשמל ותאורה'], [/מיזוג|מיזו"א|תעלות/, 'מיזוג אוויר'], [/אינסטלצי|ניקוז|ביוב|סניטר/, 'אינסטלציה'], [/קונסטרוקצי|עמודים|קורות|שלד/, 'שלד'], [/מדרגות|מעלית/, 'מדרגות ומעליות'], [/מידות|מידה|צירים|כותרת|מקרא|טקסט|כיתוב/, 'סימונים ומידות'], [/ספרינקלר|כיבוי/, 'כיבוי אש'], [/הריס/, 'הריסה'],
+  [/ריצוף|חיפוי|אריח/, 'ריצוף וחיפוי'], [/חלון|חלונות|דלת|דלתות/, 'דלתות וחלונות']];   /* v1.94.0: Hebrew layer names as they stand in a real plan from an Israeli office */
 export function layerKind(name) {
   const s = String(name || '').trim(); if (!s || LY_FURN.test(s)) return '';
   for (const tok of s.toUpperCase().split(/[^A-Z0-9]+/)) { if (!tok) continue; for (const [re, k] of LY_OFF) if (re.test(tok)) return k; }
@@ -343,6 +345,9 @@ export function findTables(cv, gray, f, mpp) {
     out.push({ kind, cx, cy, L: L / 100, S: S / 100, ux: Math.cos(ang), uy: Math.sin(ang) });
   }
   cs.delete(); hi.delete(); bin.delete();
+  /* desk-sized boxes standing as a paved field (tiles of 120/60, 150/75 or 180/90, ceiling tiles) are not desks (v1.94.0). The line between two tiles has a width in the picture, so the edges may stand a little apart */
+  { const tl = tileCells(out.map(o => { const hz = Math.abs(o.ux) > .985, vt = Math.abs(o.uy) > .985; if (!hz && !vt) return { x0: 0, x1: 0, y0: 0, y1: 0 }; const w = (hz ? o.L : o.S) / mpp, h = (hz ? o.S : o.L) / mpp; return { x0: o.cx - w / 2, x1: o.cx + w / 2, y0: o.cy - h / 2, y1: o.cy + h / 2 }; }), .12);
+    if (tl.some(Boolean)) { const keep = out.filter((_, i) => !tl[i]); out.length = 0; out.push(...keep); } }
   seatSides(gray, f, mpp, out);
   return out;
 }
@@ -953,6 +958,42 @@ export function gridTables(rects, mpp = 0) {
     const m = Math.max(4, (x1 - x0) * .02); out.push([x0 - m, y0 - m, x1 + m, y1 + m]); }
   return out;
 }
+/* ---------- the floor's own pattern (v1.94.0, from the drawing-conventions study of 21 Dec 2026) ---------- */
+/* a paved field: boxes of one size standing edge to edge in rows, three rows and more with three and more boxes in each, the rows lying one against the other
+   (in line, or shifted as bricks are). That is how floor tiles, carpet tiles, raised-floor panels and ceiling tiles are drawn when each is a box of its own, and
+   large tiles come at the very sizes of desks (120/60, 150/75, 180/90). Furniture never stands like that: a box in the middle of such a field cannot be reached,
+   benches are two rows deep, and a wall of cupboards or of lockers is one. The cut tiles at the field's edge go with it: a box smaller than the tile that lies
+   against a tile of the field and keeps one of the tile's two sizes. A box with a diagonal or an X is never taken as a cut tile. B: [{ x0, y0, x1, y1, k? }] (k: never a cut tile). Returns a flag for each box: true when it is a tile */
+export function tileCells(B, k = .06) {
+  const n = B.length, flag = new Array(n).fill(false), fid = new Array(n).fill(-1), fields = []; if (n < 9 || n > 6000) return flag;
+  const groups = [];
+  B.forEach((b, i) => { const w = b.x1 - b.x0, h = b.y1 - b.y0; if (!(w > 3 && h > 3)) return;
+    const g = groups.find(q => Math.abs(q.w - w) <= Math.max(1, q.w * .03) && Math.abs(q.h - h) <= Math.max(1, q.h * .03)); if (g) g.m.push(i); else groups.push({ w, h, m: [i] }); });
+  const ov = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+  for (const g of groups) { const M = g.m, m = M.length; if (m < 9) continue; const t = Math.max(1.5, Math.min(g.w, g.h) * k);
+    for (const sw of [false, true]) {   /* rows lying along x, then rows standing along y */
+      const R = M.map(i => sw ? { x0: B[i].y0, x1: B[i].y1, y0: B[i].x0, y1: B[i].x1 } : B[i]), w = sw ? g.h : g.w;
+      const pa = M.map((_, i) => i), pr = M.map((_, i) => i), find = (p, i) => { while (p[i] !== i) i = p[i] = p[p[i]]; return i; };
+      for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { const a = R[i], b = R[j];
+        const side = (Math.abs(a.x1 - b.x0) < t || Math.abs(b.x1 - a.x0) < t) && Math.abs(a.y0 - b.y0) < t;
+        const top = !side && (Math.abs(a.y1 - b.y0) < t || Math.abs(b.y1 - a.y0) < t) && ov(a.x0, a.x1, b.x0, b.x1) > w * .2;
+        if (side) pr[find(pr, i)] = find(pr, j); if (side || top) pa[find(pa, i)] = find(pa, j); }
+      const run = new Map(); for (let i = 0; i < m; i++) { const r = find(pr, i); run.set(r, (run.get(r) || 0) + 1); }
+      const comp = new Map(); for (let i = 0; i < m; i++) { const c = find(pa, i); (comp.get(c) || comp.set(c, { m: [], rows: new Set() }).get(c)).m.push(i); const r = find(pr, i); if (run.get(r) >= 3) comp.get(c).rows.add(r); }
+      for (const c of comp.values()) { if (c.m.length < 9 || c.rows.size < 3) continue; const id = fields.push({ w: g.w, h: g.h, t }) - 1; c.m.forEach(i => { if (!flag[M[i]]) { flag[M[i]] = true; fid[M[i]] = id; } }); }
+    } }
+  if (!fields.length) return flag;
+  /* the cut tiles at the field's edge */
+  const add = [];
+  for (let i = 0; i < n; i++) { if (flag[i] || B[i].k) continue; const c = B[i], cw = c.x1 - c.x0, ch = c.y1 - c.y0; if (!(cw > 3 && ch > 3)) continue;
+    for (let j = 0; j < n; j++) { if (!flag[j]) continue; const f = B[j], F = fields[fid[j]], t = F.t; if (cw > F.w + t || ch > F.h + t || cw * ch > F.w * F.h * .97) continue;
+      if (Math.abs(cw - F.w) >= t && Math.abs(ch - F.h) >= t) continue;
+      const side = (Math.abs(c.x1 - f.x0) < t || Math.abs(f.x1 - c.x0) < t) && ov(c.y0, c.y1, f.y0, f.y1) > Math.min(ch, f.y1 - f.y0) * .5;
+      const top = (Math.abs(c.y1 - f.y0) < t || Math.abs(f.y1 - c.y0) < t) && ov(c.x0, c.x1, f.x0, f.x1) > Math.min(cw, f.x1 - f.x0) * .5;
+      if (side || top) { add.push(i); break; } } }
+  add.forEach(i => { flag[i] = true; });
+  return flag;
+}
 /* ---------- the sheet's own furniture: the graphic scale and the written scales (v1.91.0, from the drawing-conventions study of 19 Dec 2026) ---------- */
 /* a graphic scale: a thin bar of boxes (black and white in turn, in one row or in two) with numbers written along it, the first of them 0, each number standing at the
    end of a box, and the numbers growing in step with the distance from the 0. At 1:100 its boxes come out 50-200 cm long and 10-30 cm deep, like a row of low cabinets
@@ -1220,6 +1261,8 @@ export function shelfCounter(t, sh) {
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
+  /* the tiles of a paved floor or ceiling, drawn each as a box of its own, are not furniture (v1.94.0) */
+  let tiles = 0; { const tl = tileCells(rects.map(r => ({ x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2, k: r.x || r.d }))); if (tl.some(Boolean)) { tiles = tl.filter(Boolean).length; rects = rects.filter((_, i) => !tl[i]); } }
   /* desk lengths: 90–200 (a 90×65 cell of a workstation block, 175/80 written on many drawings – v1.79.0) */
   const cm = v => v * mpp * 100, DW = [90, 100, 110, 120, 130, 140, 150, 160, 170, 175, 180, 190, 200], DD = [60, 65, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
@@ -1523,7 +1566,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     for (let grew = fronts.length > 0; grew;) { grew = false;
       for (let i = parts2.length - 1; i >= 0; i--) { const p = parts2[i], f = fronts.find(f => f.ux === p.ux && Math.abs(ax(f) - ax(p)) * mpp < .05 && Math.max(lo(f), lo(p)) - Math.min(hi(f), hi(p)) < .3 / mpp);
         if (f) { fronts.push({ ...p, full: true, by: f.by }); parts2.splice(i, 1); grew = true; } } } }
-  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct, sofas, coffee, wet };
+  return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct, sofas, coffee, wet, tiles };
 }
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
