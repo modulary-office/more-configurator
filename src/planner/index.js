@@ -22,7 +22,7 @@ const THREE = THREE_NS;
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.92.0';
+const PVER = '1.92.1';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -378,7 +378,7 @@ function boot() {
     openPop(x, y, `<h4>מה המרחק האמיתי בין שתי הנקודות?</h4><div class="row"><input data-i="cm" inputmode="decimal" placeholder="350"><span>ס״מ</span><button class="mpl-b mpl-pri" data-a="scale-ok">אישור</button></div>${D.ptpp ? '<small>או לפי קנה המידה של הדף:</small><div class="row"><span>1:</span><input data-i="ratio" inputmode="numeric" placeholder="50"><button class="mpl-b" data-a="ratio-ok">אישור</button></div>' : ''}`);
     pop.querySelector('input').focus();
   }
-  function scaleSet(v, msg) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; closePop(); setMode(''); D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); if (msg !== false) toast(msg || `קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
+  function scaleSet(v, msg, keep) { if (!(v > 0)) { toast('צריך מספר גדול מאפס'); return; } D.mpp = v; if (!keep) closePop(); setMode('');   /* keep: the check step before detection stays open while its scale chips are tried (v1.92.1) */ D.items.forEach(place); planTo3D(); warn(); dirty(); draw(); if (msg !== false) toast(msg || `קנה המידה נקבע: רוחב השרטוט ${(D.iw * D.mpp).toFixed(2)} מ׳`); }
   function pick(x, y, px, py) { openPop(x, y, '<h4>מה מציבים כאן?</h4><div class="mpl-grid">' + PRODUCTS.map(([id, n]) => `<button class="mpl-tile" data-p="${id}"><img src="${THUMBS}${id}.webp" alt="" loading="lazy" decoding="async" onerror="this.style.visibility='hidden'"><span>${esc(n)}</span></button>`).join('') + '</div>'); pop.dataset.px = px; pop.dataset.py = py; }
   pop.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = e.target.dataset.i === 'ratio' ? '[data-a="ratio-ok"]' : '[data-a="scale-ok"]'; pop.querySelector(b) && pop.querySelector(b).click(); } });
 
@@ -1123,7 +1123,7 @@ function boot() {
     if (!r && shapeC && shapeC.b === pdfBytes) { try { r = scaleFromBar(shapeC.sh, pdfS || D.pdfS || 1); if (r) why = 'לפי קנה המידה הגרפי שמצויר בגיליון'; } catch (e) { console.warn(e); r = 0; } }
     if (!r && textRatio) { r = textRatio; why = ratioAll.length > 1 ? 'לפי הכיתוב בשרטוט; בגיליון כתובים כמה קני מידה: ' + ratioAll.map(v => '1:' + v).join(', ') : 'לפי הכיתוב בשרטוט'; }
     if (!r) { r = 50; why = 'ברירת מחדל, הנפוץ בתוכניות'; }
-    const setR = v => { scaleSet(.0254 / 72 * D.ptpp * v, false); D.ratio = v; };
+    const setR = v => { scaleSet(.0254 / 72 * D.ptpp * v, false, true); D.ratio = v; };
     setR(r); ghost = true; draw();
     const cols = drawingColors(img), roleN = { part: 'מחיצה', new: 'ריהוט חדש', none: 'לא חשוב' };
     D.colors = cols.map(c => ({ rgb: c.rgb, role: 'none' }));
@@ -1132,6 +1132,7 @@ function boot() {
     openPop(b.left - s0.left + b.width / 2, 0, `<h4>בדיקה קצרה לפני הזיהוי</h4>
       <small>זיהיתי קנה מידה <b>1:${r}</b> (${why}). במרכז השרטוט מצויר שולחן 160×80 לדוגמה: אם הוא בגודל של השולחנות בשרטוט, זה נכון.</small>
       <div class="mpl-chips">${[...new Set([20, 25, 50, 100, 200, r])].sort((a, z) => a - z).map(v => `<button type="button" class="mpl-chip${v === r ? ' on' : ''}" data-ratio="${v}">1:${v}</button>`).join('')}<button type="button" class="mpl-chip" data-ratio="m">מדידה ידנית</button></div>
+      ${shapeC && shapeC.b === pdfBytes && shapeC.sh.noText ? `<small class="mpl-note">לא נמצא כיתוב בקובץ, כנראה הוא מצויר כקווים. גבהים של ארונות ומחיצות, קנה מידה כתוב ומילים כמו ״פיר״ לא ייקראו מהשרטוט.</small>` : ''}
       ${cols.length ? `<small>מה מסמן כל צבע בשרטוט?</small>` + D.colors.map((c, i) => `<div class="mpl-crow"><span class="mpl-sw" style="background:${sw(c)}"></span><div class="mpl-chips">${Object.entries(roleN).map(([k, n]) => `<button type="button" class="mpl-chip${k === 'none' ? ' on' : ''}" data-crole="${i}:${k}">${n}</button>`).join('')}</div></div>`).join('') : ''}
       <button class="mpl-b mpl-pri" data-go="1">המשך לזיהוי</button>`);
     pop.onclick = e => {

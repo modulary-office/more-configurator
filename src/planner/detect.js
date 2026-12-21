@@ -542,7 +542,9 @@ export async function pdfShapes(pdfjs, bytes, s) {
   let texts = []; try { const tc = await page.getTextContent(); texts = tc.items.filter(i => i.str && i.str.trim()).map(i => { const m2 = pdfjs.Util.transform(vp.transform, i.transform); /* [3],[4]: the middle of the writing, [5],[6]: its length and height in px (v1.90.0), to tell what is written inside a mark's circle */
     const fh = Math.hypot(m2[2], m2[3]) || 0, ad = Math.hypot(m2[0], m2[1]) || 1, wp = (i.width || 0) * s;
     return [m2[4], m2[5], i.str.trim(), m2[4] + m2[0] / ad * wp / 2 + (fh ? m2[2] / fh : 0) * fh * .35, m2[5] + m2[1] / ad * wp / 2 + (fh ? m2[3] / fh : 0) * fh * .35, wp, fh]; }); } catch (e) {}
-  return { rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)), ells };
+  /* a drawing with hundreds of lines and no writing at all: its writing is most likely drawn as lines (AutoCAD's SHX fonts, or text turned into geometry), so heights, the written scale and words are not read. The planner says so (v1.92.1) */
+  const noText = !texts.length && segs.length >= 300;
+  return { noText, rects: rects.filter(r => !inTag(r.cx, r.cy)), curves: curves.filter(c => !inTag(c[0], c[1])), tags, thin, texts, hs, vs, sl, rounds: rounds.filter(c => !inTag(c[0], c[1])), soft: soft.filter(c => !inTag(c.cx, c.cy)), ells };
 }
 
 /* ---------- tables that are not a plain rectangle (v1.83.0, from the drawing-conventions study of 11 Dec 2026) ---------- */
