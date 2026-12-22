@@ -1258,6 +1258,40 @@ export function shelfCounter(t, sh) {
     return sh.side === -Math.sign(t.sit) ? { as: 'mark', sit: Math.sign(t.sit), n: 1 } : null; }
   return null;
 }
+/* ---------- rugs and planters (v1.95.0, from the drawing-conventions study of 22 Dec 2026) ---------- */
+/* A rug is a rectangle of a table's size lying on the floor (80×150, 140×200, 160×230), and a planter is a box of a return's size (120×40). Neither is furniture of ours.
+   decorWord: the name of a rug or of a planter written in a box ("שטיח", "אדנית", RUG, PLANTER), read both ways round. A note about the floor's finish that happens to
+   stand on a desk ("שטיח מקיר לקיר", "אריחי שטיח", CARPET TILE) is not such a name, and neither is the bare English CARPET, which names a finish. Returns 'rug', 'plant' or '' */
+const DEC_RUG = ['שטיח', 'שטיחון', 'מרבד'], DEC_PLANT = ['עציץ', 'עציצים', 'אדנית', 'אדניות', 'צמחיה', 'צמחייה'], DEC_FLOOR = ['מקיר', 'אריח', 'אריחי', 'ריצוף', 'חיפוי', 'גמר'];
+const decRe = ws => [new RegExp('(?:^|[^א-ת])[הו]?(?:' + ws.join('|') + ')(?![א-ת])'), new RegExp('(?:^|[^א-ת])(?:' + ws.map(w => [...w].reverse().join('')).join('|') + ')[הו]?(?![א-ת])')];
+const DEC_RE = { rug: decRe(DEC_RUG).concat([/(?:^|[^a-z])(?:rugs?|(?:door|chair|floor)\s*mats?)(?![a-z])/i]), plant: decRe(DEC_PLANT).concat([/(?:^|[^a-z])(?:planters?|plants?|potted)(?![a-z])/i]),
+  floor: decRe(DEC_FLOOR).concat([/tile|wall\s*to\s*wall|broadloom|finish|floor(?:ing)?(?!\s*mat)/i]) };
+export function floorNote(str) { const s = String(str || ''); return DEC_RE.floor.some(r => r.test(s)); }
+export function decorWord(str) { const s = String(str || ''); if (DEC_RE.rug.some(r => r.test(s))) return DEC_RE.floor.some(r => r.test(s)) ? '' : 'rug'; return DEC_RE.plant.some(r => r.test(s)) ? 'plant' : ''; }
+/* rugOn: a box of a meeting table's size with a piece of furniture standing well inside it: a box of 60×45 cm and more, or a round of 60–150 cm, lying wholly inside,
+   15 cm and more clear of all four edges, and taking up to half of its area. That is a rug with a coffee table or a small table on it (or the outline of a zone), not one big table.
+   What is drawn in a table is smaller (a cable flap, a trunking 10–40 cm deep), touches an edge (cells, a pedestal), or follows the outline closely (a double edge).
+   Returns 'box', 'round' or '' */
+export function rugOn(rects, rounds, mpp, t) {
+  if (!mpp || !t || t.x0 === undefined) return '';
+  const m = .15 / mpp, A = (t.x1 - t.x0) * (t.y1 - t.y0), cmv = v => v * mpp * 100, inn = (x0, y0, x1, y1) => x0 >= t.x0 + m && x1 <= t.x1 - m && y0 >= t.y0 + m && y1 <= t.y1 - m;
+  if ((rects || []).some(q => { if (q.x || q.d || q.hatch) return false; const l = cmv(Math.max(q.w, q.h)), s = cmv(Math.min(q.w, q.h)); return l >= 60 && s >= 45 && q.w * q.h <= A * .5 && inn(q.cx - q.w / 2, q.cy - q.h / 2, q.cx + q.w / 2, q.cy + q.h / 2); })) return 'box';
+  if ((rounds || []).some(c => { const d = cmv(c[2]); return d >= 60 && d <= 150 && c[2] * c[2] * .785 <= A * .5 && inn(c[0] - c[2] / 2, c[1] - c[2] / 2, c[0] + c[2] / 2, c[1] + c[2] / 2); })) return 'round';
+  return '';
+}
+/* plantsIn: a box of a return's size (80 cm long and more) filled with plants: eight and more true curved pieces (each up to 40 cm) lying inside it, in three of its four
+   quarters along its length and spread over 75 cm and more, on both halves of its depth (three and more on each), with fewer than half as many curved pieces in the 35 cm
+   beside its long sides. A chair pushed under a return is 70 cm wide at most, stands on one side, and most of it is outside the box; a sink or a hob is one group.
+   Returns the number of curved pieces, or 0 */
+export function plantsIn(curves, mpp, b) {
+  if (!curves || !mpp || !b || b.x0 === undefined || b.L < .8) return 0;
+  const g = .01 / mpp, o = .35 / mpp, hz = !!b.ux, a0 = hz ? b.x0 : b.y0, len = (hz ? b.x1 : b.y1) - a0, c0 = hz ? b.y0 : b.x0, c1 = hz ? b.y1 : b.x1, mid = (c0 + c1) / 2, qs = new Set();
+  let n = 0, out = 0, lo = Infinity, hi = -Infinity; const half = [0, 0];
+  for (const c of curves) { if (!c[3] || c[2] * mpp > .4) continue; const a = hz ? c[0] : c[1], d = hz ? c[1] : c[0]; if (a <= a0 + g || a >= a0 + len - g) continue;
+    if (d > c0 + g && d < c1 - g) { n++; qs.add(Math.min(3, Math.floor((a - a0) / len * 4))); lo = Math.min(lo, a); hi = Math.max(hi, a); half[d < mid ? 0 : 1]++; }
+    else if (d > c0 - o && d < c1 + o) out++; }
+  return n >= 8 && qs.size >= 3 && (hi - lo) * mpp >= .75 && half[0] >= 3 && half[1] >= 3 && out < n / 2 ? n : 0;
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -1408,6 +1442,18 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     for (let i = cabs.length - 1; i >= 0; i--) { const c = cabs[i]; if (c.x0 === undefined) continue;
       const k = (lines.texts || []).find(q => q[0] > c.x0 - e2 && q[0] < c.x1 + e2 && q[1] > c.y0 - e2 && q[1] < c.y1 + e2 && kitchenWord(q[2]));
       if (k) { struct.push({ ...c, was: 'cab', why: `כתוב בתוך התיבה "${k[2]}": מכשיר מטבח, ולא ארון` }); cabs.splice(i, 1); } } }
+  /* rugs and planters (v1.95.0). A table-sized box with the name of a rug or a planter written in it, or a meeting-sized box with a piece of furniture standing well inside
+     it, is kept apart like structure (t.struct): dropped when no chair is drawn at it, marked for a look when one is. A box at a desk's end filled with plants is not its return */
+  if (lines) { const e2 = .02 / mpp;
+    for (const t of tables) { if (t.drop || t.struct || t.sink) continue;
+      const k = (lines.texts || []).map(q => q[0] > t.x0 - e2 && q[0] < t.x1 + e2 && q[1] > t.y0 - e2 && q[1] < t.y1 + e2 ? [q, decorWord(q[2])] : null).find(v => v && v[1]);
+      /* the words of one note are often written as separate pieces: a floor-finish word on the same line, up to 2 m away, makes it a note about the floor */
+      if (k && k[1] === 'rug' && lines.texts.some(q => q !== k[0] && Math.abs(q[1] - k[0][1]) * mpp < .12 && Math.abs(q[0] - k[0][0]) * mpp < 2 && floorNote(q[2]))) continue;
+      if (k) { t.struct = `כתוב בתוך התיבה "${k[0][2]}": ${k[1] === 'rug' ? 'שטיח' : 'עציץ או אדנית'}, ולא שולחן`; t.decor = k[1]; t.st = 'check'; t.why = t.struct; continue; }
+      if (t.kind !== 'meeting' || t.shelfBox || t.booth) continue; const on = rugOn(rects, lines.rounds, mpp, t);
+      if (on) { t.struct = `בתוך התיבה עומד ${on === 'round' ? 'שולחן עגול' : 'רהיט נוסף'}, רחוק מכל ארבעת הקצוות שלה: אולי שטיח או קו מתאר של אזור, ולא שולחן אחד גדול`; t.decor = 'rug'; t.st = 'check'; t.why = t.struct; } }
+    if (lines.curves) for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], n = plantsIn(lines.curves, mpp, q); if (!n) continue;
+      struct.push({ ...q, was: 'ret', decor: 'plant', why: 'התיבה מלאה לכל אורכה בצורות מעוגלות (צמחים): אדנית, ולא שלוחה' }); rets.splice(i, 1); } }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
