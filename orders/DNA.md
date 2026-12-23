@@ -5,7 +5,7 @@ work orders (2021–2026, ~11,000 lines). The card note says it plainly: *a work
 
 ## The document
 - Type **הזמנת עבודה** (Plando doc type 100) on the supplier's card. Customer documents never carry these lines.
-- **Subject** = the customer / project name (e.g. a first name, a company), sometimes "– למול הזמנת עבודה NNNN" for a follow-up order,
+- **Subject** = a made-up CODE NAME for the project, never the real customer name, sometimes "– למול הזמנת עבודה NNNN" for a follow-up order. Never the customer quote number ("למול הצעת מחיר …") and never customer prices – the supplier must not be able to identify or track MODULARY customers,
   "הזמנת תיקון NNNN" for repairs.
 - **Prices are almost always 0** (only ~75 of 1,800 orders carry prices). The supplier prices the order and sends it back for approval.
   The generator therefore writes price 0. Cost prices never go into the Plando catalog.
@@ -25,6 +25,7 @@ Thickness words: `28 ממ` (most common), `17`, `24`, `2.8`. Edge: `קנט מד�
 Frame models used: רוז, לוטוס, וונציה, בארי, לאטה, חלון, ח, ישרה, פיצה/מדורה (round tops), חשמלי. "כולל ניתוק" appears often on רוז/לוטוס.
 
 ## Rules Marhiv set (Dec 2026)
+- Nothing sent to the supplier (work orders, emails, marked-up PDFs) carries the real customer name, MODULARY's customer prices or customer quote numbers. Use a code name.
 - Modesty panel (סינר) to שני is just a board: `פלטה 17 <W−17>\35 <colour>` (or `סינר צניעות <W−17>\35`). Never order `זוג מחזיק סינר` from שני – the holders are for the customer only.
 - Telescopic frames (רוז, לוטוס, חלון, ח, איקס …) cover widths 120–180 by themselves: write model, colour and depth only – `רגל רוז לבנה עומק 70` (60 / 70 / 80 to match the top), never the width. A top narrower than 120 needs a check.
 - No item letters from the architect's plan (A, B, Z …) in supplier lines: each part is its own line, and that's it.
