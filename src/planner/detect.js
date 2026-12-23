@@ -1292,6 +1292,40 @@ export function plantsIn(curves, mpp, b) {
     else if (d > c0 - o && d < c1 + o) out++; }
   return n >= 8 && qs.size >= 3 && (hi - lo) * mpp >= .75 && half[0] >= 3 && half[1] >= 3 && out < n / 2 ? n : 0;
 }
+/* ---------- phone booths and office pods (v1.96.0, from the drawing-conventions study of 23 Dec 2026) ---------- */
+/* A phone booth or an acoustic pod is a small room that arrives as a piece of furniture: a shell of 100×100 (one person) to about 235×130 or 210×155 (four) and 285×205 (six),
+   with a door in one side that always opens outwards, and inside it a small table fixed to a wall and one or two benches. The shell of a four-person pod has the size of a
+   meeting table, its benches (110×60) and its table (90×70) the size of desks. None of them is furniture of ours.
+   podWord: the name of such a booth written in a box ("תא טלפון", "תא שקט", "פוד", PHONE BOOTH, POD), read both ways round. The bare word BOOTH is not one (a seating booth
+   is a table with two sofas), and neither is the name of a room ("חדר שקט") */
+const POD_RE = [/(?:^|[^א-ת])[הובל]?(?:תאי?\s+(?:ה?טלפון|ה?טלפונים|שקט|שקטים|אקוסטי|אקוסטיים|שיחות|שיחה|זום)|פוד(?:ים)?)(?![א-ת])/, /(?:^|[^א-ת])(?:(?:ןופלטה?|םינופלטה?|טקש|םיטקש|יטסוקא|םייטסוקא|תוחיש|החיש|םוז)\s+י?את|(?:םי)?דופ)[הובל]?(?![א-ת])/,
+  /(?:^|[^a-z])(?:(?:phone|call|focus|acoustic|quiet|zoom|privacy|silent)\s*(?:booth|pod)s?|(?:office|meeting|work|acoustic)\s*pods?|pods?)(?![a-z])/i];
+export function podWord(str) { const s = String(str || ''); return POD_RE.some(r => r.test(s)); }
+/* podDoor: a door standing in the edge of the box b and opening away from it: a quarter circle of 55–105 cm (c[5]) whose hinge lies on one of the box's edges (within 10 cm:
+   the shell is 3–8 cm thick and is often drawn as two boxes), whose closed leaf lies along that same edge and within its length, and whose swing is outside the box.
+   A door in a wall beside a desk has its leaf running on past the desk's corner; a door opening into a room has its swing inside. Returns the curve, or null */
+export function podDoor(curves, mpp, b) {
+  if (!curves || !mpp || !b || b.x0 === undefined) return null;
+  const e = .1 / mpp, g = .05 / mpp;
+  for (const c of curves) { if (!c[3] || !c[5]) continue; const R = c[2], r = R * mpp; if (r < .55 || r > 1.05) continue;
+    const hx = c[6], hy = c[7], sx = c[0] < hx ? -1 : 1, sy = c[1] < hy ? -1 : 1;
+    for (const [ey, out] of [[b.y0, -1], [b.y1, 1]]) if (Math.abs(hy - ey) <= e && sy === out && Math.min(hx, hx + sx * R) >= b.x0 - g && Math.max(hx, hx + sx * R) <= b.x1 + g) return c;
+    for (const [ex, out] of [[b.x0, -1], [b.x1, 1]]) if (Math.abs(hx - ex) <= e && sx === out && Math.min(hy, hy + sy * R) >= b.y0 - g && Math.max(hy, hy + sy * R) <= b.y1 + g) return c; }
+  return null;
+}
+/* podShells: the boxes of the drawing that are the shell of a booth or a pod. By its door: a box of 95–245 × 95–165 cm (one to four people) with a door standing in its edge
+   and opening outwards; a room that small is a booth or a cupboard. By its name: a box of 95–300 × 95–280 cm with the name of a booth written in it.
+   Boxes with an X, a diagonal or hatching are structure and are not looked at. Returns [{ x0, y0, x1, y1, by: 'door'|'name', txt }] */
+export function podShells(rects, mpp, curves, texts) {
+  if (!rects || !mpp) return [];
+  const out = [], e2 = .02 / mpp;
+  for (const r of rects) { if (r.x || r.d || r.hatch) continue; const L = Math.max(r.w, r.h) * mpp, S = Math.min(r.w, r.h) * mpp; if (S < .95 || L > 3 || S > 2.8) continue;
+    const b = { x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 };
+    const k = (texts || []).find(q => q[0] > b.x0 - e2 && q[0] < b.x1 + e2 && q[1] > b.y0 - e2 && q[1] < b.y1 + e2 && podWord(q[2]));
+    if (k) { out.push({ ...b, by: 'name', txt: k[2] }); continue; }
+    if (L <= 2.45 && S <= 1.65 && podDoor(curves, mpp, b)) out.push({ ...b, by: 'door' }); }
+  return out;
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
@@ -1454,6 +1488,19 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
       if (on) { t.struct = `בתוך התיבה עומד ${on === 'round' ? 'שולחן עגול' : 'רהיט נוסף'}, רחוק מכל ארבעת הקצוות שלה: אולי שטיח או קו מתאר של אזור, ולא שולחן אחד גדול`; t.decor = 'rug'; t.st = 'check'; t.why = t.struct; } }
     if (lines.curves) for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], n = plantsIn(lines.curves, mpp, q); if (!n) continue;
       struct.push({ ...q, was: 'ret', decor: 'plant', why: 'התיבה מלאה לכל אורכה בצורות מעוגלות (צמחים): אדנית, ולא שלוחה' }); rets.splice(i, 1); } }
+  /* phone booths and office pods (v1.96.0). The shell of a booth is not a meeting table, and the benches and the small table inside it are not desks: each is kept apart
+     like structure (t.struct): dropped when no chair is drawn at it, marked for a look when one is. A return-sized box inside a shell (the shelf of a phone booth) is no return */
+  if (lines) { const e2 = .02 / mpp, shells = podShells(rects, mpp, lines.curves, lines.texts), inS = (q, s2) => q.x0 > s2.x0 - e2 && q.x1 < s2.x1 + e2 && q.y0 > s2.y0 - e2 && q.y1 < s2.y1 + e2;
+    const isS = (q, s2) => Math.abs(q.x0 - s2.x0) < e2 && Math.abs(q.x1 - s2.x1) < e2 && Math.abs(q.y0 - s2.y0) < e2 && Math.abs(q.y1 - s2.y1) < e2;
+    for (const t of tables) { if (t.drop || t.struct || t.sink) continue;
+      const k = (lines.texts || []).find(q => q[0] > t.x0 - e2 && q[0] < t.x1 + e2 && q[1] > t.y0 - e2 && q[1] < t.y1 + e2 && podWord(q[2]));
+      if (k) { t.struct = `כתוב בתוך התיבה "${k[2]}": תא טלפון או תא אקוסטי, ולא שולחן`; t.pod = 'name'; t.st = 'check'; t.why = t.struct; continue; }
+      const own = shells.find(s2 => isS(t, s2));
+      if (own) { t.struct = 'בצד של התיבה עומדת דלת שנפתחת החוצה: תא טלפון, תא אקוסטי או חדר קטן, ולא שולחן'; t.pod = 'door'; t.st = 'check'; t.why = t.struct; continue; }
+      const s2 = shells.find(q => inS(t, q));
+      if (s2) { t.struct = s2.by === 'name' ? `התיבה עומדת בתוך תא שכתוב בו "${s2.txt}": ספסל או מדף של תא אקוסטי, ולא שולחן` : 'התיבה עומדת בתוך תא קטן שדלת שלו נפתחת החוצה: ספסל או מדף של תא טלפון או תא אקוסטי, ולא שולחן'; t.pod = 'in'; t.st = 'check'; t.why = t.struct; } }
+    if (shells.length) for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i]; if (!shells.some(s2 => inS(q, s2))) continue;
+      struct.push({ ...q, was: 'ret', pod: 'in', why: 'התיבה עומדת בתוך תא טלפון או תא אקוסטי: מדף או ספסל של התא, ולא שלוחה' }); rets.splice(i, 1); } }
   /* a box drawn inside another of nearly the same size (an outline and its inner line) is one table */
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
