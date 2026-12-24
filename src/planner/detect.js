@@ -1064,9 +1064,9 @@ export function scaleFromDims(sh, s) {
 }
 /* ---------- structure and services, not furniture (v1.80.0, from the drawing-conventions study of 9 Dec 2026) ---------- */
 /* a word that names a shaft, a service cupboard, a lift, a column or a light fitting. Whole words only ("פיר" and not "פירוט"); Hebrew may be stored back to front in the PDF */
-const SVC_HE = ['פיר', 'פירים', 'חשמל', 'תקשורת', 'כיבוי', 'הידרנט', 'מעלית', 'אוורור', 'איוורור', 'מיזוג', 'עמוד'];
+const SVC_HE = ['פיר', 'פירים', 'חשמל', 'תקשורת', 'כיבוי', 'הידרנט', 'מעלית', 'אוורור', 'איוורור', 'מיזוג', 'עמוד', 'תאורה', 'מפזר', 'גריל', 'ספרינקלר', 'מתז', 'גלאי'];
 const SVC_RE = [new RegExp('(?:^|[^א-ת])ה?(?:' + SVC_HE.join('|') + ')(?![א-ת])'), new RegExp('(?:^|[^א-ת])(?:' + SVC_HE.map(w => [...w].reverse().join('')).join('|') + ')ה?(?![א-ת])'),
-  /(?:^|[^a-z])(?:shaft|duct|riser|void|open\s*to\s*below|elec(?:trical)?|f\.?h\.?[cr]\.?|hydrant|lift|elevator|column|led)(?![a-z])/i];
+  /(?:^|[^a-z])(?:shaft|duct|riser|void|open\s*to\s*below|elec(?:trical)?|f\.?h\.?[cr]\.?|hydrant|lift|elevator|column|led|luminaire|troffer|downlight|light(?:ing)?\s*(?:fixture|fitting|panel)s?|(?:air\s*)?diffuser|(?:return|supply|exhaust)\s*(?:air\s*)?grille|sprinkler|access\s*(?:panel|hatch)|smoke\s*det(?:ector)?)(?![a-z])/i];
 export function serviceWord(str) { const s = String(str || ''); return SVC_RE.some(r => r.test(s)); }
 /* a box filled with hatching: eight and more straight slanted strokes of one lean, each lying wholly inside the box and at least 0.6 of its depth long, spread along five sixths of its length.
    This is how a cut column, a piece of wall or a shaft is filled. A floor pattern running under a desk has its ends outside the box; a chair's strokes are short; an X is two strokes */
@@ -1326,11 +1326,52 @@ export function podShells(rects, mpp, curves, texts) {
     if (L <= 2.45 && S <= 1.65 && podDoor(curves, mpp, b)) out.push({ ...b, by: 'door' }); }
   return out;
 }
+/* ---------- what hangs from the ceiling: light fittings and air diffusers printed with the furniture (v1.97.0, from the drawing-conventions study of 24 Dec 2026) ---------- */
+/* lightGrid: boxes of one size at a ceiling-tile module (long side 60, 120 or 150 cm, short side 8–64 cm: a 60×60 or 60×120 panel, a 30×120 or 20×150 strip), all lying
+   the same way and standing APART (boxes of that size closer than 40 cm to one another are left out) in a regular lattice: three rows and more and three columns and more, nine boxes and more filling 70% of the lattice, with 40 cm and
+   more of clear floor between neighbours both ways, and one pitch along the rows and one along the columns (within 8%, four fifths of the steps and more).
+   That is how recessed panels, strip lights and air diffusers are set out in a ceiling, with or without an X or a diagonal in each. Desks stand against each other in
+   benches, cupboards stand side by side along a wall; a training room is the one piece of furniture set out like this, and its chairs tell (the planner looks at them).
+   B: [{ x0, y0, x1, y1 }]. Returns a flag for each box: true when it stands in such a lattice */
+export function lightGrid(B, mpp) {
+  const n = B.length, flag = new Array(n).fill(false); if (!mpp || n < 9 || n > 6000) return flag;
+  const groups = [];
+  B.forEach((b, i) => { const w = b.x1 - b.x0, h = b.y1 - b.y0, L = Math.max(w, h) * mpp * 100, S = Math.min(w, h) * mpp * 100;
+    if (!(S >= 8 && S <= 64) || ![60, 120, 150].some(v => Math.abs(L - v) <= 4)) return;
+    const g = groups.find(q => Math.abs(q.w - w) <= Math.max(1, q.w * .03) && Math.abs(q.h - h) <= Math.max(1, q.h * .03)); if (g) g.m.push(i); else groups.push({ w, h, m: [i] }); });
+  const med = a => { const v = a.slice().sort((p, q) => p - q); return v[v.length >> 1]; };
+  for (const g of groups) { if (g.m.length < 9) continue;
+    const t = Math.max(.03 / mpp, Math.min(g.w, g.h) * .06), gap = .4 / mpp, far = 6 / mpp;
+    /* boxes of this size standing against each other (a bench of desks, a wall of cupboards, a paved field) are furniture or floor: only the ones standing alone are looked at */
+    const M = g.m.filter(i => !g.m.some(j => j !== i && Math.hypot(Math.max(0, Math.abs(B[i].x0 + B[i].x1 - B[j].x0 - B[j].x1) / 2 - g.w), Math.max(0, Math.abs(B[i].y0 + B[i].y1 - B[j].y0 - B[j].y1) / 2 - g.h)) < gap)), m = M.length; if (m < 9) continue;
+    const cx = M.map(i => (B[i].x0 + B[i].x1) / 2), cy = M.map(i => (B[i].y0 + B[i].y1) / 2);
+    /* the nearest neighbour to the right in the same row, and below in the same column */
+    const nx = new Array(m).fill(-1), ny = new Array(m).fill(-1);
+    for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) { if (i === j) continue;
+      if (Math.abs(cy[i] - cy[j]) < t && cx[j] > cx[i] + t && (nx[i] < 0 || cx[j] < cx[nx[i]])) nx[i] = j;
+      if (Math.abs(cx[i] - cx[j]) < t && cy[j] > cy[i] + t && (ny[i] < 0 || cy[j] < cy[ny[i]])) ny[i] = j; }
+    const par = M.map((_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    for (let i = 0; i < m; i++) { const a = nx[i], b = ny[i];
+      if (a >= 0 && cx[a] - cx[i] <= far) par[find(i)] = find(a);
+      if (b >= 0 && cy[b] - cy[i] <= far) par[find(i)] = find(b); }
+    const comp = new Map(); for (let i = 0; i < m; i++) { const c = find(i); (comp.get(c) || comp.set(c, []).get(c)).push(i); }
+    for (const C of comp.values()) { if (C.length < 9) continue;
+      const q = v => Math.round(v / t / 2), rows = new Set(C.map(i => q(cy[i]))).size, cols = new Set(C.map(i => q(cx[i]))).size;
+      if (rows < 3 || cols < 3 || C.length < rows * cols * .7) continue;
+      const dx = C.filter(i => nx[i] >= 0).map(i => cx[nx[i]] - cx[i]), dy = C.filter(i => ny[i] >= 0).map(i => cy[ny[i]] - cy[i]); if (dx.length < 6 || dy.length < 6) continue;
+      const mx = med(dx), my = med(dy);
+      if (dx.filter(d => Math.abs(d - mx) <= mx * .08).length < dx.length * .8 || dy.filter(d => Math.abs(d - my) <= my * .08).length < dy.length * .8) continue;
+      C.forEach(i => { flag[M[i]] = true; }); } }
+  return flag;
+}
 export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const bands = titleBands(rects, mpp, lines), inBand = (x, y) => bands.some(b => x > b[0] && x < b[2] && y > b[1] && y < b[3]);
   if (bands.length) { rects = rects.filter(r => !inBand(r.cx, r.cy)); thinPairs = thinPairs.filter(r => !inBand(r.cx, r.cy)); }
   /* the tiles of a paved floor or ceiling, drawn each as a box of its own, are not furniture (v1.94.0) */
   let tiles = 0; { const tl = tileCells(rects.map(r => ({ x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2, k: r.x || r.d }))); if (tl.some(Boolean)) { tiles = tl.filter(Boolean).length; rects = rects.filter((_, i) => !tl[i]); } }
+  /* light fittings and diffusers set out in a lattice over the room (v1.97.0): the boxes stay in the list (a desk may still stand under one), and are remembered */
+  const lum = new Set(); if (mpp) { const lg = lightGrid(rects.map(r => ({ x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: r.cy - r.h / 2, y1: r.cy + r.h / 2 })), mpp); rects.forEach((r, i) => { if (lg[i]) lum.add(r); }); }
+  const LUM_WHY = 'תיבות באותה מידה עומדות במרחקים שווים זו מזו, בשורות ובטורים, על פני החדר: כך מסודרים גופי תאורה או מפזרי מיזוג בתקרה, ולא רהיטים';
   /* desk lengths: 90–200 (a 90×65 cell of a workstation block, 175/80 written on many drawings – v1.79.0) */
   const cm = v => v * mpp * 100, DW = [90, 100, 110, 120, 130, 140, 150, 160, 170, 175, 180, 190, 200], DD = [60, 65, 70, 75, 80, 90], is = (v, a, t) => a.some(x => Math.abs(v - x) <= t), R = v => Math.round(v);
   const tables = [], rets = [], cabs = [];
@@ -1359,6 +1400,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
     /* deeper than 65 cm a box with an X may be a shaft, a lift or an opening in the floor (from 80 cm it is never taken) */
     /* a small, nearly square box with an X is a chair seen from above (its base's arms cross under the seat), a column or a mark, never a cabinet (v1.67.0) */
     if (r.dash) b.dash = true; { const k = layerKind(r.ly); if (k) b.lyr = [r.ly, k]; }
+    if (lum.has(r)) b.lum = true;
     if (r.soft) { tables.push({ ...b, kind: 'meeting', soft: r.soft, shape: r.shape, st: r.soft === 'ov' ? 'check' : 'ok', why: r.soft === 'ov' ? `שולחן ישיבות שמצויר ${r.shape === 'ellipse' ? 'כאליפסה' : r.shape === 'oval' ? 'עם קצוות עגולים' : r.shape === 'egg' ? 'בצורת סירה' : 'עם פינות קטומות'}, ${R(L)}×${R(S)} ס״מ: כדאי לוודא את הצורה והמידה` : '' }); continue; }
     if (r.x) { if (S >= 28 && S <= 75 && L >= 40 && L <= 260 && L / S >= 1.2 && !(L <= 75 && L / S < 1.3)) cabs.push({ ...b, st: S < 35 || S > 65 ? 'check' : 'ok', why: S < 35 ? `ארון רדוד, ${R(L)}×${R(S)} ס״מ: אולי ארון כיבוי אש או נישה` : S > 65 ? `ארון עמוק, ${R(L)}×${R(S)} ס״מ: אולי פיר, מעלית או פתח ברצפה` : '' }); continue; }
     if (r.d) b.diag = true;
@@ -1384,11 +1426,17 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   const offWhy = q => q.lyr ? `מצויר בשכבה "${String(q.lyr[0]).slice(0, 40)}" (${q.lyr[1]}), ולא בשכבה של ריהוט` : q.dash ? 'מצויר בקו מקווקו: כך מסמנים מה שמעל (ארון עליון, קורה, הנמכת תקרה), מה שמוסתר או רהיט של שלב עתידי, ולא רהיט שעומד היום על הרצפה' : '';
   for (let i = cabs.length - 1; i >= 0; i--) { const w = offWhy(cabs[i]); if (w) { struct.push({ ...cabs[i], was: 'cab', off: true, why: w }); cabs.splice(i, 1); } }
   for (let i = rets.length - 1; i >= 0; i--) { const w = offWhy(rets[i]); if (w) { struct.push({ ...rets[i], was: 'ret', off: true, why: w }); rets.splice(i, 1); } }
+  /* a box of the ceiling's lattice (v1.97.0): with an X it is a diffuser or a crossed light fitting and never a cabinet; at a desk's end it is not its return;
+     of a desk's size (60×120) it is kept apart like structure (t.struct, t.lum): dropped when no chair is drawn at it. When chairs are drawn at half of such boxes and more
+     the lattice is a training room, and the planner lets them all be desks again (st0 and why0 keep what was said of them before) */
+  for (let i = cabs.length - 1; i >= 0; i--) if (cabs[i].lum) { struct.push({ ...cabs[i], was: 'cab', lum: true, why: LUM_WHY }); cabs.splice(i, 1); }
+  for (let i = rets.length - 1; i >= 0; i--) if (rets[i].lum) { struct.push({ ...rets[i], was: 'ret', lum: true, why: LUM_WHY }); rets.splice(i, 1); }
+  for (const t of tables) if (t.lum) { t.st0 = t.st; t.why0 = t.why; t.struct = LUM_WHY; t.st = 'check'; t.why = LUM_WHY; }
   if (lines) {
     for (let i = cabs.length - 1; i >= 0; i--) { const w = structWhy(cabs[i], mpp, lines); if (w) { struct.push({ ...cabs[i], was: 'cab', why: w }); cabs.splice(i, 1); } }
     for (let i = rets.length - 1; i >= 0; i--) { const q = rets[i], w = q.diag ? 'תיבה עם אלכסון אחד: סימון של פתח, תעלה או ארון גבוה, ולא שלוחה' : hatchIn(lines.sl, mpp, q) ? 'התיבה ממולאת בקווקוו: עמוד או קטע קיר, ולא שלוחה' : linedIn(lines, mpp, q) ? 'התיבה מלאה בקווים צפופים לאורכה: ארון עד התקרה או נגרות קבועה, ולא שלוחה' : ''; if (w) { struct.push({ ...q, was: 'ret', why: w }); rets.splice(i, 1); } }
   } else for (let i = rets.length - 1; i >= 0; i--) if (rets[i].diag) rets.splice(i, 1);
-  for (const t of tables) { const w = t.diag ? 'תיבה עם אלכסון אחד מפינה לפינה: סימון של פתח, תעלה, סבכה או ארון גבוה, ולא שולחן' : offWhy(t) || structWhy(t, mpp, lines) || (linedIn(lines, mpp, t) ? 'התיבה מלאה בקווים צפופים לאורכה: כך מסמנים ארון עד התקרה או נגרות קבועה, ולא שולחן' : ''); if (w) { t.struct = w; t.st = 'check'; t.why = w; } }
+  for (const t of tables) { if (t.lum) continue; const w = t.diag ? 'תיבה עם אלכסון אחד מפינה לפינה: סימון של פתח, תעלה, סבכה או ארון גבוה, ולא שולחן' : offWhy(t) || structWhy(t, mpp, lines) || (linedIn(lines, mpp, t) ? 'התיבה מלאה בקווים צפופים לאורכה: כך מסמנים ארון עד התקרה או נגרות קבועה, ולא שולחן' : ''); if (w) { t.struct = w; t.st = 'check'; t.why = w; } }
   /* sofas and armchairs (v1.84.0): a box with the strips of a back and two arms inside it is not a table, and neither is a box lying inside it (the seat's own rectangle).
      Sure ones are taken out; unsure ones are kept apart like structure (t.struct): dropped when no chair is drawn at them, marked for a look when one is.
      A small table standing before a sofa's open front, 20–65 cm away and parallel to it, is a coffee table and not a desk. A table with sofas close against both
@@ -1505,7 +1553,7 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
   tables.sort((a, z) => z.L * z.S - a.L * a.S);
   const T = tables.filter((t, i) => !tables.slice(0, i).some(o => Math.hypot(o.cx - t.cx, o.cy - t.cy) * mpp < .1));
   /* chairs drawn as boxes (v1.67.0): never a return, and a cabinet does not stand on one */
-  const seats = lines ? boxChairs(rects, mpp, lines, T) : [];
+  const seats = lines ? boxChairs(lum.size ? rects.filter(r => !lum.has(r)) : rects, mpp, lines, T) : [];   /* a 60×60 light fitting is not a chair drawn as a box (v1.97.0) */
   if (seats.length) { const on = o => seats.some(c => Math.abs(c.cx - o.cx) < c.w / 2 && Math.abs(c.cy - o.cy) < c.h / 2);
     for (let i = rets.length - 1; i >= 0; i--) if (on(rets[i])) rets.splice(i, 1);
     for (let i = cabs.length - 1; i >= 0; i--) if (on(cabs[i])) cabs.splice(i, 1); }

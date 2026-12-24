@@ -22,7 +22,7 @@ const THREE = THREE_NS;
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.96.0';
+const PVER = '1.97.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -794,7 +794,7 @@ function boot() {
     if (!pdfBytes) return null;
     if (!shapeC || shapeC.b !== pdfBytes) { const pdfjs = await import(PDFJS + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.mjs'; shapeC = { b: pdfBytes, sh: await pdfShapes(pdfjs, pdfBytes, pdfS || D.pdfS || 1) }; }
     if (shapeC.r && shapeC.m === mpp()) return shapeC.r;                    /* one reading per scale, so the chair sides found for the desks reach the partitions */
-    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts, soft: shapeC.sh.soft, ells: shapeC.sh.ells });
+    const r = classifyRects(shapeC.sh.rects, mpp(), shapeC.sh.thin, { hs: shapeC.sh.hs, vs: shapeC.sh.vs, curves: shapeC.sh.curves, sl: shapeC.sh.sl, texts: shapeC.sh.texts, soft: shapeC.sh.soft, ells: shapeC.sh.ells, rounds: shapeC.sh.rounds });   /* rounds: the round table standing on a rug (the rule of v1.95.0 never received them; fixed in v1.97.0) */
     /* the curves inside a confirmed stair (a curved walking line, a round break mark) are not chairs */
     r.curves = chairPieces(shapeC.sh, mpp()).filter(c => !inStair(r.stairs, c[0], c[1], 0, true));
     /* the swing of a door, of the small leaf of a double door or of a cupboard's door is a quarter circle drawn alone: not a chair (v1.86.0) */
@@ -854,6 +854,8 @@ function boot() {
           return sides < 3; }); }
       /* structure and services (v1.80.0): a box with one diagonal, filled with hatching or with a service word written in it is not a table when no chair is drawn at it and it has no return.
          With a chair or a return it stays, marked for a look */
+      /* desk-sized boxes standing in a lattice like light fittings (v1.97.0): when a chair is drawn at half of them and more it is a training room, and they are desks as before */
+      { const lm = found.filter(t => t.lum && t.kind === 'desk'); if (lm.length && lm.filter(t => t.seenRaw).length >= lm.length * .5) lm.forEach(t => { t.struct = ''; t.lum = false; t.st = t.st0 || 'ok'; t.why = t.why0 || ''; }); }
       found = found.filter(t => !t.struct || (t.kind === 'desk' ? (t.seenRaw || !!t.ret) : !!(t.chairs && t.chairs[0].length + t.chairs[1].length > 0)));
       /* when the drawing shows chairs at most of its desks, a table with no chair at all (and no return) is not furniture of ours: in doubt, leave it out (owner's rule).
          A drawing with no chairs anywhere keeps them, marked for a look */
