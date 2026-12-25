@@ -15,6 +15,7 @@ import { taskchair } from '../families/taskchair.js';
 import { guestchair } from '../families/guestchair.js';
 import { pod } from '../families/pod.js';
 import { controlsOf, sanitize, optionList } from '../engine/state.js';
+import { seatsRound, dineWhy, stoolRow, stoolWhy } from './detect.js';
 import { loadCV, grayOf, matchAll, findCabinets, findColorBars, findWalls, pdfLayers, pdfRects, scaleFromDesks, scaleFromDims, scaleFromBar, writtenScale, drawingColors, findTables, pdfShapes, classifyRects, bubbleWhy, cabBack, seatSides, chairPieces, swingArcs, inStair, isRamp, seatPieces, doorAt, partNotes, softKeep, sofaFront, counterShelf, inkBeside, shelfCounter } from './detect.js';
 /* three.js is used through a name of the bundle's own (v1.91.0). The build hides the import line from the code-protection step, which then knows nothing of the import's name
    and may give the same short name to a variable inside a function: every use of three.js in that function then breaks ("is not a constructor"). A plain const is a name it sees */
@@ -22,7 +23,7 @@ const THREE = THREE_NS;
 
 const FAMILIES = { bench, cabinet, desk, lounge, sofa, partition, meeting, metalshelf, pod, taskchair, guestchair };
 const ROOT = new URL('../', import.meta.url);
-const PVER = '1.97.0';
+const PVER = '1.98.0';
 const PRODUCTS = [['office-desk', 'שולחן עבודה'], ['manager-desk', 'שולחן מנהל'], ['bench-desk', 'עמדות עבודה משותפות'], ['meeting-table', 'שולחן ישיבות'], ['round-table', 'שולחן עגול'], ['counter', 'דלפק קבלה'], ['cabinet-low', 'ארון נמוך'], ['cabinet-tall', 'ארון גבוה'], ['drawer-unit', 'יחידת מגירות'], ['kitchenette', 'מטבחון'], ['tuli', 'כיסא טולי'], ['task-chair', 'כיסא עובד'], ['guest-chair', 'כיסא אורח'], ['partition-thin', 'מחיצה דקה'], ['partition-thick', 'מחיצה עבה'], ['partition-frameless', 'מחיצה פריימלס'], ['partition-mobile', 'מחיצה ניידת']];
 /* settings that can be changed straight from the list, without opening the configurator */
 const QUICK = ['shape', 'n', 'w', 'd', 'h', 'ret'];
@@ -823,6 +824,13 @@ function boot() {
       /* a box full of writing (six lines or more) is a note or a title cell, not a table */
       found = pr.tables.filter(t => tx.reduce((k, q) => k + (q[0] > t.x0 && q[0] < t.x1 && q[1] > t.y0 && q[1] < t.y1 ? 1 : 0), 0) < 6); seatSides(gray, f, mpp(), found, pr.rets, pr.curves); /* an L-shaped desk: the worker sits in the inner corner, on the side the return reaches out to. This holds whatever chairs are drawn */
       found.forEach(t => { t.seenRaw = !!t.seen; });
+      /* dining, café and high tables (v1.98.0): chairs drawn on three sides of a desk-sized table and more (or on two sides of a nearly square one), or a row of stools along it:
+         people sit round it, and it is not one person's work desk. It stays, marked for a look. A nearly square table whose chairs stand only at the two sides the reading
+         took for its ends counts as a table with chairs (it was dropped as a table with no chair in a plan that draws chairs) */
+      { const oth = found.concat(pr.rets || []), rd = shapeC.sh.rounds || [];
+        found.forEach(t => { if (t.kind !== 'desk' || t.ret || t.x0 === undefined || t.struct || t.cell || t.slab || t.lsh) return;
+          const sr = seatsRound(pr.curves, mpp(), t, oth), dw = dineWhy(t, sr), sw = dw ? '' : stoolWhy(t, stoolRow(rd, mpp(), t)); if (!dw && !sw) return;
+          t.dine = dw || sw; if (dw && !t.seen && sr.ends) { t.seen = true; t.seenRaw = true; t.sit = t.sit || 1; } }); }
       /* a counter's shelf on a long table (v1.89.0): one line along the whole table leaves a band of 18–42 cm on one side, all the chairs are on the other side
          (two and more; one is enough for a box read only for its shelf), and no wall runs along the shelf's side: a reception counter. A box read only for its shelf
          that is not a counter is dropped */
@@ -863,6 +871,7 @@ function boot() {
         DET.chairsDrawn = dk.length >= 3 && dk.filter(t => t.seenRaw).length >= dk.length * .5;
         if (DET.chairsDrawn) found = found.filter(t => t.kind === 'desk' ? (t.seenRaw || t.ret) : !t.chairs || t.chairs[0].length + t.chairs[1].length > 0); }
       found.forEach(t => { if (t.kind === 'desk' && t.st === 'check' && /^מידה לא עגולה/.test(t.why || '') && t.seen) { t.st = 'ok'; t.why = ''; } });   /* a box drawn to scale at its own size, with its chairs: taken as drawn (v1.80.2) */
+      found.forEach(t => { if (t.dine && t.kind === 'desk' && t.st === 'ok') { t.st = 'check'; t.why = t.dine; } });   /* v1.98.0 */
       found.forEach(t => { if (t.kind !== 'desk' || t.st !== 'ok') return; if (!t.seen) { t.st = 'check'; t.why = 'לא מצאתי כיסא ליד השולחן'; } else if (t.unsure) { t.st = 'check'; t.why = t.unsure; } }); }
     else found = findTables(cvm, gray, f, mpp()).map(t => ({ ...t, st: t.kind === 'desk' && !t.seen ? 'check' : 'ok', why: t.kind === 'desk' && !t.seen ? 'לא מצאתי כיסא ליד השולחן' : '' }));
     const deg = (x, y) => (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, ch = JSON.parse(JSON.stringify(pdChair.product.defaults || {}));

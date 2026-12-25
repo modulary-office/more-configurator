@@ -1709,6 +1709,52 @@ export function classifyRects(rects, mpp, thinPairs = [], lines = null) {
         if (f) { fronts.push({ ...p, full: true, by: f.by }); parts2.splice(i, 1); grew = true; } } } }
   return { tables: TT, rets: rets.filter(r => r.desk && TT.includes(r.desk)), cabs: cabs2, parts: parts2, bands, stairs, seats: seats.filter(c => TT.includes(c.t)), doors, fronts, struct, sofas, coffee, wet, tiles };
 }
+/* ---------- dining, café and high tables (v1.98.0, from the drawing-conventions study of 25 Dec 2026) ---------- */
+/* on which of a table's four sides a chair is drawn: curved pieces standing in the strip 5–70 cm outside the side, three and more, reaching 20 cm out or with three true curves
+   (the same test seatSides uses for the two long sides; writing is shallow). A side with another box standing in its first 45 cm (a neighbour desk, a return) is not counted:
+   the chair there is the neighbour's. Returns { top, bot, lef, rig, n, longs, ends } (longs and ends count the sides along and across the table's own axis) */
+export function seatsRound(curves, mpp, b, others = []) {
+  if (!curves || !mpp || !b || b.x0 === undefined) return null;
+  const d0 = .05 / mpp, d1 = .7 / mpp, blk = .45 / mpp, mx = (b.x1 - b.x0) * .03, my = (b.y1 - b.y0) * .03, out = {};
+  const strip = { top: [b.x0 + mx, b.y0 - d1, b.x1 - mx, b.y0 - d0], bot: [b.x0 + mx, b.y1 + d0, b.x1 - mx, b.y1 + d1], lef: [b.x0 - d1, b.y0 + my, b.x0 - d0, b.y1 - my], rig: [b.x1 + d0, b.y0 + my, b.x1 + d1, b.y1 - my] };
+  const near = { top: [b.x0 + mx, b.y0 - blk, b.x1 - mx, b.y0], bot: [b.x0 + mx, b.y1, b.x1 - mx, b.y1 + blk], lef: [b.x0 - blk, b.y0 + my, b.x0, b.y1 - my], rig: [b.x1, b.y0 + my, b.x1 + blk, b.y1 - my] };
+  const dist = { top: c => b.y0 - c[1], bot: c => c[1] - b.y1, lef: c => b.x0 - c[0], rig: c => c[0] - b.x1 };
+  for (const k of ['top', 'bot', 'lef', 'rig']) { const s = strip[k], q = near[k];
+    if (others.some(o => o !== b && o.x0 !== undefined && o.x0 < q[2] && o.x1 > q[0] && o.y0 < q[3] && o.y1 > q[1])) { out[k] = false; continue; }
+    let n = 0, cu = 0, lo = Infinity, hi = -Infinity;
+    for (const c of curves) { if (c[2] * mpp > (c[3] ? .7 : .25) || c[0] < s[0] || c[0] > s[2] || c[1] < s[1] || c[1] > s[3]) continue; n++; if (c[3]) cu++; const d = dist[k](c) * mpp; if (d < lo) lo = d; if (d > hi) hi = d; }
+    out[k] = n >= 3 && (hi - lo >= .2 || cu >= 3); }
+  const hz = b.ux === 1; out.longs = hz ? out.top + out.bot : out.lef + out.rig; out.ends = hz ? out.lef + out.rig : out.top + out.bot; out.n = out.longs + out.ends;
+  return out;
+}
+/* a table at which people sit all round (v1.98.0): chairs on three of its sides and more, or (a nearly square top, 85–125 cm, up to 1.15 to 1) on two sides and more.
+   A work desk has its chair on one long side and guests on the other; nobody sits at its ends. Returns the Hebrew reason, or '' */
+export function dineWhy(b, sr) {
+  if (!sr || !b) return ''; const L = Math.round(b.L * 100), S = Math.round(b.S * 100), sq = b.L / b.S <= 1.15 && b.L <= 1.25;
+  if (b.L > 1.85) return '';
+  if (sr.n >= 3) return `כיסאות מצוירים ב-${sr.n} צדדים של השולחן (${L}×${S} ס״מ): שולחן אוכל, שולחן קפיטריה או שולחן ישיבות קטן שיושבים סביבו, ולא שולחן עבודה של אדם אחד`;
+  if (sq && sr.n >= 2) return `שולחן כמעט מרובע (${L}×${S} ס״מ) עם כיסאות משני צדדים: שולחן אוכל או שולחן קפה לשניים, ולא שולחן עבודה`;
+  return '';
+}
+/* stools along a table (v1.98.0): plain circles of 28–48 cm (a stool has no back) standing in a row outside a long side, their near edge up to 45 cm from it (or tucked
+   under it by up to half), all of one size (within 20%) and at one distance from the edge (within 8 cm), 40 cm and more apart. Two rings on one centre are one stool.
+   Returns [n on the side of smaller y or x, n on the other] */
+export function stoolRow(rounds, mpp, b) {
+  if (!rounds || !mpp || !b || b.x0 === undefined) return [0, 0];
+  const hz = b.ux === 1, a0 = hz ? b.x0 : b.y0, a1 = hz ? b.x1 : b.y1, e0 = hz ? b.y0 : b.x0, e1 = hz ? b.y1 : b.x1, at = [[], []];
+  for (const [cx, cy, dpx] of rounds) { const d = dpx * mpp; if (d < .28 || d > .48) continue; const al = hz ? cx : cy, ac = hz ? cy : cx;
+    if (al < a0 - .05 / mpp || al > a1 + .05 / mpp) continue; const s = ac > e1 ? 1 : ac < e0 ? 0 : -1; if (s < 0) continue;
+    const gap = (s ? ac - e1 : e0 - ac) * mpp - d / 2; if (gap < -d * .45 || gap > .45) continue;
+    if (at[s].some(o => Math.hypot(o[0] - al, o[1] - ac) * mpp < .1)) continue; at[s].push([al, ac, d]); }
+  return at.map(A => { if (A.length < 2) return 0; const med = v => { const q = [...v].sort((x, y) => x - y); return q[Math.floor(q.length / 2)]; }, mc = med(A.map(o => o[1])), md = med(A.map(o => o[2]));
+    const row = A.filter(o => Math.abs(o[1] - mc) * mpp <= .08 && Math.abs(o[2] - md) <= md * .2).sort((x, y) => x[0] - y[0]);
+    let n = 0, last = -Infinity; for (const o of row) if ((o[0] - last) * mpp >= .4) { n++; last = o[0]; } return n; });
+}
+/* three stools and more along one side, or two and more along each: a high table, a bar or a dining table, not one person's work desk. Returns the Hebrew reason, or '' */
+export function stoolWhy(b, sr) {
+  if (!sr || !b) return ''; const n = sr[0] + sr[1]; if (!(Math.max(sr[0], sr[1]) >= 3 || (sr[0] >= 2 && sr[1] >= 2))) return '';
+  return `לאורך השולחן (${Math.round(b.L * 100)}×${Math.round(b.S * 100)} ס״מ) מצוירים ${n} עיגולים קטנים בשורה, בלי משענת: שרפרפים. שולחן גבוה, בר או שולחן אוכל, ולא שולחן עבודה של אדם אחד`;
+}
 /* which long side of a cabinet faces the wall: the one with more ink just outside it. Returns rot in degrees */
 export function cabBack(gray, f, mpp, c) {
   const g = gray.data, W = gray.cols, H = gray.rows, off = Math.max(3, .08 / mpp * f), hl = c.L / 2 / mpp * f;
